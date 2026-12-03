@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.104.2
+// @version      2.106.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -540,6 +540,13 @@
     return box;
   }
 
+  function flameUri(c) {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 100" preserveAspectRatio="none"><defs><linearGradient id="a" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="${c[0]}"/><stop offset=".4" stop-color="${c[1]}"/><stop offset=".8" stop-color="${c[2]}"/><stop offset="1" stop-color="${c[2]}" stop-opacity=".1"/></linearGradient><linearGradient id="b" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="${c[3]}"/><stop offset=".55" stop-color="${c[4]}"/><stop offset="1" stop-color="${c[4]}" stop-opacity=".2"/></linearGradient></defs><path fill="url(#a)" d="M30 2C34 22 56 34 54 64C53 86 42 98 30 98C18 98 7 86 6 64C5 50 14 44 18 30C21 38 25 40 27 30C28 20 29 12 30 2Z"/><path fill="url(#b)" d="M30 34C32 48 44 56 43 74C42 88 36 97 30 97C24 97 18 88 17 74C16 64 22 60 24 52C26 56 28 57 29 50C29.5 44 30 38 30 34Z"/></svg>`;
+    return 'url("data:image/svg+xml,' + encodeURIComponent(svg) + '")';
+  }
+  const FLAME_RED = flameUri(['#fff3b0', '#ff9800', '#e62117', '#ffffff', '#ffd54f']);
+  const FLAME_BLUE = flameUri(['#e8fbff', '#4fc3f7', '#1565c0', '#ffffff', '#b3e5fc']);
+  const FLAME_VIOLET = flameUri(['#f1ebff', '#9575ff', '#4527d6', '#ffffff', '#d1c4e9']);
   function buildRespView() {
     let entries = readLS(RESP_KEY, []);
     if (!Array.isArray(entries)) entries = [];
@@ -1163,7 +1170,8 @@
           else toast(e.killer ? 'Dwuklik przełącza tylko na twoje postacie (oznaczone „(Ty)”).' : 'Nie wiem, kto to zabił. Zalogowany na właściwej postaci kliknij prawym na pustym outfitcie, aby ją przypisać.');
         });
         const fl = el('div', { className: 'gi-flames' });
-        for (let i = 0; i < 9; i++) { const f = el('span'); f.style.left = (i * 11.5 - 2) + '%'; f.style.animationDelay = (-(i * 0.17) % 0.9).toFixed(2) + 's'; f.style.animationDuration = (0.55 + (i % 3) * 0.17).toFixed(2) + 's'; fl.append(f); }
+        for (let i = 0; i < 8; i++) { const f = el('span'); f.style.left = (i * 12.5 - 5) + '%'; f.style.height = (62 + ((i * 37) % 30)) + '%'; f.style.animationDelay = (-(i * 0.23) % 1.1).toFixed(2) + 's'; f.style.animationDuration = (0.6 + (i % 3) * 0.19).toFixed(2) + 's'; fl.append(f); }
+        for (let i = 0; i < 6; i++) { const m = el('i'); m.style.left = (8 + i * 16) + '%'; m.style.animationDelay = (-(i * 0.37)).toFixed(2) + 's'; m.style.animationDuration = (1.1 + (i % 3) * 0.4).toFixed(2) + 's'; fl.append(m); }
         row.append(fl, pic, info, timer, outfit, del);
         rowEls.set(e.id, { row, timer });
         return row;
@@ -1473,7 +1481,10 @@
     };
     const saveD = () => { if (dst && hid) writeLS(keyFor(hid), { known: dst.known.slice(-800), left: dst.left, leg: dst.leg }); };
     const startAt = Date.now();
-    let dcfg = Object.assign({ her: true, uni: false, n: 9 }, readLS(DR_CFG_KEY, {}));
+    let dcfg = Object.assign({ her: true, uni: false, n: 9, chests: false }, readLS(DR_CFG_KEY, {}));
+    let lastFight = 0, wasFight = false;
+    setInterval(() => { try { const b = inBattle(); if (b) lastFight = Date.now(); else if (wasFight) lastFight = Date.now(); wasFight = b; } catch (e) { /* */ } }, 400);
+    const fromFight = () => Date.now() - lastFight < 25000;
     dcfg.n = Math.min(9, Math.max(3, Number(dcfg.n) || 9));
 
     const statusEl = el('div', { style: 'color:#78909c;font-size:10px;padding:0 4px 3px' });
@@ -1617,6 +1628,7 @@
         if (known.has(String(x.id))) return;
         dst.known.push(String(x.id)); ch = true;
         if (!x.r) return;
+        if (!dcfg.chests && !fromFight()) return;
         const rec = { id: String(x.id), r: x.r, name: String((x.d && x.d.name) || 'Przedmiot'), icon: String((x.d && x.d.icon) || ''), d: compactD(x.d), snap: snapOf(x.node), t: Date.now() };
         captureTip(x.node, rec.name, false).then(h => { if (h) { rec.tip = h; saveD(); renderD(); } });
         if (x.r === 'leg') { dst.leg.unshift(rec); dst.leg.length = Math.min(dst.leg.length, 3); }
@@ -1663,7 +1675,7 @@
     const resetBtn = el('button', { textContent: 'Resetuj pozycję okna' });
     resetBtn.addEventListener('click', () => { if (root.resetPos) root.resetPos(); });
     const sets = setTabs([
-      ['Wizualne', [mkChk('her', 'Pokazuj heroiki (niebieska ramka)'), mkChk('uni', 'Pokazuj unikaty (złota ramka; wymieszane z heroikami po lewej)'), el('div', { style: 'margin-top:4px' }, 'Liczba slotów heroików/unikatów (3–9): ', nSel)]],
+      ['Wizualne', [mkChk('chests', 'Zapisuj też łupy ze skrzyń i innych źródeł (domyślnie tylko łupy z walki)'), mkChk('her', 'Pokazuj heroiki (niebieska ramka)'), mkChk('uni', 'Pokazuj unikaty (złota ramka; wymieszane z heroikami po lewej)'), el('div', { style: 'margin-top:4px' }, 'Liczba slotów heroików/unikatów (3–9): ', nSel)]],
       ['Funkcje', [el('div', { textContent: 'Lewa strona: 3–9 ostatnich heroików i (opcjonalnie) unikatów, najnowszy pierwszy, prawa: 3 ostatnie legendy – osobno dla każdej postaci. Prawy klik na slocie usuwa przedmiot.', style: 'color:#888;margin-bottom:4px' }), el('div', {}, clearBtn), el('details', {}, el('summary', { textContent: 'Diagnostyka' }), dbgBtn, dbg)]],
       ['Okno', [el('div', {}, resetBtn)]]
     ]);
@@ -2786,6 +2798,8 @@
         [w, ...w.querySelectorAll('*')].forEach(n => {
           const r = n.getBoundingClientRect(); if (r.width < 30 || r.height < 18) return;
           if (/item-id|icon|npc|avatar|portrait|outfit|canvas|slot|button|btn|checkbox|close/i.test(String(n.className && n.className.baseVal === undefined ? n.className : ''))) return;
+          if (n.hasAttribute('data-gi-gc') && n.style.getPropertyValue('--gi-l')) { gwc.add(n); return; }
+          if (n.hasAttribute('data-gi-gi')) { gwi.add(n); return; }
           const cs = getComputedStyle(n); if (cs.display === 'none') return;
           if (/url\(/.test(cs.backgroundImage)) { gwi.add(n); return; }
           const m = cs.backgroundColor.match(/rgba?\(([^)]+)\)/);
@@ -3773,38 +3787,6 @@
     return root0;
   }
 
-  const SC_ON_KEY = 'gi_sc_on_v1', SC_CFG_KEY = 'gi_sc_cfg_v1';
-  let scEnabled = (() => { try { return localStorage.getItem(SC_ON_KEY) === '1'; } catch (e) { return false; } })();
-  function buildScaleView() {
-    const cfg = Object.assign({ addons: 100 }, readLS(SC_CFG_KEY, {}));
-    const save = () => writeLS(SC_CFG_KEY, { addons: cfg.addons });
-    const style = document.createElement('style'); style.id = 'gi-scale-css'; document.head.append(style);
-    function apply() {
-      if (!scEnabled) { style.textContent = ''; return; }
-      const a = Math.max(.5, Math.min(2.5, cfg.addons / 100));
-      style.textContent = Math.abs(a - 1) > .001 ? `html .gi-float{transform:scale(${a});transform-origin:0 0;max-height:calc(92vh / ${a}) !important;max-width:calc(98vw / ${a}) !important}\nhtml #gi-panel{transform:scale(${a});transform-origin:0 100%;max-height:calc((100vh - 60px) / ${a}) !important;max-width:calc(98vw / ${a}) !important}\nhtml #gi-btn{transform:scale(${Math.min(a, 1.6)});transform-origin:0 100%}\n` : '';
-    }
-    const holder = el('div');
-    function rebuild() {
-      const val = el('span', { style: 'display:inline-block;min-width:48px;text-align:right;color:#aaa' });
-      const r = isolate(el('input', { type: 'range', min: 50, max: 250, step: 5, value: cfg.addons })); r.style.cssText = 'flex:1;min-width:110px';
-      const show = () => { val.textContent = r.value + '%'; }; show();
-      r.addEventListener('input', () => { show(); cfg.addons = Number(r.value); save(); apply(); });
-      holder.replaceChildren(
-        el('div', { style: 'font-weight:bold;margin-bottom:3px' }, 'Okna i przyciski dodatków'),
-        el('div', { style: 'display:flex;align-items:center;gap:6px;margin:4px 0' }, el('span', { textContent: 'Wielkość', style: 'min-width:80px' }), r, val),
-        el('div', { style: 'display:flex;gap:4px;flex-wrap:wrap;margin:2px 0 6px' }, ...[80, 100, 120, 150, 175, 200].map(v => { const b = el('button', { textContent: v + '%' }); b.addEventListener('click', () => { cfg.addons = v; save(); apply(); rebuild(); }); return b; })),
-        el('div', { style: 'color:#90a4ae;font-size:11px;margin-bottom:8px' }, 'Powiększa lub zmniejsza wszystkie okna dodatków i panel z przyciskiem 🅿. Okna powiększają się od lewego górnego rogu. Interfejsu samej gry nie da się bezpiecznie skalować z poziomu dodatku — jego rozmiar ustawisz w opcjach gry.')
-      );
-    }
-    rebuild();
-    const root0 = el('div');
-    root0.settingsBox = el('div', {}, holder);
-    root0.apply = apply; root0.stop = apply; root0.test = apply;
-    apply();
-    return root0;
-  }
-
   const IF_ON_KEY = 'gi_if_on_v1', IF_CFG_KEY = 'gi_if_cfg_v1';
   let ifEnabled = (() => { try { return localStorage.getItem(IF_ON_KEY) === '1'; } catch (e) { return false; } })();
   const IF_RAR = [['normal', 'Zwykłe', '#9e9e9e'], ['upgraded', 'Ulepszone', '#26c6da'], ['uni', 'Unikaty', '#ffd54f'], ['her', 'Heroiki', '#4fc3f7'], ['leg', 'Legendy', '#ff7a1a']];
@@ -4580,16 +4562,23 @@
       .gi-rrow.gi-exp,.gi-rrow.gi-fire{--c:#ff3b30 !important}
       .gi-rrow>*:not(.gi-flames):not(.gi-rdel){position:relative;z-index:1}
       .gi-flames{display:none;position:absolute;left:0;right:0;top:0;bottom:0;overflow:hidden;border-radius:3px;pointer-events:none;z-index:0}
-      .gi-flames span{position:absolute;bottom:-6px;width:20%;height:62%;border-radius:50% 50% 25% 25% / 75% 75% 25% 25%;transform-origin:50% 100%;opacity:.75;
-        background:radial-gradient(ellipse at 50% 100%,#fff6b5 0%,#ffc107 28%,#ff5722 58%,rgba(255,59,48,0) 72%);animation:gi-flick .7s ease-in-out infinite alternate;filter:blur(.6px)}
-      @keyframes gi-flick{0%{transform:scale(.8,.55) translateX(-3px) skewX(-6deg);opacity:.6}35%{transform:scale(1.05,1) translateX(2px) skewX(5deg);opacity:.95}70%{transform:scale(.9,.75) translateX(-2px) skewX(-3deg);opacity:.75}100%{transform:scale(1.1,1.1) translateX(3px) skewX(7deg);opacity:1}}
+      .gi-flames{--fl:${FLAME_RED}}
+      .gi-flames::before{content:"";position:absolute;left:0;right:0;bottom:0;height:70%;background:linear-gradient(0deg,rgba(255,120,20,.55),rgba(255,60,0,.18) 55%,transparent)}
+      .gi-flames span{position:absolute;bottom:-3px;width:26%;height:78%;transform-origin:50% 100%;background:var(--fl) center bottom/100% 100% no-repeat;opacity:.95;animation:gi-flick .7s ease-in-out infinite alternate}
+      .gi-flames i{position:absolute;bottom:2px;width:3px;height:3px;border-radius:50%;background:#ffe082;box-shadow:0 0 5px 1px #ff9100;opacity:0;animation:gi-ember 1.4s linear infinite}
+      @keyframes gi-ember{0%{transform:translate(0,0) scale(1);opacity:0}15%{opacity:1}100%{transform:translate(6px,-30px) scale(.3);opacity:0}}
+      @keyframes gi-flick{0%{transform:scale(.85,.62) translateX(-2px) skewX(-5deg)}30%{transform:scale(1.02,1) translateX(2px) skewX(4deg)}65%{transform:scale(.92,.8) translateX(-1px) skewX(-3deg)}100%{transform:scale(1.06,1.08) translateX(2px) skewX(6deg)}}
       .gi-rrow.gi-fire{background:linear-gradient(0deg,#4a0f0a,#140505 70%);border-width:2px;animation:gi-fpulse 1s ease-in-out infinite alternate}
       .gi-rrow.gi-fire .gi-flames{display:block}
       .gi-rrow.gi-fire.gi-fblue.gi-win{--c:#9575ff !important;background:linear-gradient(0deg,#1d1050,#0a0714 70%);animation-name:gi-fpulsev}
-      .gi-fblue.gi-win .gi-flames span{background:radial-gradient(ellipse at 50% 100%,#f1ebff 0%,#9575ff 28%,#4527d6 58%,rgba(83,52,255,0) 72%)}
+      .gi-fblue.gi-win .gi-flames{--fl:${FLAME_VIOLET}}
+      .gi-fblue.gi-win .gi-flames::before{background:linear-gradient(0deg,rgba(120,90,255,.55),rgba(80,50,220,.18) 55%,transparent)}
+      .gi-fblue.gi-win .gi-flames i{background:#d1c4e9;box-shadow:0 0 5px 1px #7c4dff}
       @keyframes gi-fpulsev{from{box-shadow:0 0 4px #9575ff,inset 0 0 6px rgba(149,117,255,.35)}to{box-shadow:0 0 14px #9575ff,inset 0 0 14px rgba(103,58,255,.6)}}
       .gi-rrow.gi-fire.gi-fblue{--c:#4fc3f7 !important;background:linear-gradient(0deg,#0a2a4a,#050b14 70%);animation-name:gi-fpulseb}
-      .gi-fblue .gi-flames span{background:radial-gradient(ellipse at 50% 100%,#e8fbff 0%,#4fc3f7 28%,#1565c0 58%,rgba(41,121,255,0) 72%)}
+      .gi-fblue .gi-flames{--fl:${FLAME_BLUE}}
+      .gi-fblue .gi-flames::before{background:linear-gradient(0deg,rgba(60,170,255,.55),rgba(30,110,230,.18) 55%,transparent)}
+      .gi-fblue .gi-flames i{background:#b3e5fc;box-shadow:0 0 5px 1px #29b6f6}
       @keyframes gi-fpulseb{from{box-shadow:0 0 4px #4fc3f7,inset 0 0 6px rgba(79,195,247,.35)}to{box-shadow:0 0 14px #4fc3f7,inset 0 0 14px rgba(41,121,255,.6)}}
       @keyframes gi-fpulse{from{box-shadow:0 0 4px #ff3b30,inset 0 0 6px rgba(255,59,48,.35)}to{box-shadow:0 0 14px #ff3b30,inset 0 0 14px rgba(255,87,34,.6)}}
       .gi-rinfo{flex:1;min-width:0}
@@ -4739,7 +4728,6 @@
     const chView = safeView('Zmieniacz czatu', buildChatView);
     const dmView = safeView('Obrażenia w walce', buildDmgView);
     const bgView = safeView('Zmieniacz tła', buildBgView);
-    const scView = safeView('Skalowanie interfejsu', buildScaleView);
     const ifView = safeView('Ramki przedmiotów', buildItemFramesView);
     const relogView = safeView('Przelogowanie', buildRelogView);
     const relogWin = (() => {
@@ -4774,7 +4762,6 @@
     const haSetWin = mkSetWin('gi-ha-set', 'Ustawienia – Aura postaci', 'gi_win_haset_v1', haView.settingsBox || el('div'), 340);
     const chSetWin = mkSetWin('gi-ch-set', 'Ustawienia – Zmieniacz czatu', 'gi_win_chset_v1', chView.settingsBox || el('div'), 340);
     const ifSetWin = mkSetWin('gi-if-set', 'Ustawienia – Ramki przedmiotów', 'gi_win_ifset_v1', ifView.settingsBox || el('div'), 330);
-    const scSetWin = mkSetWin('gi-sc-set', 'Ustawienia – Skalowanie interfejsu', 'gi_win_scset_v1', scView.settingsBox || el('div'), 340);
     const bgSetWin = mkSetWin('gi-bg-set', 'Ustawienia – Zmieniacz tła', 'gi_win_bgset_v1', bgView.settingsBox || el('div'), 340);
     const dmSetWin = mkSetWin('gi-dm-set', 'Ustawienia – Obrażenia w walce', 'gi_win_dmset_v1', dmView.settingsBox || el('div'), 340);
     const flameSetWin = mkSetWin('gi-flame-set', 'Ustawienia – Efekt przy unikacie/heroiku', 'gi_win_flameset_v1', flameView.settingsBox || el('div'), 330);
@@ -4813,10 +4800,6 @@
         settings: () => ifSetWin.toggle(),
         isOn: () => ifEnabled,
         setOn: v => { ifEnabled = v; try { localStorage.setItem(IF_ON_KEY, v ? '1' : '0'); } catch (e) {} if (ifView.apply) ifView.apply(); if (!v) ifSetWin.setOpen(false); } },
-      { id: 'scale', icon: '🔍', title: 'Skalowanie interfejsu', desc: 'Powiększa lub zmniejsza okna i przyciski dodatków (50–250%), z gotowymi wartościami.', view: el('div'), action: () => { if (scEnabled) scSetWin.toggle(); },
-        settings: () => scSetWin.toggle(),
-        isOn: () => scEnabled,
-        setOn: v => { scEnabled = v; try { localStorage.setItem(SC_ON_KEY, v ? '1' : '0'); } catch (e) {} if (scView.apply) scView.apply(); if (!v) scSetWin.setOpen(false); } },
       { id: 'bg', icon: '🌄', title: 'Zmieniacz tła', desc: 'Własne tło za grą: 28 gotowych gradientów i wzorów, własny gradient lub kolor oraz efekty w tle (gwiazdy, śnieg, deszcz, żar, świetliki, bąbelki, spadające gwiazdy, zorza, płynący gradient), z przyciemnieniem i winietą.', view: el('div'), action: () => { if (bgEnabled) bgSetWin.toggle(); },
         settings: () => bgSetWin.toggle(),
         isOn: () => bgEnabled,
@@ -5036,7 +5019,7 @@
       if (panel.style.display === 'block' && typeof win.x === 'number') placePanel(win.x, win.y);
     });
 
-    document.body.append(btn, panel, imgSetWin.el, respWin.el, dropsWin.el, relogWin.el, respSetWin.el, dropsSetWin.el, relogSetWin.el, auraSetWin.el, haSetWin.el, chSetWin.el, scSetWin.el, ifSetWin.el, bgSetWin.el, dmSetWin.el, flameSetWin.el, gtSetWin.el);
+    document.body.append(btn, panel, imgSetWin.el, respWin.el, dropsWin.el, relogWin.el, respSetWin.el, dropsSetWin.el, relogSetWin.el, auraSetWin.el, haSetWin.el, chSetWin.el, ifSetWin.el, bgSetWin.el, dmSetWin.el, flameSetWin.el, gtSetWin.el);
     respWin.restore();
     applyResp();
     dropsWin.restore();
@@ -5046,7 +5029,7 @@
     renderRules();
     setInterval(sweep, 600);
     sweep();
-    log('Załadowano v2.104.2');
+    log('Załadowano v2.106.0');
   }
 
   let tries = 0;
