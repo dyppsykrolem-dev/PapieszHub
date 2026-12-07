@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.107.0
+// @version      2.108.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -60,6 +60,15 @@
     const orig = o.draw;
     const wr = function () { DRW.on = true; DRW.box = null; try { return orig.apply(this, arguments); } finally { DRW.on = false; if (DRW.box) cb(DRW.box); } };
     wr.__giDW = true; try { o.draw = wr; return true; } catch (e) { return false; }
+  }
+  let _mut = 0;
+  try { new MutationObserver(() => { _mut++; }).observe(document.documentElement, { childList: true, subtree: true }); } catch (e) { /* */ }
+  const _gate = {};
+  function mutGate(k, maxAge) {
+    if (document.hidden) return false;
+    const n = performance.now(), g = _gate[k] || (_gate[k] = { m: -1, t: 0 });
+    if (g.m !== _mut || n - g.t > maxAge) { g.m = _mut; g.t = n; return true; }
+    return false;
   }
   const _bt = { t: 0, v: false };
   function inBattle() {
@@ -1631,13 +1640,13 @@
         if (!dcfg.chests && !fromFight()) return;
         const rec = { id: String(x.id), r: x.r, name: String((x.d && x.d.name) || 'Przedmiot'), icon: String((x.d && x.d.icon) || ''), d: compactD(x.d), snap: snapOf(x.node), t: Date.now() };
         captureTip(x.node, rec.name, false).then(h => { if (h) { rec.tip = h; saveD(); renderD(); } });
-        if (x.r === 'leg') { dst.leg.unshift(rec); dst.leg.length = Math.min(dst.leg.length, 3); try { window.dispatchEvent(new CustomEvent('gi-legend', { detail: rec })); } catch (e) { /* */ } }
+        if (x.r === 'leg') { dst.leg.unshift(rec); dst.leg.length = Math.min(dst.leg.length, 3); }
         else { dst.left.unshift(rec); dst.left.length = Math.min(dst.left.length, 40); }
       });
       if (ch) { saveD(); renderD(); }
     }
     renderD();
-    setInterval(() => { try { scan(); } catch (err) { log('dropy – błąd', err); } }, 2000);
+    setInterval(() => { try { if (mutGate('drops', 4000)) scan(); } catch (err) { log('dropy – błąd', err); } }, 2000);
 
     const clearBtn = el('button', { textContent: 'Wyczyść sloty tej postaci' });
     clearBtn.addEventListener('click', () => { if (dst) { dst.left = []; dst.leg = []; saveD(); renderD(); } });
@@ -2242,7 +2251,7 @@
       if (fresh.includes('her') && cfg.her) show(cfg.sec, 'blue');
       else if (fresh.includes('uni') && cfg.uni) show(cfg.sec, 'yellow');
     }
-    setInterval(() => { try { scan(); } catch (err) { log('ogień – błąd', err); } }, 500);
+    setInterval(() => { try { if (mutGate('flame', 2000)) scan(); } catch (err) { log('ogień – błąd', err); } }, 500);
 
     const mkChk = (key, label) => { const cb = el('input', { type: 'checkbox', checked: !!cfg[key] }); cb.addEventListener('change', () => { cfg[key] = cb.checked; save(); }); return el('label', { style: 'display:block' }, cb, ' ' + label); };
     const secIn = el('input', { type: 'number', min: 1, max: 60, value: cfg.sec });
@@ -2825,7 +2834,7 @@
     }
     function thinSync() {
       clearInterval(thinTimer); thinTimer = 0;
-      if (gtEnabled && (cfg.hideThin || cfg.theme !== 'none')) { thinScan(); thinTimer = setInterval(() => { if (!inBattle()) thinScan(); }, 2500); }
+      if (gtEnabled && (cfg.hideThin || cfg.theme !== 'none')) { thinScan(); thinTimer = setInterval(() => { if (!inBattle() && mutGate('thin', 6000)) thinScan(); }, 2500); }
       else document.querySelectorAll('[data-gi-thin],[data-gi-bd],[data-gi-gi],[data-gi-gc]').forEach(n => { n.removeAttribute('data-gi-thin'); n.removeAttribute('data-gi-bd'); n.removeAttribute('data-gi-gw'); n.removeAttribute('data-gi-gi'); n.removeAttribute('data-gi-gc'); });
     }
     const chg = () => { save(); apply(); thinSync(); };
@@ -3126,7 +3135,7 @@
       });
       document.querySelectorAll('[data-gi-ls],[data-gi-lw]').forEach(n => { if (!marked.has(n)) { n.removeAttribute('data-gi-ls'); n.removeAttribute('data-gi-lw'); } });
     }
-    lootTimer = setInterval(() => { if (!inBattle()) lootScan(); }, 500);
+    lootTimer = setInterval(() => { if (!inBattle() && mutGate('loot', 1500)) lootScan(); }, 500);
     thinSync();
     root.settingsBox = box;
     root.getSync = () => !!cfg.sync;
@@ -3342,7 +3351,7 @@
       }
       if (!raf && ov.contains(cv)) raf = requestAnimationFrame(frame);
     }
-    setInterval(() => { try { if (!inBattle()) scan(); } catch (err) { log('aura – błąd', err); } }, 250);
+    setInterval(() => { try { if (!inBattle() && mutGate('aura', 1200)) scan(); } catch (err) { log('aura – błąd', err); } }, 250);
     const floatHoles = () => {
       const tips = findGameTips();
       document.querySelectorAll('.gi-float').forEach(f => {
@@ -3352,9 +3361,9 @@
         if (f.dataset.hole !== v) { f.dataset.hole = v; f.style.clipPath = v; }
       });
     };
-    setInterval(() => { try { if (!inBattle()) floatHoles(); } catch (e) {  } }, 200);
-    let fhRaf = 0; document.addEventListener('mousemove', () => { if (fhRaf) return; fhRaf = requestAnimationFrame(() => { fhRaf = 0; try { floatHoles(); } catch (e) {  } }); }, { passive: true, capture: true });
-    let auraTipRaf = 0; document.addEventListener('mousemove', () => { if (auraTipRaf || ov.style.display === 'none') return; auraTipRaf = requestAnimationFrame(() => { auraTipRaf = 0; try { scan(); } catch (err) {  } }); }, { passive: true, capture: true });
+    setInterval(() => { try { if (!inBattle()) floatHoles(); } catch (e) {  } }, 400);
+    let fhRaf = 0, fhT = 0; document.addEventListener('mousemove', () => { if (fhRaf || performance.now() - fhT < 90) return; fhRaf = requestAnimationFrame(() => { fhRaf = 0; fhT = performance.now(); try { floatHoles(); } catch (e) {  } }); }, { passive: true, capture: true });
+    let auraTipRaf = 0, auraTipT = 0; document.addEventListener('mousemove', () => { if (auraTipRaf || ov.style.display === 'none' || performance.now() - auraTipT < 120) return; auraTipRaf = requestAnimationFrame(() => { auraTipRaf = 0; auraTipT = performance.now(); try { scan(); } catch (err) {  } }); }, { passive: true, capture: true });
 
     const fxBoxes = {};
     const mkFx = (k, label) => { const cb = el('input', { type: 'checkbox', checked: !!cfg.fx[k] }); fxBoxes[k] = cb; cb.addEventListener('change', () => { cfg.fx[k] = cb.checked; save(); }); return el('label', { style: 'display:block' }, cb, ' ' + label); };
@@ -3886,40 +3895,58 @@
 `;
   const LG_ON_KEY = 'gi_lg_on_v1', LG_CFG_KEY = 'gi_lg_cfg_v1';
   let lgEnabled = (() => { try { return localStorage.getItem(LG_ON_KEY) !== '0'; } catch (e) { return true; } })();
+  const LG_EFFECTS = [['fireworks', 'Fajerwerki'], ['sparks', 'Złote iskry spadające z góry'], ['confetti', 'Konfetti'], ['coins', 'Deszcz monet'], ['stars', 'Gwiazdki unoszące się w górę'], ['rays', 'Obracające się promienie światła'], ['shock', 'Fale uderzeniowe od banera'], ['flash', 'Złoty błysk ekranu'], ['banner', 'Baner „LEGENDA!” z nazwą przedmiotu']];
   function buildLegendView() {
-    const cfg = Object.assign({ fireworks: true, sparks: true, banner: true, sound: true, snd: 'fanfare', vol: 0.5, dur: 5 }, readLS(LG_CFG_KEY, {}));
+    const cfg = Object.assign({ fireworks: true, sparks: true, confetti: false, coins: false, stars: false, rays: true, shock: true, flash: true, banner: true, random: false, sound: true, chests: false, snd: 'fanfare', vol: 0.5, dur: 5 }, readLS(LG_CFG_KEY, {}));
     const save = () => writeLS(LG_CFG_KEY, cfg);
     const loadT = Date.now();
-    let cv = null, raf = 0, endT = 0;
+    let cv = null, raf = 0;
     function ensureCanvas() {
       if (cv) return cv;
       cv = el('canvas', { id: 'gi-lg-cv', style: 'position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:99996;pointer-events:none' });
       cv.width = innerWidth; cv.height = innerHeight; document.body.append(cv); return cv;
     }
     const COLS = ['#ffd54f', '#ffb300', '#fff59d', '#ff7043', '#ffffff', '#ffe082'];
-    function run(opts) {
+    const CONF = ['#ff5252', '#ffd740', '#69f0ae', '#40c4ff', '#e040fb', '#ffffff', '#ff9100'];
+    const rnd = (a, b) => a + Math.random() * (b - a);
+    const star = (ctx, x, y, r, rot) => { ctx.beginPath(); for (let i = 0; i < 10; i++) { const a = rot + i * Math.PI / 5 - Math.PI / 2, rr = i % 2 ? r * .45 : r; ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } ctx.closePath(); ctx.fill(); };
+    function run(o) {
       const c = ensureCanvas(); c.width = innerWidth; c.height = innerHeight; const ctx = c.getContext('2d');
-      const P = []; let t0 = performance.now(), last = t0, nextBurst = 0;
-      endT = t0 + cfg.dur * 1000;
-      const burst = (x, y) => { const col = COLS[Math.floor(Math.random() * COLS.length)], n = 46; for (let i = 0; i < n; i++) { const a = i / n * 6.283 + Math.random() * .2, v = 90 + Math.random() * 170; P.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0, max: 1 + Math.random() * .8, col, g: 160, r: 2 + Math.random() * 1.6 }); } };
-      const spark = () => { P.push({ x: Math.random() * c.width, y: -10, vx: (Math.random() - .5) * 30, vy: 60 + Math.random() * 120, life: 0, max: 3 + Math.random() * 2, col: COLS[Math.floor(Math.random() * COLS.length)], g: 20, r: 1.5 + Math.random() * 2, tw: Math.random() * 6 }); };
+      const W = c.width, H = c.height, cx = W / 2, cy = H * .22;
+      const P = []; const t0 = performance.now(); let last = t0, nextBurst = 0;
+      const endT = t0 + cfg.dur * 1000, dur = cfg.dur * 1000;
+      const burst = (x, y) => { const col = COLS[Math.floor(Math.random() * COLS.length)], n = 40; for (let i = 0; i < n; i++) { const a = i / n * 6.283 + Math.random() * .2, v = rnd(90, 250); P.push({ k: 'd', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0, max: rnd(1, 1.8), col, g: 160, r: rnd(1.8, 3.4) }); } };
+      const shocks = o.shock ? [0, 350, 700].map(d => ({ d })) : [];
       cancelAnimationFrame(raf);
       const loop = now => {
         const dt = Math.min(.05, (now - last) / 1000); last = now;
-        const live = now < endT;
-        ctx.clearRect(0, 0, c.width, c.height);
-        if (live && opts.fireworks && now >= nextBurst) { burst(c.width * (.15 + Math.random() * .7), c.height * (.12 + Math.random() * .4)); nextBurst = now + 380 + Math.random() * 380; }
-        if (live && opts.sparks) for (let i = 0; i < 2; i++) if (Math.random() < .5) spark();
+        const el0 = now - t0, live = now < endT;
+        ctx.clearRect(0, 0, W, H);
+        if (o.flash) { const f = Math.max(0, 1 - el0 / 700); if (f > 0) { const g = ctx.createRadialGradient(cx, cy, 20, cx, cy, Math.max(W, H) * .75); g.addColorStop(0, 'rgba(255,236,150,' + (.55 * f) + ')'); g.addColorStop(1, 'rgba(255,170,0,' + (.25 * f) + ')'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); } }
         ctx.globalCompositeOperation = 'lighter';
-        for (let i = P.length - 1; i >= 0; i--) {
-          const q = P[i]; q.life += dt; if (q.life > q.max || q.y > c.height + 20) { P.splice(i, 1); continue; }
-          q.vy += q.g * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.vx *= .995;
-          const a = Math.max(0, 1 - q.life / q.max) * (q.tw ? .6 + .4 * Math.sin(q.life * 12 + q.tw) : 1);
-          ctx.globalAlpha = a; ctx.fillStyle = q.col; ctx.shadowColor = q.col; ctx.shadowBlur = 8;
-          ctx.beginPath(); ctx.arc(q.x, q.y, q.r * (.6 + .4 * a), 0, 6.283); ctx.fill();
+        if (o.rays) {
+          const fade = Math.min(1, el0 / 400) * Math.max(0, Math.min(1, (dur - el0) / 700));
+          if (fade > 0) { ctx.save(); ctx.translate(cx, cy); ctx.rotate(el0 / 3500); const R = Math.max(W, H); for (let i = 0; i < 14; i++) { const a = i / 14 * 6.283, w = .09; const g = ctx.createLinearGradient(0, 0, Math.cos(a) * R, Math.sin(a) * R); g.addColorStop(0, 'rgba(255,214,90,' + (.34 * fade) + ')'); g.addColorStop(1, 'rgba(255,214,90,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a - w) * R, Math.sin(a - w) * R); ctx.lineTo(Math.cos(a + w) * R, Math.sin(a + w) * R); ctx.closePath(); ctx.fill(); } ctx.restore(); }
         }
-        ctx.globalAlpha = 1; ctx.shadowBlur = 0; ctx.globalCompositeOperation = 'source-over';
-        if (live || P.length) raf = requestAnimationFrame(loop);
+        shocks.forEach(sk => { const t = (el0 - sk.d) / 1100; if (t < 0 || t > 1) return; ctx.strokeStyle = 'rgba(255,215,100,' + (.85 * (1 - t)) + ')'; ctx.lineWidth = 7 * (1 - t) + 1; ctx.beginPath(); ctx.arc(cx, cy, 30 + t * Math.max(W, H) * .6, 0, 6.283); ctx.stroke(); });
+        if (live) {
+          if (o.fireworks && now >= nextBurst) { burst(W * rnd(.12, .88), H * rnd(.1, .5)); nextBurst = now + rnd(330, 700); }
+          if (o.sparks) for (let i = 0; i < 2; i++) if (Math.random() < .5) P.push({ k: 'p', x: rnd(0, W), y: -10, vx: rnd(-15, 15), vy: rnd(60, 180), life: 0, max: rnd(3, 5), col: COLS[Math.floor(Math.random() * COLS.length)], g: 20, r: rnd(1.5, 3.3), tw: rnd(0, 6) });
+          if (o.confetti) for (let i = 0; i < 3; i++) P.push({ k: 'c', x: rnd(0, W), y: -12, vx: rnd(-40, 40), vy: rnd(90, 220), life: 0, max: rnd(3.5, 5.5), col: CONF[Math.floor(Math.random() * CONF.length)], g: 25, w: rnd(5, 10), h: rnd(3, 6), rot: rnd(0, 6), vr: rnd(-6, 6), sw: rnd(0, 6) });
+          if (o.coins && Math.random() < .35) P.push({ k: 'o', x: rnd(0, W), y: -20, vx: rnd(-20, 20), vy: rnd(120, 240), life: 0, max: 6, g: 120, r: rnd(9, 15), sp: rnd(3, 7), ph: rnd(0, 6) });
+          if (o.stars && Math.random() < .5) P.push({ k: 's', x: rnd(0, W), y: H + 10, vx: rnd(-25, 25), vy: -rnd(70, 190), life: 0, max: rnd(2, 3.8), g: 0, r: rnd(4, 10), rot: rnd(0, 6), vr: rnd(-2, 2), ph: rnd(0, 6) });
+        }
+        for (let i = P.length - 1; i >= 0; i--) {
+          const q = P[i]; q.life += dt; if (q.life > q.max || q.y > H + 30 || q.y < -40) { P.splice(i, 1); continue; }
+          q.vy += q.g * dt; q.x += q.vx * dt; q.y += q.vy * dt;
+          const a = Math.max(0, 1 - q.life / q.max);
+          if (q.k === 'd' || q.k === 'p') { q.vx *= .995; ctx.globalAlpha = a * (q.tw ? .6 + .4 * Math.sin(q.life * 12 + q.tw) : 1); ctx.fillStyle = q.col; ctx.beginPath(); ctx.arc(q.x, q.y, q.r * (.6 + .4 * a), 0, 6.283); ctx.fill(); }
+          else if (q.k === 'c') { q.rot += q.vr * dt; ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = Math.min(1, a * 2); ctx.fillStyle = q.col; ctx.save(); ctx.translate(q.x + Math.sin(q.life * 3 + q.sw) * 14, q.y); ctx.rotate(q.rot); ctx.scale(1, Math.cos(q.life * 6 + q.sw)); ctx.fillRect(-q.w / 2, -q.h / 2, q.w, q.h); ctx.restore(); ctx.globalCompositeOperation = 'lighter'; }
+          else if (q.k === 'o') { ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = Math.min(1, a * 3); const sx = Math.cos(q.life * q.sp + q.ph); ctx.save(); ctx.translate(q.x, q.y); ctx.scale(Math.max(.15, Math.abs(sx)), 1); ctx.fillStyle = '#f9a825'; ctx.beginPath(); ctx.arc(0, 0, q.r, 0, 6.283); ctx.fill(); ctx.fillStyle = '#ffe082'; ctx.beginPath(); ctx.arc(0, 0, q.r * .72, 0, 6.283); ctx.fill(); ctx.fillStyle = '#f9a825'; ctx.fillRect(-q.r * .12, -q.r * .45, q.r * .24, q.r * .9); ctx.restore(); ctx.globalCompositeOperation = 'lighter'; }
+          else if (q.k === 's') { q.rot += q.vr * dt; ctx.globalAlpha = a * (.65 + .35 * Math.sin(q.life * 9 + q.ph)); ctx.fillStyle = '#fff3a0'; star(ctx, q.x, q.y, q.r, q.rot); }
+        }
+        ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+        if (live || P.length || el0 < 1400) raf = requestAnimationFrame(loop);
         else { raf = 0; if (cv) { cv.remove(); cv = null; } }
       };
       raf = requestAnimationFrame(loop);
@@ -3934,11 +3961,36 @@
     }
     function play(rec) {
       rec = rec || {};
-      if (cfg.fireworks || cfg.sparks) run({ fireworks: cfg.fireworks, sparks: cfg.sparks });
-      if (cfg.banner) banner(rec);
+      const o = {}; LG_EFFECTS.forEach(([k]) => { o[k] = !!cfg[k]; });
+      if (cfg.random) { const vis = ['fireworks', 'sparks', 'confetti', 'coins', 'stars', 'rays', 'shock', 'flash']; vis.forEach(k => { o[k] = false; }); vis.sort(() => Math.random() - .5).slice(0, 3).forEach(k => { o[k] = true; }); }
+      if (LG_EFFECTS.some(([k]) => k !== 'banner' && o[k])) run(o);
+      if (o.banner) banner(rec);
       if (cfg.sound) playFireSound(cfg.snd, cfg.vol);
     }
-    window.addEventListener('gi-legend', e => { if (!lgEnabled || Date.now() - loadT < 5000) return; try { play(e.detail); } catch (err) { log('efekt legendy – błąd', err); } });
+    // własne wykrywanie legend w oknie łupów (niezależne od dodatku „Ostatnie dropy”)
+    const known = new Set(); let lastFight = 0, wasFight = false;
+    const LEG_RE = /(?:^|\s)t-leg\w*/;
+    setInterval(() => { try { const b = inBattle(); if (b || wasFight) lastFight = Date.now(); wasFight = b; } catch (e) { /* */ } }, 400);
+    function scanLoot() {
+      if (!lgEnabled) return;
+      if (known.size > 3000) known.clear();
+      document.querySelectorAll('[class*="item-id-"]').forEach(node => {
+        if (node.closest('#gi-panel,.gi-float,[class*="tip" i]')) return;
+        const id = idOf(node); if (!id || known.has(id)) return;
+        const d = itemData(id), loc = d && d.loc != null ? String(d.loc) : '';
+        if (!node.closest('[class*="loot" i]') && !(loc === 'l' || loc === 'loot')) return;
+        if (loc === 'g') return;
+        known.add(id);
+        let leg = false;
+        for (const c of [node, ...node.querySelectorAll('*')]) { if (LEG_RE.test(clsOf(c))) { leg = true; break; } }
+        if (!leg) leg = /rarity=legendary/.test(String((d && d.stat) || ''));
+        if (!leg) return;
+        if (Date.now() - loadT < 5000) return;
+        if (!cfg.chests && Date.now() - lastFight > 25000) return;
+        try { play({ name: String((d && d.name) || ''), icon: String((d && d.icon) || '') }); } catch (err) { log('efekt legendy – błąd', err); }
+      });
+    }
+    setInterval(() => { try { if (mutGate('legend', 1500)) scanLoot(); } catch (e) { /* */ } }, 700);
     const style = document.createElement('style');
     style.textContent = `.gi-lgb{position:fixed;left:50%;top:16%;transform:translateX(-50%);z-index:99997;pointer-events:none;display:flex;align-items:center;gap:14px;padding:12px 26px 12px 16px;border-radius:12px;background:linear-gradient(180deg,rgba(60,38,4,.92),rgba(20,12,2,.92));border:2px solid #ffc107;box-shadow:0 0 28px 6px rgba(255,193,7,.55),inset 0 0 18px rgba(255,193,7,.25);animation:gi-lgpop 5s ease both}
 .gi-lgi{width:48px;height:48px;border:1px solid #ffc107;border-radius:6px;background:#111 center/contain no-repeat;image-rendering:pixelated;box-shadow:0 0 10px #ffc107}
@@ -3946,18 +3998,26 @@
 .gi-lgn{font:bold 15px Arial,sans-serif;color:#ffe9a8;margin-top:4px;max-width:340px}
 @keyframes gi-lgpop{0%{opacity:0;transform:translateX(-50%) scale(.4)}8%{opacity:1;transform:translateX(-50%) scale(1.12)}14%{transform:translateX(-50%) scale(1)}82%{opacity:1}100%{opacity:0;transform:translateX(-50%) translateY(-18px) scale(.98)}}`;
     document.head.append(style);
+    const holder = el('div');
     const mkC = (key, label) => { const cb = el('input', { type: 'checkbox', checked: !!cfg[key] }); cb.addEventListener('change', () => { cfg[key] = cb.checked; save(); }); return el('label', { style: 'display:block;margin:3px 0' }, cb, ' ' + label); };
+    const setPreset = on => { LG_EFFECTS.forEach(([k]) => { cfg[k] = on.includes(k); }); cfg.random = false; save(); rebuild(); };
+    const presetBtn = (label, on) => { const b = el('button', { textContent: label }); b.addEventListener('click', () => setPreset(on)); return b; };
     const sel = isolate(el('select', {})); FIRE_SOUNDS.forEach(([v, l]) => sel.append(el('option', { value: v, textContent: l, selected: cfg.snd === v }))); sel.addEventListener('change', () => { cfg.snd = sel.value; save(); playFireSound(cfg.snd, cfg.vol); });
     const vol = isolate(el('input', { type: 'range', min: 0.05, max: 1, step: 0.05, value: cfg.vol })); vol.style.cssText = 'width:120px;vertical-align:middle'; vol.addEventListener('change', () => { cfg.vol = Number(vol.value); save(); playFireSound(cfg.snd, cfg.vol); });
     const dur = isolate(el('input', { type: 'range', min: 2, max: 12, step: 1, value: cfg.dur })); dur.style.cssText = 'width:120px;vertical-align:middle'; const durL = el('span', { textContent: cfg.dur + ' s', style: 'margin-left:6px;color:#aaa' }); dur.addEventListener('input', () => { cfg.dur = Number(dur.value); durL.textContent = cfg.dur + ' s'; save(); });
     const test = el('button', { textContent: '▶ Test efektu legendy', style: 'font-weight:bold;padding:4px 10px' });
     test.addEventListener('click', () => play({ name: 'Przykładowa Legenda', icon: '' }));
-    const box = el('div', {},
-      el('div', { style: 'margin-bottom:6px' }, test),
-      mkC('fireworks', 'Fajerwerki'), mkC('sparks', 'Złote iskry spadające z góry'), mkC('banner', 'Baner „LEGENDA!” z nazwą przedmiotu'), mkC('sound', 'Dźwięk'),
-      el('div', { style: 'margin:4px 0' }, 'Dźwięk: ', sel), el('div', { style: 'margin:4px 0' }, 'Głośność: ', vol), el('div', { style: 'margin:4px 0' }, 'Czas trwania: ', dur, durL),
-      el('div', { style: 'color:#90a4ae;font-size:11px;margin-top:6px' }, 'Efekt uruchamia się, gdy dodatek „Ostatnie dropy” zapisze nową legendę z walki (łupy ze skrzyń nie liczą się, chyba że włączysz je w ustawieniach dropów). Dodatek „Ostatnie dropy” musi być włączony.'));
-    const root = el('div'); root.settingsBox = box; root.test = () => play({ name: 'Przykładowa Legenda', icon: '' }); root.apply = () => {};
+    function rebuild() {
+      holder.replaceChildren(
+        el('div', { style: 'margin-bottom:6px' }, test),
+        el('div', { style: 'margin-bottom:6px;display:flex;gap:4px;flex-wrap:wrap' }, presetBtn('Skromny', ['banner', 'flash']), presetBtn('Domyślny', ['fireworks', 'sparks', 'rays', 'shock', 'flash', 'banner']), presetBtn('Impreza', ['fireworks', 'confetti', 'coins', 'stars', 'rays', 'shock', 'flash', 'banner'])),
+        ...LG_EFFECTS.map(([k, l]) => mkC(k, l)),
+        mkC('random', 'Losowy zestaw 3 efektów przy każdej legendzie (zamiast powyższych, baner zostaje)'), mkC('chests', 'Reaguj też na legendy ze skrzyń i innych źródeł (domyślnie tylko z walki)'), mkC('sound', 'Dźwięk'),
+        el('div', { style: 'margin:4px 0' }, 'Dźwięk: ', sel), el('div', { style: 'margin:4px 0' }, 'Głośność: ', vol), el('div', { style: 'margin:4px 0' }, 'Czas trwania: ', dur, durL),
+        el('div', { style: 'color:#90a4ae;font-size:11px;margin-top:6px' }, 'Efekt uruchamia się, gdy w oknie łupów po walce pojawi się legendarny przedmiot. Działa samodzielnie, bez innych dodatków. Więcej efektów naraz = większe obciążenie komputera, więc przy zacinaniu wybierz „Skromny”.'));
+    }
+    rebuild();
+    const root = el('div'); root.settingsBox = el('div', {}, holder); root.test = () => play({ name: 'Przykładowa Legenda', icon: '' }); root.apply = () => {};
     return root;
   }
   function buildItemFramesView() {
@@ -4022,7 +4082,7 @@
       ver++; clearInterval(timer); timer = 0;
       hideEl.textContent = ifEnabled && cfg.hideGame ? '[class*="item-id-"]>.highlight{opacity:0 !important}' : '';
       if (!ifEnabled) { document.querySelectorAll('.gi-rar,.gi-eqfx,.gi-up').forEach(n => { if (!n.closest('.gi-float')) n.remove(); }); return; }
-      scan(); timer = setInterval(scan, 600);
+      scan(); timer = setInterval(() => { if (mutGate('itemfr', 2000)) scan(); }, 600);
     }
     const save = () => { writeLS(IF_CFG_KEY, cfg); apply(); };
     const mkR = (obj, key, label, min, max, step, fmt) => {
@@ -4425,7 +4485,12 @@
   }
 
   const GI_OWN = '.gi-float,#gi-panel,#gi-btn,.gi-gtf,#gi-gtp,.gi-dtip,.gi-utip,#gi-ask,#gi-eqaura,#gi-flame';
+  let _tipsC = { t: 0, v: [] };
   function findGameTips() {
+    const nowT = performance.now(); if (nowT - _tipsC.t < 120) return _tipsC.v;
+    const out = _findGameTips(); _tipsC = { t: nowT, v: out }; return out;
+  }
+  function _findGameTips() {
     const out = [];
     document.querySelectorAll('[class*="tip" i],[class*="tooltip" i],[id*="tooltip" i]').forEach(n => {
       if (n.closest(GI_OWN)) return;
@@ -4874,7 +4939,7 @@
         settings: () => chSetWin.toggle(),
         isOn: () => chEnabled,
         setOn: v => { chEnabled = v; try { localStorage.setItem(CH_ON_KEY, v ? '1' : '0'); } catch (e) {} if (chView.apply) chView.apply(); if (!v) chSetWin.setOpen(false); } },
-      { id: 'legend', icon: '🎆', title: 'Efekt legendy', desc: 'Gdy z walki wypadnie legenda: fajerwerki, złote iskry, baner „LEGENDA!” z nazwą przedmiotu i fanfary. Z przyciskiem testu w ustawieniach (kliknięcie w nazwę też uruchamia test).', view: el('div'), action: () => { if (lgEnabled && lgView.test) lgView.test(); },
+      { id: 'legend', icon: '🎆', title: 'Efekt legendy', desc: 'Gdy z walki wypadnie legenda: 8 efektów do wyboru (fajerwerki, iskry, konfetti, deszcz monet, gwiazdki, promienie, fale, błysk), baner „LEGENDA!” z nazwą przedmiotu i fanfary. Działa samodzielnie. Przycisk testu w ustawieniach (kliknięcie w nazwę też uruchamia test).', view: el('div'), action: () => { if (lgEnabled && lgView.test) lgView.test(); },
         settings: () => lgSetWin.toggle(),
         isOn: () => lgEnabled,
         setOn: v => { lgEnabled = v; try { localStorage.setItem(LG_ON_KEY, v ? '1' : '0'); } catch (e) {} if (!v) lgSetWin.setOpen(false); } },
@@ -5109,9 +5174,9 @@
     relogWin.restore();
     applyRelog();
     renderRules();
-    setInterval(sweep, 600);
+    setInterval(() => { if (mutGate('sweep', 2000)) sweep(); }, 600);
     sweep();
-    log('Załadowano v2.107.0');
+    log('Załadowano v2.108.0');
   }
 
   let tries = 0;
