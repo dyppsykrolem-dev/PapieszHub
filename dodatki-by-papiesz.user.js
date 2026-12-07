@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.106.0
+// @version      2.107.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -1631,7 +1631,7 @@
         if (!dcfg.chests && !fromFight()) return;
         const rec = { id: String(x.id), r: x.r, name: String((x.d && x.d.name) || 'Przedmiot'), icon: String((x.d && x.d.icon) || ''), d: compactD(x.d), snap: snapOf(x.node), t: Date.now() };
         captureTip(x.node, rec.name, false).then(h => { if (h) { rec.tip = h; saveD(); renderD(); } });
-        if (x.r === 'leg') { dst.leg.unshift(rec); dst.leg.length = Math.min(dst.leg.length, 3); }
+        if (x.r === 'leg') { dst.leg.unshift(rec); dst.leg.length = Math.min(dst.leg.length, 3); try { window.dispatchEvent(new CustomEvent('gi-legend', { detail: rec })); } catch (e) { /* */ } }
         else { dst.left.unshift(rec); dst.left.length = Math.min(dst.left.length, 40); }
       });
       if (ch) { saveD(); renderD(); }
@@ -3884,6 +3884,82 @@
 .gi-up[data-bs="solid"]{background:var(--c);color:#111;border-radius:50%;min-width:13px;height:13px;line-height:13px;text-align:center;box-sizing:border-box;box-shadow:0 0 2px #000}
 .gi-up[data-bs="ribbon"]{left:0 !important;right:0 !important;top:auto !important;bottom:0 !important;text-align:center;background:linear-gradient(transparent,rgba(0,0,0,.75));text-shadow:0 0 2px #000}
 `;
+  const LG_ON_KEY = 'gi_lg_on_v1', LG_CFG_KEY = 'gi_lg_cfg_v1';
+  let lgEnabled = (() => { try { return localStorage.getItem(LG_ON_KEY) !== '0'; } catch (e) { return true; } })();
+  function buildLegendView() {
+    const cfg = Object.assign({ fireworks: true, sparks: true, banner: true, sound: true, snd: 'fanfare', vol: 0.5, dur: 5 }, readLS(LG_CFG_KEY, {}));
+    const save = () => writeLS(LG_CFG_KEY, cfg);
+    const loadT = Date.now();
+    let cv = null, raf = 0, endT = 0;
+    function ensureCanvas() {
+      if (cv) return cv;
+      cv = el('canvas', { id: 'gi-lg-cv', style: 'position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:99996;pointer-events:none' });
+      cv.width = innerWidth; cv.height = innerHeight; document.body.append(cv); return cv;
+    }
+    const COLS = ['#ffd54f', '#ffb300', '#fff59d', '#ff7043', '#ffffff', '#ffe082'];
+    function run(opts) {
+      const c = ensureCanvas(); c.width = innerWidth; c.height = innerHeight; const ctx = c.getContext('2d');
+      const P = []; let t0 = performance.now(), last = t0, nextBurst = 0;
+      endT = t0 + cfg.dur * 1000;
+      const burst = (x, y) => { const col = COLS[Math.floor(Math.random() * COLS.length)], n = 46; for (let i = 0; i < n; i++) { const a = i / n * 6.283 + Math.random() * .2, v = 90 + Math.random() * 170; P.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0, max: 1 + Math.random() * .8, col, g: 160, r: 2 + Math.random() * 1.6 }); } };
+      const spark = () => { P.push({ x: Math.random() * c.width, y: -10, vx: (Math.random() - .5) * 30, vy: 60 + Math.random() * 120, life: 0, max: 3 + Math.random() * 2, col: COLS[Math.floor(Math.random() * COLS.length)], g: 20, r: 1.5 + Math.random() * 2, tw: Math.random() * 6 }); };
+      cancelAnimationFrame(raf);
+      const loop = now => {
+        const dt = Math.min(.05, (now - last) / 1000); last = now;
+        const live = now < endT;
+        ctx.clearRect(0, 0, c.width, c.height);
+        if (live && opts.fireworks && now >= nextBurst) { burst(c.width * (.15 + Math.random() * .7), c.height * (.12 + Math.random() * .4)); nextBurst = now + 380 + Math.random() * 380; }
+        if (live && opts.sparks) for (let i = 0; i < 2; i++) if (Math.random() < .5) spark();
+        ctx.globalCompositeOperation = 'lighter';
+        for (let i = P.length - 1; i >= 0; i--) {
+          const q = P[i]; q.life += dt; if (q.life > q.max || q.y > c.height + 20) { P.splice(i, 1); continue; }
+          q.vy += q.g * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.vx *= .995;
+          const a = Math.max(0, 1 - q.life / q.max) * (q.tw ? .6 + .4 * Math.sin(q.life * 12 + q.tw) : 1);
+          ctx.globalAlpha = a; ctx.fillStyle = q.col; ctx.shadowColor = q.col; ctx.shadowBlur = 8;
+          ctx.beginPath(); ctx.arc(q.x, q.y, q.r * (.6 + .4 * a), 0, 6.283); ctx.fill();
+        }
+        ctx.globalAlpha = 1; ctx.shadowBlur = 0; ctx.globalCompositeOperation = 'source-over';
+        if (live || P.length) raf = requestAnimationFrame(loop);
+        else { raf = 0; if (cv) { cv.remove(); cv = null; } }
+      };
+      raf = requestAnimationFrame(loop);
+    }
+    function banner(rec) {
+      const b = el('div', { className: 'gi-lgb' });
+      const icon = el('div', { className: 'gi-lgi' });
+      try { const urls = itemUrls(rec.icon || ''); const u = urls[0] || rec.snap || ''; if (u) icon.style.backgroundImage = 'url("' + u + '")'; } catch (e) { /* */ }
+      b.append(icon, el('div', { className: 'gi-lgt' }, el('div', { className: 'gi-lgh', textContent: 'LEGENDA!' }), el('div', { className: 'gi-lgn', textContent: rec.name || 'Legendarny przedmiot' })));
+      b.style.animationDuration = Math.max(2, cfg.dur) + 's';
+      document.body.append(b); setTimeout(() => b.remove(), Math.max(2, cfg.dur) * 1000 + 300);
+    }
+    function play(rec) {
+      rec = rec || {};
+      if (cfg.fireworks || cfg.sparks) run({ fireworks: cfg.fireworks, sparks: cfg.sparks });
+      if (cfg.banner) banner(rec);
+      if (cfg.sound) playFireSound(cfg.snd, cfg.vol);
+    }
+    window.addEventListener('gi-legend', e => { if (!lgEnabled || Date.now() - loadT < 5000) return; try { play(e.detail); } catch (err) { log('efekt legendy – błąd', err); } });
+    const style = document.createElement('style');
+    style.textContent = `.gi-lgb{position:fixed;left:50%;top:16%;transform:translateX(-50%);z-index:99997;pointer-events:none;display:flex;align-items:center;gap:14px;padding:12px 26px 12px 16px;border-radius:12px;background:linear-gradient(180deg,rgba(60,38,4,.92),rgba(20,12,2,.92));border:2px solid #ffc107;box-shadow:0 0 28px 6px rgba(255,193,7,.55),inset 0 0 18px rgba(255,193,7,.25);animation:gi-lgpop 5s ease both}
+.gi-lgi{width:48px;height:48px;border:1px solid #ffc107;border-radius:6px;background:#111 center/contain no-repeat;image-rendering:pixelated;box-shadow:0 0 10px #ffc107}
+.gi-lgh{font:900 28px/1 Arial,sans-serif;letter-spacing:3px;background:linear-gradient(180deg,#fff8c4,#ffc107 55%,#ff8f00);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 6px rgba(255,160,0,.8))}
+.gi-lgn{font:bold 15px Arial,sans-serif;color:#ffe9a8;margin-top:4px;max-width:340px}
+@keyframes gi-lgpop{0%{opacity:0;transform:translateX(-50%) scale(.4)}8%{opacity:1;transform:translateX(-50%) scale(1.12)}14%{transform:translateX(-50%) scale(1)}82%{opacity:1}100%{opacity:0;transform:translateX(-50%) translateY(-18px) scale(.98)}}`;
+    document.head.append(style);
+    const mkC = (key, label) => { const cb = el('input', { type: 'checkbox', checked: !!cfg[key] }); cb.addEventListener('change', () => { cfg[key] = cb.checked; save(); }); return el('label', { style: 'display:block;margin:3px 0' }, cb, ' ' + label); };
+    const sel = isolate(el('select', {})); FIRE_SOUNDS.forEach(([v, l]) => sel.append(el('option', { value: v, textContent: l, selected: cfg.snd === v }))); sel.addEventListener('change', () => { cfg.snd = sel.value; save(); playFireSound(cfg.snd, cfg.vol); });
+    const vol = isolate(el('input', { type: 'range', min: 0.05, max: 1, step: 0.05, value: cfg.vol })); vol.style.cssText = 'width:120px;vertical-align:middle'; vol.addEventListener('change', () => { cfg.vol = Number(vol.value); save(); playFireSound(cfg.snd, cfg.vol); });
+    const dur = isolate(el('input', { type: 'range', min: 2, max: 12, step: 1, value: cfg.dur })); dur.style.cssText = 'width:120px;vertical-align:middle'; const durL = el('span', { textContent: cfg.dur + ' s', style: 'margin-left:6px;color:#aaa' }); dur.addEventListener('input', () => { cfg.dur = Number(dur.value); durL.textContent = cfg.dur + ' s'; save(); });
+    const test = el('button', { textContent: '▶ Test efektu legendy', style: 'font-weight:bold;padding:4px 10px' });
+    test.addEventListener('click', () => play({ name: 'Przykładowa Legenda', icon: '' }));
+    const box = el('div', {},
+      el('div', { style: 'margin-bottom:6px' }, test),
+      mkC('fireworks', 'Fajerwerki'), mkC('sparks', 'Złote iskry spadające z góry'), mkC('banner', 'Baner „LEGENDA!” z nazwą przedmiotu'), mkC('sound', 'Dźwięk'),
+      el('div', { style: 'margin:4px 0' }, 'Dźwięk: ', sel), el('div', { style: 'margin:4px 0' }, 'Głośność: ', vol), el('div', { style: 'margin:4px 0' }, 'Czas trwania: ', dur, durL),
+      el('div', { style: 'color:#90a4ae;font-size:11px;margin-top:6px' }, 'Efekt uruchamia się, gdy dodatek „Ostatnie dropy” zapisze nową legendę z walki (łupy ze skrzyń nie liczą się, chyba że włączysz je w ustawieniach dropów). Dodatek „Ostatnie dropy” musi być włączony.'));
+    const root = el('div'); root.settingsBox = box; root.test = () => play({ name: 'Przykładowa Legenda', icon: '' }); root.apply = () => {};
+    return root;
+  }
   function buildItemFramesView() {
     const defRar = { normal: { on: false, fs: 'thin', c: '#9e9e9e' }, upgraded: { on: true, fs: 'pulse', c: '#26c6da' }, uni: { on: true, fs: 'glow', c: '#ffd54f' }, her: { on: true, fs: 'spin', c: '#4fc3f7' }, leg: { on: true, fs: 'chase', c: '#ff7a1a' } };
     const cfg = Object.assign({ where: { bag: true, eq: true, loot: true, other: false }, rar: {}, w: 2, spd: 50, hideGame: false, up: {}, eq: {} }, readLS(IF_CFG_KEY, {}));
@@ -4729,6 +4805,7 @@
     const dmView = safeView('Obrażenia w walce', buildDmgView);
     const bgView = safeView('Zmieniacz tła', buildBgView);
     const ifView = safeView('Ramki przedmiotów', buildItemFramesView);
+    const lgView = safeView('Efekt legendy', buildLegendView);
     const relogView = safeView('Przelogowanie', buildRelogView);
     const relogWin = (() => {
       try {
@@ -4761,6 +4838,7 @@
     const auraSetWin = mkSetWin('gi-aura-set', 'Ustawienia – Aura ekwipunku', 'gi_win_auraset_v1', auraView.settingsBox || el('div'), 340);
     const haSetWin = mkSetWin('gi-ha-set', 'Ustawienia – Aura postaci', 'gi_win_haset_v1', haView.settingsBox || el('div'), 340);
     const chSetWin = mkSetWin('gi-ch-set', 'Ustawienia – Zmieniacz czatu', 'gi_win_chset_v1', chView.settingsBox || el('div'), 340);
+    const lgSetWin = mkSetWin('gi-lg-set', 'Ustawienia – Efekt legendy', 'gi_win_lgset_v1', lgView.settingsBox || el('div'), 330);
     const ifSetWin = mkSetWin('gi-if-set', 'Ustawienia – Ramki przedmiotów', 'gi_win_ifset_v1', ifView.settingsBox || el('div'), 330);
     const bgSetWin = mkSetWin('gi-bg-set', 'Ustawienia – Zmieniacz tła', 'gi_win_bgset_v1', bgView.settingsBox || el('div'), 340);
     const dmSetWin = mkSetWin('gi-dm-set', 'Ustawienia – Obrażenia w walce', 'gi_win_dmset_v1', dmView.settingsBox || el('div'), 340);
@@ -4796,6 +4874,10 @@
         settings: () => chSetWin.toggle(),
         isOn: () => chEnabled,
         setOn: v => { chEnabled = v; try { localStorage.setItem(CH_ON_KEY, v ? '1' : '0'); } catch (e) {} if (chView.apply) chView.apply(); if (!v) chSetWin.setOpen(false); } },
+      { id: 'legend', icon: '🎆', title: 'Efekt legendy', desc: 'Gdy z walki wypadnie legenda: fajerwerki, złote iskry, baner „LEGENDA!” z nazwą przedmiotu i fanfary. Z przyciskiem testu w ustawieniach (kliknięcie w nazwę też uruchamia test).', view: el('div'), action: () => { if (lgEnabled && lgView.test) lgView.test(); },
+        settings: () => lgSetWin.toggle(),
+        isOn: () => lgEnabled,
+        setOn: v => { lgEnabled = v; try { localStorage.setItem(LG_ON_KEY, v ? '1' : '0'); } catch (e) {} if (!v) lgSetWin.setOpen(false); } },
       { id: 'itemfr', icon: '🟦', title: 'Ramki przedmiotów', desc: 'Ramki na ikonach przedmiotów według rzadkości (zwykłe, ulepszone, unikaty, heroiki, legendy), 22 style statyczne i animowane, oznaczenie poziomu ulepszenia (+N) oraz ruchome efekty na założonych przedmiotach. Nie koliduje z innymi dodatkami.', view: el('div'), action: () => { if (ifEnabled) ifSetWin.toggle(); },
         settings: () => ifSetWin.toggle(),
         isOn: () => ifEnabled,
@@ -5019,7 +5101,7 @@
       if (panel.style.display === 'block' && typeof win.x === 'number') placePanel(win.x, win.y);
     });
 
-    document.body.append(btn, panel, imgSetWin.el, respWin.el, dropsWin.el, relogWin.el, respSetWin.el, dropsSetWin.el, relogSetWin.el, auraSetWin.el, haSetWin.el, chSetWin.el, ifSetWin.el, bgSetWin.el, dmSetWin.el, flameSetWin.el, gtSetWin.el);
+    document.body.append(btn, panel, imgSetWin.el, respWin.el, dropsWin.el, relogWin.el, respSetWin.el, dropsSetWin.el, relogSetWin.el, auraSetWin.el, haSetWin.el, chSetWin.el, lgSetWin.el, ifSetWin.el, bgSetWin.el, dmSetWin.el, flameSetWin.el, gtSetWin.el);
     respWin.restore();
     applyResp();
     dropsWin.restore();
@@ -5029,7 +5111,7 @@
     renderRules();
     setInterval(sweep, 600);
     sweep();
-    log('Załadowano v2.106.0');
+    log('Załadowano v2.107.0');
   }
 
   let tries = 0;
