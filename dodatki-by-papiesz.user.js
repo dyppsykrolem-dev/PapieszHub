@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.108.0
+// @version      2.109.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -3896,6 +3896,20 @@
   const LG_ON_KEY = 'gi_lg_on_v1', LG_CFG_KEY = 'gi_lg_cfg_v1';
   let lgEnabled = (() => { try { return localStorage.getItem(LG_ON_KEY) !== '0'; } catch (e) { return true; } })();
   const LG_EFFECTS = [['fireworks', 'Fajerwerki'], ['sparks', 'Złote iskry spadające z góry'], ['confetti', 'Konfetti'], ['coins', 'Deszcz monet'], ['stars', 'Gwiazdki unoszące się w górę'], ['rays', 'Obracające się promienie światła'], ['shock', 'Fale uderzeniowe od banera'], ['flash', 'Złoty błysk ekranu'], ['banner', 'Baner „LEGENDA!” z nazwą przedmiotu']];
+  const LG_PRESETS = [
+    ['mini', 'Skromny', '✨', 'linear-gradient(160deg,#3a2a05,#c79a1a)', { fx: ['banner', 'flash'], dur: 4, snd: 'chime', sound: true }],
+    ['def', 'Domyślny', '🎆', 'linear-gradient(160deg,#1a1040,#ffb300)', { fx: ['fireworks', 'sparks', 'rays', 'shock', 'flash', 'banner'], dur: 5, snd: 'fanfare', sound: true }],
+    ['party', 'Impreza', '🎉', 'linear-gradient(135deg,#ff6fa8,#ffd54f,#69f0ae,#4fc3f7)', { fx: ['fireworks', 'confetti', 'coins', 'stars', 'rays', 'shock', 'flash', 'banner'], dur: 7, snd: 'fanfare', sound: true }],
+    ['fw', 'Fajerwerki', '🎇', 'radial-gradient(circle at 50% 40%,#ff7043,#0a0a2a 75%)', { fx: ['fireworks', 'banner'], dur: 6, snd: 'fanfare', sound: true }],
+    ['gold', 'Złoty deszcz', '🪙', 'linear-gradient(#3a2605,#f9a825)', { fx: ['sparks', 'coins', 'banner'], dur: 6, snd: 'bell', sound: true }],
+    ['conf', 'Konfetti', '🎊', 'linear-gradient(135deg,#e040fb,#40c4ff,#ffd740)', { fx: ['confetti', 'banner'], dur: 5, snd: 'ping2', sound: true }],
+    ['light', 'Światło', '☀', 'radial-gradient(circle,#fff3b0,#b87a00 75%)', { fx: ['rays', 'shock', 'flash', 'banner'], dur: 5, snd: 'chime', sound: true }],
+    ['night', 'Gwiezdna noc', '🌠', 'linear-gradient(#050818,#2a3a8a)', { fx: ['stars', 'sparks', 'banner'], dur: 6, snd: 'chime', sound: true }],
+    ['king', 'Królewski', '👑', 'linear-gradient(160deg,#3a0a5a,#ffc107)', { fx: ['rays', 'coins', 'fireworks', 'banner'], dur: 7, snd: 'fanfare', sound: true }],
+    ['epic', 'Epicki', '⚡', 'linear-gradient(160deg,#0a0a1a,#ff3d00,#ffd54f)', { fx: ['fireworks', 'confetti', 'coins', 'stars', 'sparks', 'rays', 'shock', 'flash', 'banner'], dur: 10, snd: 'fanfare', sound: true, vol: 0.7 }],
+    ['quiet', 'Cichy', '🔇', 'linear-gradient(#1a2530,#556a7a)', { fx: ['sparks', 'stars', 'banner'], dur: 4, snd: 'none', sound: false }],
+    ['rand', 'Losowy', '🎲', 'linear-gradient(135deg,#d33,#dd3,#3d3,#33d)', { fx: ['banner'], random: true, dur: 6, snd: 'fanfare', sound: true }]
+  ];
   function buildLegendView() {
     const cfg = Object.assign({ fireworks: true, sparks: true, confetti: false, coins: false, stars: false, rays: true, shock: true, flash: true, banner: true, random: false, sound: true, chests: false, snd: 'fanfare', vol: 0.5, dur: 5 }, readLS(LG_CFG_KEY, {}));
     const save = () => writeLS(LG_CFG_KEY, cfg);
@@ -4001,7 +4015,15 @@
     const holder = el('div');
     const mkC = (key, label) => { const cb = el('input', { type: 'checkbox', checked: !!cfg[key] }); cb.addEventListener('change', () => { cfg[key] = cb.checked; save(); }); return el('label', { style: 'display:block;margin:3px 0' }, cb, ' ' + label); };
     const setPreset = on => { LG_EFFECTS.forEach(([k]) => { cfg[k] = on.includes(k); }); cfg.random = false; save(); rebuild(); };
-    const presetBtn = (label, on) => { const b = el('button', { textContent: label }); b.addEventListener('click', () => setPreset(on)); return b; };
+    const curPreset = () => { const on = LG_EFFECTS.map(([k]) => k).filter(k => cfg[k]).sort().join(','); const f = LG_PRESETS.find(([id, , , , d]) => (d.random ? !!cfg.random : (!cfg.random && [...d.fx].sort().join(',') === on && cfg.dur === d.dur && cfg.snd === d.snd && !!cfg.sound === d.sound))); return f ? f[0] : 'custom'; };
+    const applyPreset = id => { const f = LG_PRESETS.find(x => x[0] === id); if (!f) return; const d = f[4]; LG_EFFECTS.forEach(([k]) => { cfg[k] = d.fx.includes(k); }); cfg.random = !!d.random; cfg.dur = d.dur; cfg.snd = d.snd; cfg.sound = d.sound; if (d.vol) cfg.vol = d.vol; save(); };
+    const presetTiles = () => {
+      const sel = isolate(el('select', {})); LG_PRESETS.forEach(([id, name]) => sel.append(el('option', { value: id, textContent: name })));
+      sel.append(el('option', { value: 'custom', textContent: 'Własny' })); sel.value = curPreset();
+      const w = tileify(sel, (v, t) => { const f = LG_PRESETS.find(x => x[0] === v); return f ? { css: 'background:' + f[3], icon: f[2] } : { css: 'background:#202028', icon: '⚙' }; }, 3);
+      sel.addEventListener('change', () => { if (sel.value === 'custom') return; applyPreset(sel.value); rebuild(); setTimeout(() => play({ name: 'Przykładowa Legenda', icon: '' }), 60); });
+      return w;
+    };
     const sel = isolate(el('select', {})); FIRE_SOUNDS.forEach(([v, l]) => sel.append(el('option', { value: v, textContent: l, selected: cfg.snd === v }))); sel.addEventListener('change', () => { cfg.snd = sel.value; save(); playFireSound(cfg.snd, cfg.vol); });
     const vol = isolate(el('input', { type: 'range', min: 0.05, max: 1, step: 0.05, value: cfg.vol })); vol.style.cssText = 'width:120px;vertical-align:middle'; vol.addEventListener('change', () => { cfg.vol = Number(vol.value); save(); playFireSound(cfg.snd, cfg.vol); });
     const dur = isolate(el('input', { type: 'range', min: 2, max: 12, step: 1, value: cfg.dur })); dur.style.cssText = 'width:120px;vertical-align:middle'; const durL = el('span', { textContent: cfg.dur + ' s', style: 'margin-left:6px;color:#aaa' }); dur.addEventListener('input', () => { cfg.dur = Number(dur.value); durL.textContent = cfg.dur + ' s'; save(); });
@@ -4010,7 +4032,8 @@
     function rebuild() {
       holder.replaceChildren(
         el('div', { style: 'margin-bottom:6px' }, test),
-        el('div', { style: 'margin-bottom:6px;display:flex;gap:4px;flex-wrap:wrap' }, presetBtn('Skromny', ['banner', 'flash']), presetBtn('Domyślny', ['fireworks', 'sparks', 'rays', 'shock', 'flash', 'banner']), presetBtn('Impreza', ['fireworks', 'confetti', 'coins', 'stars', 'rays', 'shock', 'flash', 'banner'])),
+        el('div', { style: 'font-weight:bold;margin:2px 0' }, 'Gotowe zestawy (kliknięcie wybiera i od razu pokazuje podgląd)'), presetTiles(),
+        el('div', { style: 'font-weight:bold;margin:8px 0 2px' }, 'Własny wybór efektów'),
         ...LG_EFFECTS.map(([k, l]) => mkC(k, l)),
         mkC('random', 'Losowy zestaw 3 efektów przy każdej legendzie (zamiast powyższych, baner zostaje)'), mkC('chests', 'Reaguj też na legendy ze skrzyń i innych źródeł (domyślnie tylko z walki)'), mkC('sound', 'Dźwięk'),
         el('div', { style: 'margin:4px 0' }, 'Dźwięk: ', sel), el('div', { style: 'margin:4px 0' }, 'Głośność: ', vol), el('div', { style: 'margin:4px 0' }, 'Czas trwania: ', dur, durL),
@@ -5176,7 +5199,7 @@
     renderRules();
     setInterval(() => { if (mutGate('sweep', 2000)) sweep(); }, 600);
     sweep();
-    log('Załadowano v2.108.0');
+    log('Załadowano v2.109.0');
   }
 
   let tries = 0;
