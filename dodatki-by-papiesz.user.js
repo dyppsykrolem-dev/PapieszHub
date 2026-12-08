@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.126.0
+// @version      2.127.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -5456,12 +5456,14 @@
       const gp = document.querySelector('.game-window-positioner'), out = [];
       for (const c of document.body.children) {
         if (c === gp || /^(SCRIPT|STYLE|IFRAME|LINK|NOSCRIPT|CANVAS)$/.test(c.tagName) || c.matches(OURS_SEL + ',[id^="gi-"],[class^="gi-"],.gi-gtf') || (gp && c.contains(gp))) continue;
+        if (/map|radar|tip|tooltip|minimap/i.test((c.id || '') + ' ' + (typeof c.className === 'string' ? c.className : ''))) continue;
         const cs = getComputedStyle(c); if (cs.display === 'none' || !/fixed|absolute/.test(cs.position)) continue;
         if (!c.childElementCount) continue;
         out.push([c, cs]);
       }
       if (gp) for (const c of gp.children) {
         if (c.classList.contains('layer') || c.matches('.game-layer,.interface-layer,.tip-layer,.border-window,.c-window,script,style,canvas') || c.matches(OURS_SEL + ',[id^="gi-"],[class^="gi-"],.gi-gtf') || !c.childElementCount) continue;
+        if (/map|radar|tip|tooltip|minimap/i.test((c.id || '') + ' ' + (typeof c.className === 'string' ? c.className : ''))) continue;
         const cs = getComputedStyle(c); if (cs.display === 'none' || !/fixed|absolute/.test(cs.position)) continue;
         out.push([c, cs]);
       }
@@ -5615,7 +5617,7 @@
     renderRules();
     setInterval(() => { if (mutGate('sweep', 2000)) sweep(); }, 600);
     sweep();
-    log('Załadowano v2.126.0');
+    log('Załadowano v2.127.0');
   }
 
   let tries = 0;
