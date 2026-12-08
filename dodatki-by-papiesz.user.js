@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.128.0
+// @version      2.129.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -4227,7 +4227,7 @@
     document.addEventListener('mouseover', ev => {
       if (!upEnabled) return;
       const n = itemNodeOf(ev.target);
-      if (!n || n === cur || n.closest(GI_OWN) || n.closest('[class*="tip" i],[class*="tooltip" i]')) return;
+      if (!n || n === cur || n.closest(GI_OWN) || n.closest('[class*="tip" i],[class*="tooltip" i],' + NOT_ITEM)) return;
       mx = ev.clientX; my = ev.clientY; clearTimeout(timer);
       if (cfg.shift && !ev.shiftKey) return;
       timer = setTimeout(() => {
@@ -4566,7 +4566,7 @@
     function scan() {
       if (!ifEnabled) return;
       document.querySelectorAll('[class*="item-id-"]').forEach(node => {
-        if (node.closest(GI_OWN + ',[class*="tip" i]')) return;
+        if (node.closest(GI_OWN + ',[class*="tip" i],' + NOT_ITEM)) return;
         const r = node.getBoundingClientRect(); if (r.width < 14 || r.width > 90 || r.height < 14 || r.height > 90) return;
         try { decorate(node); } catch (e) {  }
       });
@@ -4978,6 +4978,7 @@
   }
 
   const GI_OWN = '.gi-float,#gi-panel,#gi-btn,.gi-gtf,#gi-gtp,.gi-dtip,.gi-utip,.gi-upt,.gi-pcb,#gi-ask,#gi-eqaura,#gi-flame';
+  const NOT_ITEM = '[class*="mini-map" i],[class*="minimap" i],[class*="mini_map" i],[class*="map-marker" i],.game-layer';
   let _tipsC = { t: 0, v: [] };
   function findGameTips() {
     const nowT = performance.now(); if (nowT - _tipsC.t < 120) return _tipsC.v;
@@ -5689,7 +5690,7 @@
     renderRules();
     setInterval(() => { if (mutGate('sweep', 2000)) sweep(); }, 600);
     sweep();
-    log('Załadowano v2.128.0');
+    log('Załadowano v2.129.0');
   }
 
   let tries = 0;
