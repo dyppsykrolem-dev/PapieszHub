@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.114.0
+// @version      2.117.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -13,6 +13,10 @@
 // @grant        GM_xmlhttpRequest
 // @grant        unsafeWindow
 // @connect      margolab.pl
+// @connect      margonem.pl
+// @connect      www.margonem.pl
+// @connect      margonem.com
+// @connect      www.margonem.com
 // @connect      margoworld.pl
 // @connect      www.margoworld.pl
 // ==/UserScript==
@@ -2420,7 +2424,7 @@
     const frs = {};
     let frTimer = 0, frSvg = null;
     let winHoles = [], tipHoles = [], tipSig = '', tipListen = false, tipRaf = 0;
-    const OURS = '.gi-float,#gi-panel,#gi-btn,.gi-gtf,#gi-gtp,.gi-dtip,.gi-utip,.gi-upt,#gi-ask,#gi-eqaura,#gi-flame';
+    const OURS = '.gi-float,#gi-panel,#gi-btn,.gi-gtf,#gi-gtp,.gi-dtip,.gi-utip,.gi-upt,.gi-pcb,#gi-ask,#gi-eqaura,#gi-flame';
     function findTips() {
       const out = [];
       document.querySelectorAll('[class*="tip" i],[class*="tooltip" i],[id*="tooltip" i]').forEach(n => {
@@ -3945,6 +3949,87 @@
     ['cyber', 'Cyber neon', '🕹', 'linear-gradient(135deg,#00202a,#00e5ff,#ff00e5)', { fx: ['lightning', 'fireworks', 'rays', 'banner'], pal: 'neon', dur: 6, snd: 'fanfare', sound: true }],
     ['sakura', 'Sakura', '🌸', 'linear-gradient(160deg,#4a0a2a,#ff80ab,#ffd1dc)', { fx: ['confetti', 'stars', 'sparks', 'banner'], pal: 'rose', dur: 6, snd: 'chime', sound: true }]
   ];
+  const PC_ON_KEY = 'gi_pc_on_v1', PC_CFG_KEY = 'gi_pc_cfg_v1';
+  let pcEnabled = (() => { try { return localStorage.getItem(PC_ON_KEY) === '1'; } catch (e) { return false; } })();
+  // Postacie gracza: po najechaniu na gracza dopisuje do dymka listę jego postaci z tego świata (dane ze strony profilu konta)
+  function buildPlayerCharsView() {
+    const cfg = Object.assign({ sameWorld: true, max: 10, ttl: 15 }, readLS(PC_CFG_KEY, {}));
+    const save = () => writeLS(PC_CFG_KEY, cfg);
+    const world = (location.hostname.split('.')[0] || '').toLowerCase();
+    const base = /\.com$/.test(location.hostname) ? 'https://www.margonem.com' : 'https://www.margonem.pl';
+    const cache = new Map(); let lastQ = 0, dbg = { note: 'jeszcze nic nie pobrano' };
+    const othersNow = () => Object.values(safe(() => W.Engine.others.check(), null) || safe(() => W.Engine.others.list, null) || {}).map(o => (o && o.d) ? o.d : o).filter(o => o && o.nick);
+    const accOf = d => {
+      for (const k of ['account', 'accountId', 'account_id', 'acc', 'aid', 'uid', 'userId', 'user_id', 'user']) { const v = d[k]; if (v != null && /^\d{3,}$/.test(String(v))) return String(v); }
+      for (const k of Object.keys(d)) if (/acc|user/i.test(k) && /^\d{3,}$/.test(String(d[k]))) return String(d[k]);
+      return null;
+    };
+    const parseChars = html => {
+      const doc = new DOMParser().parseFromString(html, 'text/html'), out = [], seen = new Set();
+      const add = (nick, lvl, w, prof) => { nick = String(nick || '').replace(/\s+/g, ' ').trim(); w = String(w || '').trim().toLowerCase(); if (!nick || nick.length > 40) return; const k = nick.toLowerCase() + '|' + w; if (seen.has(k)) return; seen.add(k); out.push({ nick, lvl: Number(lvl) || 0, world: w, prof: prof || '' }); };
+      doc.querySelectorAll('[data-nick],[data-char-nick]').forEach(n => add(n.getAttribute('data-nick') || n.getAttribute('data-char-nick'), n.getAttribute('data-lvl') || n.getAttribute('data-level'), n.getAttribute('data-world'), n.getAttribute('data-prof')));
+      if (!out.length) doc.querySelectorAll('.inside_char_stats').forEach(n => { const bs = n.querySelectorAll('b'); const m = /(\d{1,3})\s*(?:lvl|lv|poz|p\.)/i.exec(n.textContent) || /\b(\d{1,3})\b/.exec(n.textContent); if (bs.length) add(bs[0].textContent, m ? m[1] : 0, bs[bs.length - 1].textContent); });
+      if (!out.length) doc.querySelectorAll('a[href*="char_"],[id^="char_"],[data-id][data-world]').forEach(n => { const src = (n.getAttribute('href') || '') + ' ' + (n.id || '') + ' ' + (n.getAttribute('data-world') || ''); const m = /char_\d+,(\w+)/.exec(src); const w = m ? m[1] : n.getAttribute('data-world'); const par = n.closest('li,tr,div') || n; const lm = /(\d{1,3})\s*(?:lvl|lv|poz|p\.)/i.exec(par.textContent) || /\b(\d{1,3})\b/.exec(par.textContent.replace(n.textContent, '')); add(n.textContent, lm ? lm[1] : 0, w); });
+      return out;
+    };
+    const queue = []; let busy = false;
+    const pump = async () => {
+      if (busy) return; busy = true;
+      while (queue.length) {
+        const acc = queue.shift(); const wait = 1500 - (Date.now() - lastQ); if (wait > 0) await new Promise(r => setTimeout(r, wait)); lastQ = Date.now();
+        try { const url = base + '/profile/view,' + acc, html = await httpGet(url); const chars = parseChars(html); const i = html.search(/char|postac/i); dbg = { url, htmlLen: html.length, parsed: chars.length, excerpt: html.slice(Math.max(0, i - 200), i + 1800) }; cache.set(acc, { t: Date.now(), chars, err: chars.length ? null : 'nie rozpoznano listy postaci na stronie profilu' }); }
+        catch (e) { dbg = { url: base + '/profile/view,' + acc, error: String(e && e.message || e) }; cache.set(acc, { t: Date.now(), chars: [], err: String(e && e.message || e) }); }
+      }
+      busy = false;
+    };
+    const need = acc => { const c = cache.get(acc); if (c && Date.now() - c.t < cfg.ttl * 60000) return c; if (!c || Date.now() - c.t >= cfg.ttl * 60000) { if (!queue.includes(acc) && !(c && c.loading)) { cache.set(acc, Object.assign({ t: 0, chars: [], loading: true }, c && c.chars ? { chars: c.chars } : {})); queue.push(acc); pump(); } } return cache.get(acc); };
+    const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const render = (p, acc) => {
+      if (!acc) return '<div class="uh"><span>Postacie gracza</span></div><div class="nt">Gra nie podaje ID konta tego gracza – użyj diagnostyki w ustawieniach dodatku.</div>';
+      const c = need(acc); let h = '<div class="uh"><span>Postacie gracza' + (cfg.sameWorld ? ' · ' + esc(world) : '') + '</span></div>';
+      if (c.loading && !c.chars.length) return h + '<div class="nt">Wczytuję profil…</div>';
+      if (c.err) return h + '<div class="nt">Nie udało się: ' + esc(c.err) + '</div>';
+      let list = c.chars.slice(); if (cfg.sameWorld) list = list.filter(x => !x.world || x.world === world);
+      list.sort((a, b) => b.lvl - a.lvl); if (!list.length) return h + '<div class="nt">Brak innych postaci na tym świecie.</div>';
+      list.slice(0, cfg.max).forEach(x => { h += '<div class="ln"><span' + (x.nick.toLowerCase() === String(p.nick).toLowerCase() ? ' style="color:#ffb74d"' : '') + '>' + esc(x.nick) + (!cfg.sameWorld && x.world ? ' <i style="color:#777">(' + esc(x.world) + ')</i>' : '') + '</span><b>' + (x.lvl ? x.lvl + ' lvl' : '') + '</b></div>'; });
+      if (list.length > cfg.max) h += '<div class="nt">…i ' + (list.length - cfg.max) + ' więcej</div>';
+      return h;
+    };
+    let warned = false;
+    function tick() {
+      if (!pcEnabled || document.hidden) return;
+      const tips = findGameTips(); if (!tips.length) return;
+      const pl = othersNow().filter(o => !(safe(() => W.Engine.hero.d.nick, '') === o.nick));
+      if (!pl.length) return;
+      tips.forEach(t => {
+        const n = t.n; if (n.querySelector('[class*="item-id-"]')) return;
+        const txt = (n.innerText || '').trim(); const first = txt.split('\n')[0].trim(); if (!first) return;
+        let best = null; pl.forEach(o => { const nk = String(o.nick); if (first.toLowerCase().includes(nk.toLowerCase()) && first.length <= nk.length + 25 && (!best || nk.length > best.nick.length)) best = o; });
+        if (!best) return;
+        const acc = accOf(best); if (!acc && !warned) { warned = true; log('Postacie gracza: brak ID konta w danych gracza, klucze:', Object.keys(best).join(',')); }
+        const sig = best.nick + '|' + (acc || '-') + '|' + (cache.get(acc) ? (cache.get(acc).loading ? 'l' : cache.get(acc).t) : '0') + '|' + cfg.sameWorld + cfg.max;
+        let box = n.querySelector(':scope > .gi-pcb'); if (box && box.dataset.s === sig) return;
+        const fresh = !box; if (!box) { box = el('div', { className: 'gi-pcb gi-upi' }); n.append(box); }
+        box.innerHTML = render(best, acc); box.dataset.s = (cache.get(acc) ? (cache.get(acc).loading ? 'l' : cache.get(acc).t) : '0'); box.dataset.s = best.nick + '|' + (acc || '-') + '|' + box.dataset.s + '|' + cfg.sameWorld + cfg.max;
+        if (fresh) requestAnimationFrame(() => { const r = n.getBoundingClientRect(), over = r.bottom - (innerHeight - 4); if (over > 0) n.style.marginTop = ((parseFloat(getComputedStyle(n).marginTop) || 0) - over) + 'px'; });
+      });
+    }
+    setInterval(() => { try { tick(); } catch (e) { /* */ } }, 350);
+    const mkC = (key, label) => { const c = isolate(el('input', { type: 'checkbox', checked: !!cfg[key] })); c.addEventListener('change', () => { cfg[key] = c.checked; save(); document.querySelectorAll('.gi-pcb').forEach(x => x.remove()); }); return el('label', { style: 'display:block;margin:3px 0' }, c, ' ' + label); };
+    const maxIn = isolate(el('input', { type: 'number', min: 3, max: 30, value: cfg.max, style: 'width:60px' })); maxIn.addEventListener('change', () => { cfg.max = Math.max(3, Math.min(30, Number(maxIn.value) || 10)); save(); document.querySelectorAll('.gi-pcb').forEach(x => x.remove()); });
+    const out = isolate(el('textarea', { readOnly: true, rows: 7, style: 'width:100%;box-sizing:border-box;font-size:10px;display:none' }));
+    const diag = el('button', { textContent: 'Diagnostyka (do skopiowania)', onclick: () => {
+      const pl = othersNow(); const p = pl[0]; const hero = safe(() => W.Engine.hero.d, {}) || {};
+      const info = { wersja: '2.117', swiat: world, kluczeHero: Object.keys(hero).join(','), kontoHero: accOf(hero), graczeNaMapie: pl.length, przykladGracza: p ? Object.fromEntries(Object.entries(p).filter(([k, v]) => typeof v !== 'object' && k !== 'nick').slice(0, 40)) : null, ostatniProfil: dbg };
+      out.value = JSON.stringify(info, null, 1); out.style.display = 'block'; out.select(); try { navigator.clipboard.writeText(out.value); } catch (e) { /* */ }
+    } });
+    const root = el('div');
+    root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' },
+      el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Najedź na gracza na mapie – w dymku pojawi się lista jego postaci z tego świata (nick i poziom), pobrana ze strony profilu konta (to samo, co „Pokaż profil”). Pobiera tylko publiczne dane z profilu; wyniki są pamiętane kilka minut.'),
+      mkC('sameWorld', 'Tylko postacie z tego świata'), el('div', { style: 'margin:6px 0' }, 'Maks. liczba postaci: ', maxIn),
+      el('div', { style: 'margin-top:8px' }, diag), out);
+    return root;
+  }
   const UP_ON_KEY = 'gi_up_on_v1', UP_CFG_KEY = 'gi_up_cfg_v1';
   let upEnabled = (() => { try { return localStorage.getItem(UP_ON_KEY) !== '0'; } catch (e) { return true; } })();
   // Podgląd ulepszania: wzory z dokumentacji i forum Margonem (system rzemiosła)
@@ -3957,36 +4042,37 @@
     const CURN = { normal: 'okruchów przeciętności', her: 'ekstraktu unikalności', leg: 'esencji sakryfikacji' };
     const RARC = { normal: '#bdbdbd', uni: '#ffd54f', her: '#4fc3f7', upgraded: '#aed581', leg: '#ff8a65' };
     const fmt = n => Math.round(n).toLocaleString('pl-PL');
+    const ce = n => Math.ceil(n - 1e-6);
     const big = n => fmt(n) + (n >= 1e6 ? ' <span style="color:#888">(' + (n / 1e6).toFixed(2).replace('.', ',') + ' mln)</span>' : '');
     const dec = n => (Math.round(n * 10) / 10).toLocaleString('pl-PL');
     const parse = d => {
       const s2 = String((d && d.stat) || ''), g = k => { const m = new RegExp('(?:^|;)' + k + '=([^;]*)').exec(s2); return m ? m[1] : null; };
       const lvl = Number(g('lvl')), cl = Number(d && d.cl), up = Number(g('enhancement_upgrade_lvl')) || 0;
       const rar = ({ unique: 'uni', heroic: 'her', legendary: 'leg', upgraded: 'upgraded' })[g('rarity')] || 'normal';
-      return { lvl, cl, up, rar };
+      return { lvl, cl, up, rar, name: String((d && d.name) || '') };
     };
     const upgradable = p => p.lvl >= 20 && p.cl >= 1 && p.cl <= 14;
     function html(p) {
       const L = p.lvl, base = p.rar === 'upgraded' ? 150 * L + 27000 : (180 + L) * FACT[p.rar], step = Math.round(.03 * L);
-      let cum = 0; const rows = MULT.map((m, i) => { const st = base * m; cum += st; return { k: i + 1, st, cum, app: L + (i + 1) * step }; });
+      let cum = 0; const rows = MULT.map((m, i) => { const st = base * m; cum += st; return { k: i + 1, st: ce(st), cum: ce(cum) }; });
       const cn = CURN[p.rar] || ('pkt rozbicia (' + RARN[p.rar] + ')');
       const pips = [0, 1, 2, 3, 4].map(i => '<span class="' + (i < p.up ? 'on' : '') + '"></span>').join('');
       let h = '<div class="uh"><span>Ulepszanie</span><span class="pp">' + pips + '<b>+' + p.up + '/5</b></span></div>';
       if (cfg.table) {
-        h += '<table><tr class="th"><td>Poziom</td><td>Punkty</td><td>Razem</td><td>Statystyki</td></tr>';
-        rows.forEach(r => { const done = r.k <= p.up; h += '<tr class="' + (done ? 'dn' : r.k === p.up + 1 ? 'nx' : '') + '"><td>' + (done ? '✓ ' : '') + '+' + r.k + '</td><td>' + fmt(r.st) + '</td><td>' + fmt(r.cum) + '</td><td>jak lvl ' + r.app + '</td></tr>'; });
+        h += '<table><tr class="th"><td>Poziom</td><td>Punkty</td><td>Razem</td></tr>';
+        rows.forEach(r => { const done = r.k <= p.up; h += '<tr class="' + (done ? 'dn' : r.k === p.up + 1 ? 'nx' : '') + '"><td>' + (done ? '✓ ' : '') + '+' + r.k + '</td><td>' + fmt(r.st) + '</td><td>' + fmt(r.cum) + '</td></tr>'; });
         h += '</table>';
-        if (p.up > 0 && p.up < 5) h += '<div class="nt">Do +5 brakuje ok. <b>' + fmt(cum - rows[p.up - 1].cum) + '</b> pkt (od progu +' + p.up + ')</div>';
+        if (p.up > 0 && p.up < 5) h += '<div class="nt">Do +5 brakuje ok. <b>' + fmt(ce(cum) - rows[p.up - 1].cum) + '</b> pkt (od progu +' + p.up + ')</div>';
       }
-      if (cfg.fee && p.up < 5) h += '<div class="sc">Opłata za +5</div><div class="ln"><span>Złoto</span><b class="gd">' + big((10 * L + 1300) * L * GOLDN[p.rar]) + '</b></div><div class="ln"><span>Esencja</span><b>' + dec((L / 10 + 10) * 3) + ' ' + cn + '</b></div>';
+      if (cfg.fee && p.up < 5) h += '<div class="sc">Koszt wejścia na +5</div><div class="ln"><span>Złoto</span><b class="gd">' + big(ce((10 * L + 1300) * L * GOLDN[p.rar])) + '</b></div><div class="ln"><span>Esencja</span><b>' + fmt(ce((L / 10 + 10) * 3)) + ' ' + cn + '</b></div>';
       if (cfg.ing) {
-        h += '<div class="sc">Jako składnik</div>';
-        if (p.up === 0) h += '<div class="ln"><span>Daje punktów</span><b class="bl">' + fmt(Math.floor(.1 * base)) + '</b></div><div class="nt">×1,25 ten sam typ · ×3 ta sama rzadkość · ×4 identyczny</div><div class="ln"><span>Po rozbiciu</span><b>' + dec(L / 10 + 10) + ' ' + cn + '</b></div>';
+        h += '<div class="sc">Wartość przedmiotu</div>';
+        if (p.up === 0) h += '<div class="ln"><span>Jako składnik</span><b class="bl">' + fmt(Math.floor(.1 * base)) + ' pkt</b></div><div class="ln"><span>Po rozbiciu daje</span><b>' + dec(L / 10 + 10) + ' ' + cn + '</b></div>';
         else h += '<div class="nt">Ulepszony przedmiot nie daje bonusów dopasowania; punkty i esencję odzyskasz tylko częściowo (z +5).</div>';
       }
       return h;
     }
-    const CSS = '.gi-upi,.gi-upt{font-family:inherit;color:#d6d6d6;text-align:left;font-weight:normal;line-height:1.5;box-sizing:border-box}.gi-upi{margin-top:8px;padding-top:6px;border-top:1px solid rgba(255,183,77,.4)}'
+    const CSS = '.gi-upi,.gi-upt{font-family:inherit;color:#d6d6d6;text-align:left;font-weight:normal;line-height:1.5;box-sizing:border-box}.gi-upi{max-width:100%;overflow:hidden;margin-top:8px;padding-top:6px;border-top:1px solid rgba(255,183,77,.4)}'
       + '.gi-upt{position:fixed;z-index:100002;pointer-events:none;background:rgba(8,8,8,.96);border:1px solid #8a6d1f;border-radius:4px;padding:8px 10px;font-family:Arial,sans-serif;box-shadow:0 2px 10px #000;width:300px}'
       + '.gi-upi .uh,.gi-upt .uh{display:flex;justify-content:space-between;align-items:center;color:#ffb74d;font-weight:bold;text-transform:uppercase;letter-spacing:.6px;font-size:.9em;margin-bottom:3px}'
       + '.uh .pp{display:flex;align-items:center;gap:3px;color:#ddd;letter-spacing:0;text-transform:none}.uh .pp span{width:9px;height:9px;border-radius:50%;border:1px solid #888;background:#222}.uh .pp span.on{background:#ffb74d;border-color:#ffd180}.uh .pp b{margin-left:4px}'
@@ -4000,11 +4086,12 @@
     let tip = null, cur = null, curP = null, timer = 0, iv = 0, mx = 0, my = 0, since = 0;
     const strip = () => document.querySelectorAll('.gi-upi').forEach(n => n.remove());
     const hide = () => { clearTimeout(timer); clearInterval(iv); iv = 0; cur = null; curP = null; if (tip) { tip.remove(); tip = null; } strip(); };
-    const nearTip = () => { let best = null, bd = 1e9; findGameTips().forEach(q => { const dx = Math.max(q.l - mx, 0, mx - q.r), dy = Math.max(q.t - my, 0, my - q.b), d = dx + dy; if (d < 140 && d < bd) { bd = d; best = q; } }); return best; };
+    const nearTip = () => { let best = null, bd = 1e9; const nm = curP && curP.name ? curP.name.toLowerCase() : ''; findGameTips().forEach(q => { const dx = Math.max(q.l - mx, 0, mx - q.r), dy = Math.max(q.t - my, 0, my - q.b); let d = dx + dy; if (d > 160 || !nm || !(q.n.textContent || '').toLowerCase().includes(nm)) return; if (d < bd) { bd = d; best = q; } }); return best; };
     const fit = n => requestAnimationFrame(() => { const r = n.getBoundingClientRect(), over = r.bottom - (innerHeight - 4); if (over > 0) { const mt = parseFloat(getComputedStyle(n).marginTop) || 0; n.style.marginTop = (mt - over) + 'px'; } });
     const inject = () => {
       const g = nearTip(); if (!g) return false; const n = g.n, sig = idOf(cur) + '|' + curP.up + '|' + curP.lvl;
       let box = n.querySelector('.gi-upi'); if (box && box.dataset.s === sig) return true; if (box) box.remove();
+      document.querySelectorAll('.gi-upi').forEach(x => { if (!n.contains(x)) x.remove(); });
       box = el('div', { className: 'gi-upi' }); box.dataset.s = sig; box.style.fontSize = cfg.size + 'px'; box.innerHTML = html(curP); n.append(box); fit(n); return true;
     };
     const place = () => {
@@ -4016,14 +4103,14 @@
     const tick = () => {
       if (!cur || !curP) return;
       if (!cur.isConnected) return hide();
-      if (cfg.pos === 'in') { if (inject()) { if (tip) { tip.remove(); tip = null; } } else if (Date.now() - since > 700) showFloat(); }
+      if (cfg.pos === 'in') { if (inject()) { if (tip) { tip.remove(); tip = null; } document.querySelectorAll('.gi-upt').forEach(x => x.remove()); } else if (Date.now() - since > 1500 && !document.querySelector('.gi-upi')) showFloat(); }
       else place();
     };
     const sample = { lvl: 100, cl: 1, up: 2, rar: 'leg' };
     document.addEventListener('mouseover', ev => {
       if (!upEnabled) return;
       const n = ev.target && ev.target.closest ? ev.target.closest('[class*="item-id-"]') : null;
-      if (!n || n === cur || n.closest(GI_OWN)) return;
+      if (!n || n === cur || n.closest(GI_OWN) || n.closest('[class*="tip" i],[class*="tooltip" i]')) return;
       mx = ev.clientX; my = ev.clientY; clearTimeout(timer);
       if (cfg.shift && !ev.shiftKey) return;
       timer = setTimeout(() => {
@@ -4761,7 +4848,7 @@
     return wrap;
   }
 
-  const GI_OWN = '.gi-float,#gi-panel,#gi-btn,.gi-gtf,#gi-gtp,.gi-dtip,.gi-utip,.gi-upt,#gi-ask,#gi-eqaura,#gi-flame';
+  const GI_OWN = '.gi-float,#gi-panel,#gi-btn,.gi-gtf,#gi-gtp,.gi-dtip,.gi-utip,.gi-upt,.gi-pcb,#gi-ask,#gi-eqaura,#gi-flame';
   let _tipsC = { t: 0, v: [] };
   function findGameTips() {
     const nowT = performance.now(); if (nowT - _tipsC.t < 120) return _tipsC.v;
@@ -5180,6 +5267,8 @@
     const auraSetWin = mkSetWin('gi-aura-set', 'Ustawienia – Aura ekwipunku', 'gi_win_auraset_v1', auraView.settingsBox || el('div'), 340);
     const haSetWin = mkSetWin('gi-ha-set', 'Ustawienia – Aura postaci', 'gi_win_haset_v1', haView.settingsBox || el('div'), 340);
     const chSetWin = mkSetWin('gi-ch-set', 'Ustawienia – Zmieniacz czatu', 'gi_win_chset_v1', chView.settingsBox || el('div'), 340);
+    const pcView = safeView('Postacie gracza', buildPlayerCharsView);
+    const pcSetWin = mkSetWin('gi-pc-set', 'Ustawienia – Postacie gracza', 'gi_win_pcset_v1', pcView.settingsBox || el('div'), 330);
     const upView = safeView('Podgląd ulepszania', buildUpgradeView);
     const upSetWin = mkSetWin('gi-up-set', 'Ustawienia – Podgląd ulepszania', 'gi_win_upset_v1', upView.settingsBox || el('div'), 330);
     const lgSetWin = mkSetWin('gi-lg-set', 'Ustawienia – Efekt legendy', 'gi_win_lgset_v1', lgView.settingsBox || el('div'), 330);
@@ -5222,6 +5311,10 @@
         settings: () => lgSetWin.toggle(),
         isOn: () => lgEnabled,
         setOn: v => { lgEnabled = v; try { localStorage.setItem(LG_ON_KEY, v ? '1' : '0'); } catch (e) {} if (!v) lgSetWin.setOpen(false); } },
+      { id: 'pchars', icon: '👥', title: 'Postacie gracza', desc: 'Po najechaniu na innego gracza dopisuje do dymka listę jego postaci z tego świata (nicki i poziomy), pobraną z jego profilu konta – tak jak „Pokaż profil”. Domyślnie wyłączony (pobiera dane ze strony profilu).', view: el('div'), action: () => {},
+        settings: () => pcSetWin.toggle(),
+        isOn: () => pcEnabled,
+        setOn: v => { pcEnabled = v; try { localStorage.setItem(PC_ON_KEY, v ? '1' : '0'); } catch (e) {} if (!v) { pcSetWin.setOpen(false); document.querySelectorAll('.gi-pcb').forEach(x => x.remove()); } } },
       { id: 'upgr', icon: '⚒', title: 'Podgląd ulepszania', desc: 'Po najechaniu na ekwipunek pokazuje, ile punktów ulepszenia trzeba na każdy poziom (+1…+5), opłatę za +5 (złoto i esencja), poziomy statystyk oraz ile dany przedmiot daje jako składnik i po rozbiciu. Dane z dokumentacji i forum.', view: el('div'), action: () => { if (upEnabled && upView.test) upView.test(); },
         settings: () => upSetWin.toggle(),
         isOn: () => upEnabled,
@@ -5286,7 +5379,7 @@
 
     const LAYER_KEY = 'gi_layer_v1';
     const layerCfg = Object.assign({ mode: 'top' }, readLS(LAYER_KEY, {}));
-    const OURS_SEL = '.gi-float,#gi-panel,#gi-ask,#gi-btn,#gi-flame,.gi-utip,.gi-upt,.gi-dtip';
+    const OURS_SEL = '.gi-float,#gi-panel,#gi-ask,#gi-btn,#gi-flame,.gi-utip,.gi-upt,.gi-pcb,.gi-dtip';
     const GAME_WIN_SEL = '.border-window,.ui-draggable,[class*="-wnd"],[class*="window" i]';
     const gameWins = () => [...document.querySelectorAll(GAME_WIN_SEL)].filter(n => {
       if (n.closest(OURS_SEL) || n.offsetParent === null && getComputedStyle(n).position !== 'fixed') return false;
@@ -5449,7 +5542,7 @@
       if (panel.style.display === 'block' && typeof win.x === 'number') placePanel(win.x, win.y);
     });
 
-    document.body.append(btn, panel, imgSetWin.el, respWin.el, dropsWin.el, relogWin.el, respSetWin.el, dropsSetWin.el, relogSetWin.el, auraSetWin.el, haSetWin.el, chSetWin.el, lgSetWin.el, upSetWin.el, ifSetWin.el, bgSetWin.el, dmSetWin.el, flameSetWin.el, gtSetWin.el);
+    document.body.append(btn, panel, imgSetWin.el, respWin.el, dropsWin.el, relogWin.el, respSetWin.el, dropsSetWin.el, relogSetWin.el, auraSetWin.el, haSetWin.el, chSetWin.el, lgSetWin.el, upSetWin.el, pcSetWin.el, ifSetWin.el, bgSetWin.el, dmSetWin.el, flameSetWin.el, gtSetWin.el);
     respWin.restore();
     applyResp();
     dropsWin.restore();
@@ -5459,7 +5552,7 @@
     renderRules();
     setInterval(() => { if (mutGate('sweep', 2000)) sweep(); }, 600);
     sweep();
-    log('Załadowano v2.114.0');
+    log('Załadowano v2.117.0');
   }
 
   let tries = 0;
