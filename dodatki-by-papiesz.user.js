@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.133.0
+// @version      2.135.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -3954,7 +3954,7 @@
   let nkEnabled = (() => { try { return localStorage.getItem(NK_ON_KEY) === '1'; } catch (e) { return false; } })();
   // Nicki nad głowami: etykiety z nickiem (i poziomem) nad innymi graczami na mapie – czysto informacyjne, rysowane na własnej nakładce
   function buildNicksView() {
-    const cfg = Object.assign({ size: 13, lvl: true, own: false, offY: 0, col: '#ffffff', lvlCol: '#ffd54f', bg: true, cClan: '#69f0ae', cEnemy: '#ff5252', cGroup: '#40c4ff', cFriend: '#ffd740', cOwn: '#80d8ff' }, readLS(NK_CFG_KEY, {}));
+    const cfg = Object.assign({ size: 13, lvl: true, own: false, offY: 0, col: '#ffffff', lvlCol: '#ffd54f', bg: true, top: false, cClan: '#69f0ae', cEnemy: '#ff5252', cGroup: '#40c4ff', cFriend: '#ffd740', cOwn: '#80d8ff' }, readLS(NK_CFG_KEY, {}));
     const save = () => writeLS(NK_CFG_KEY, cfg);
     let cv = null, ctx = null, raf = 0, last = 0, info = '', relSeen = {}, sample = null; const dom = {};
     const relOf = (o, d, hd) => {
@@ -3966,16 +3966,21 @@
       if (/fr|ally|sojusz/.test(rel)) return 'friend';
       return 'neutral';
     };
-    // Warstwa nicków: tuż nad planszą gry (w jej kontenerze), czyli pod wszystkimi oknami, minimapą i innymi dodatkami
-    const ensure = (gcEl) => {
-      if (!cv || !ctx) { cv = document.createElement('canvas'); cv.id = 'gi-nicks'; cv.style.cssText = 'position:fixed;left:0;top:0;pointer-events:none;z-index:auto;display:none'; ctx = cv.getContext('2d'); }
-      const par = gcEl && gcEl.parentElement;
-      if (par && !(cv.parentElement === par && cv.previousElementSibling === gcEl)) {
-        gcEl.after(cv);
-        const r0 = cv.getBoundingClientRect(); cv.style.display = 'block';
-        const r1 = cv.getBoundingClientRect(); if (Math.abs(r1.left) > 1 || Math.abs(r1.top) > 1) { cv.style.cssText = 'position:fixed;left:0;top:0;pointer-events:none;z-index:1;display:none'; document.body.append(cv); }
-      } else if (!cv.isConnected) { cv.style.zIndex = '1'; document.body.append(cv); }
+    // Warstwa nicków: domyślnie tuż nad warstwą gry (pod oknami, minimapą i innymi dodatkami); opcja „na wierzchu” – nad wszystkim
+    const ensure = () => {
+      if (!cv || !ctx) { cv = document.createElement('canvas'); cv.id = 'gi-nicks'; ctx = cv.getContext('2d'); }
+      const base = 'position:fixed;left:0;top:0;pointer-events:none;';
+      const lay = document.querySelector('.game-layer');
+      if (cfg.top || !lay || !lay.parentElement) { const want = base + 'z-index:50;'; if (cv.parentElement !== document.body) document.body.append(cv); if (cv.dataset.m !== 't') { cv.dataset.m = 't'; cv.style.cssText = want; } return; }
+      const z = parseInt(getComputedStyle(lay).zIndex, 10), zs = isNaN(z) ? 'auto' : String(z);
+      if (cv.previousElementSibling !== lay || cv.dataset.m !== 'l' + zs) { lay.after(cv); cv.dataset.m = 'l' + zs; cv.style.cssText = base + 'z-index:' + zs + ';'; const r1 = cv.getBoundingClientRect(); if (r1.width && (Math.abs(r1.left) > 1 || Math.abs(r1.top) > 1)) { cfg.top = true; save(); } }
     };
+    const seen = new Map(); let hooked = 0;
+    const hookAll = (list, E) => {
+      list.forEach(o => { try { const id = String((o.d && o.d.id) != null ? o.d.id : o.id); if (!o || typeof o.draw !== 'function' || o.draw.__giDW) return; if (hookDraw(o, b => { seen.set(id, { b, t: performance.now() }); })) hooked++; } catch (e) { /* */ } });
+      const hh = E && E.hero; if (cfg.own && hh && typeof hh.draw === 'function' && !hh.draw.__giDW) hookDraw(hh, b => { seen.set('hero', { b, t: performance.now() }); });
+    };
+    setInterval(() => { try { if (!nkEnabled) return; const E = W.Engine; hookAll(Object.values(safe(() => E.others.check(), null) || safe(() => E.others.list, null) || {}), E); const nw = performance.now(); seen.forEach((v, k) => { if (nw - v.t > 5000) seen.delete(k); }); } catch (e) { /* */ } }, 500);
     const camOf = (hx, mw, gw) => mw <= gw ? 0 : Math.min(Math.max(hx - gw / 2, 0), mw - gw);
     function frame(ts) {
       raf = requestAnimationFrame(frame);
@@ -3985,7 +3990,7 @@
     }
     function draw() {
       const nowT = performance.now(); if (!dom.t || nowT - dom.t > 400 || !dom.box || !dom.box.isConnected) { const lay = document.querySelector('.game-layer'), gc0 = document.querySelector('#GAME_CANVAS') || (lay && lay.querySelector('canvas')); dom.t = nowT; dom.gc = gc0; dom.box = gc0 || lay; dom.party = null; }
-      const gc = dom.gc, box = dom.box; ensure(gc);
+      const gc = dom.gc, box = dom.box; ensure();
       const E = W.Engine, h = E && E.hero, m = E && E.map;
       if (!box || !h || !m || inBattle()) { cv.style.display = 'none'; return; }
       const r = box.getBoundingClientRect(); if (r.width < 50 || r.height < 50) { cv.style.display = 'none'; return; }
@@ -3994,30 +3999,28 @@
       if (!(mx >= 5 && my >= 5)) { cv.style.display = 'none'; return; }
       const hd = h.d || {}; let htx = Number(h.rx), hty = Number(h.ry); if (!(htx > 0 && hty > 0)) { htx = Number(hd.x); hty = Number(hd.y); }
       if (!(isFinite(htx) && isFinite(hty))) { cv.style.display = 'none'; return; }
-      const mw = mx * TS, mh = my * TS, camX = camOf(htx * TS + TS / 2, mw, gw), camY = camOf(hty * TS + TS - 4, mh, gh);
-      const offX = mw <= gw ? (gw - mw) / 2 : 0, offY = mh <= gh ? (gh - mh) / 2 : 0;
       if (cv.width !== innerWidth || cv.height !== innerHeight) { cv.width = innerWidth; cv.height = innerHeight; }
       cv.style.display = 'block'; ctx.clearRect(0, 0, cv.width, cv.height);
       const list = Object.values(safe(() => E.others.check(), null) || safe(() => E.others.list, null) || {});
-      if (cfg.own) list.push({ d: hd, rx: htx, ry: hty, own: true });
+      hookAll(list, E);
+      if (cfg.own) list.push({ d: hd, own: true, id: 'hero' });
       ctx.save(); ctx.beginPath(); ctx.rect(r.left, r.top, r.width, r.height); ctx.clip();
       const fs = Math.max(8, Number(cfg.size) || 13); ctx.font = 'bold ' + fs + 'px Arial,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
       let n = 0; relSeen = {}; if (!sample && list[0]) sample = list[0];
       list.forEach(o => {
         const d = (o && o.d) || o; if (!d || !d.nick) return;
-        let tx = Number(o.rx), ty = Number(o.ry); if (!(tx > 0 && ty > 0)) { tx = Number(d.x); ty = Number(d.y); }
-        if (!(isFinite(tx) && isFinite(ty))) return;
-        const px = r.left + (offX + tx * TS + TS / 2 - camX) * sc, py = r.top + (offY + ty * TS + TS - camY) * sc;
+        const sn = seen.get(o.own ? 'hero' : String(d.id != null ? d.id : o.id)); if (!sn || performance.now() - sn.t > 450) return;
+        const bx = sn.b, scb = r.width / (bx.cw || gw), px = r.left + bx.x * scb, py = r.top + bx.top * scb + 50 * sc;
         if (px < r.left - 40 || px > r.right + 40 || py < r.top - 10 || py > r.bottom + 60) return;
         const name = String(d.nick), lv = cfg.lvl && d.lvl ? ' ' + d.lvl + 'lv' : '';
-        const y = py - 50 * sc + (Number(cfg.offY) || 0), w1 = ctx.measureText(name).width, w2 = lv ? ctx.measureText(lv).width : 0, tw = w1 + w2, x0 = px - tw / 2;
+        const y = py - 50 * sc - 4 + (Number(cfg.offY) || 0), w1 = ctx.measureText(name).width, w2 = lv ? ctx.measureText(lv).width : 0, tw = w1 + w2, x0 = px - tw / 2;
         if (cfg.bg) { ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(x0 - 4, y - fs, tw + 8, fs + 4); }
         ctx.textAlign = 'left'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.lineJoin = 'round';
         ctx.strokeText(name, x0, y); const rl = o.own ? 'own' : relOf(o, d, hd); relSeen[rl] = (relSeen[rl] || 0) + 1; ctx.fillStyle = rl === 'own' ? cfg.cOwn : rl === 'enemy' ? cfg.cEnemy : rl === 'clan' ? cfg.cClan : rl === 'group' ? cfg.cGroup : rl === 'friend' ? cfg.cFriend : cfg.col; ctx.fillText(name, x0, y);
         if (lv) { ctx.strokeText(lv, x0 + w1, y); ctx.fillStyle = cfg.lvlCol; ctx.fillText(lv, x0 + w1, y); }
         n++;
       });
-      ctx.restore(); info = 'graczy: ' + n + ', relacje ' + JSON.stringify(relSeen) + ', mapa ' + mx + 'x' + my + ', bohater ' + htx + ',' + hty;
+      ctx.restore(); info = 'graczy: ' + n + ', podpięte rysowanie: ' + hooked + ', widziane: ' + seen.size + ', relacje ' + JSON.stringify(relSeen) + ', mapa ' + mx + 'x' + my + ', bohater ' + htx + ',' + hty;
     }
     raf = requestAnimationFrame(frame);
     const mkC = (key, label) => { const c = isolate(el('input', { type: 'checkbox', checked: !!cfg[key] })); c.addEventListener('change', () => { cfg[key] = c.checked; save(); }); return el('label', { style: 'display:block;margin:3px 0' }, c, ' ' + label); };
@@ -4029,7 +4032,7 @@
     root.apply = () => { if (!nkEnabled && cv) cv.style.display = 'none'; };
     root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' },
       el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Pokazuje nicki innych graczy nad ich postaciami na mapie. Czysto informacyjne – nic nie klika ani nie wysyła.'),
-      mkC('lvl', 'Pokazuj poziom'), mkC('own', 'Pokazuj też mój nick'), mkC('bg', 'Ciemne tło pod napisem'),
+      mkC('lvl', 'Pokazuj poziom'), mkC('top', 'Rysuj nad wszystkim (jeśli nicków nie widać)'), mkC('own', 'Pokazuj też mój nick'), mkC('bg', 'Ciemne tło pod napisem'),
       el('div', { style: 'margin-top:6px' }, 'Rozmiar: ', sz), el('div', { style: 'margin-top:6px' }, 'Wysokość (przesunięcie): ', oy), el('div', { style: 'margin-top:8px;font-weight:bold' }, 'Kolory nicków'), colRow('Neutralny', 'col'), colRow('Klanowicz', 'cClan'), colRow('Wrogi (klan/gracz)', 'cEnemy'), colRow('Grupa', 'cGroup'), colRow('Sojusznik / znajomy', 'cFriend'), colRow('Mój nick', 'cOwn'),
       el('button', { textContent: '🔍 Diagnoza', style: 'margin-top:8px', onclick: () => { out.value = 'Nicki: ' + (nkEnabled ? 'włączone' : 'wyłączone') + '\n' + info + (sample ? '\npola gracza: ' + Object.keys(sample.d || sample).join(',') + '\nrelation=' + String((sample.d || sample).relation) + ' clan=' + String((sample.d || sample).clan) : ''); out.style.display = 'block'; out.select(); } }), out);
     return root;
@@ -5735,7 +5738,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.133.0');
+    log('Załadowano v2.135.0');
   }
 
   let tries = 0;
