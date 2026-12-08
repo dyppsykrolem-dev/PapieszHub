@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.119.0
+// @version      2.120.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -3964,12 +3964,17 @@
       for (const k of Object.keys(d)) if (/acc|user/i.test(k) && /^\d{3,}$/.test(String(d[k]))) return String(d[k]);
       return null;
     };
+    let samples = [], strat = '-';
     const parseChars = html => {
-      const doc = new DOMParser().parseFromString(html, 'text/html'), out = [], seen = new Set();
-      const add = (nick, lvl, w, prof) => { nick = String(nick || '').replace(/\s+/g, ' ').trim(); w = String(w || '').trim().toLowerCase(); if (!nick || nick.length > 40) return; const k = nick.toLowerCase() + '|' + w; if (seen.has(k)) return; seen.add(k); out.push({ nick, lvl: Number(lvl) || 0, world: w, prof: prof || '' }); };
-      doc.querySelectorAll('[data-nick],[data-char-nick]').forEach(n => add(n.getAttribute('data-nick') || n.getAttribute('data-char-nick'), n.getAttribute('data-lvl') || n.getAttribute('data-level'), n.getAttribute('data-world'), n.getAttribute('data-prof')));
-      if (!out.length) doc.querySelectorAll('.inside_char_stats').forEach(n => { const bs = n.querySelectorAll('b'); const m = /(\d{1,3})\s*(?:lvl|lv|poz|p\.)/i.exec(n.textContent) || /\b(\d{1,3})\b/.exec(n.textContent); if (bs.length) add(bs[0].textContent, m ? m[1] : 0, bs[bs.length - 1].textContent); });
-      if (!out.length) doc.querySelectorAll('a[href*="char_"],[id^="char_"],[data-id][data-world]').forEach(n => { const src = (n.getAttribute('href') || '') + ' ' + (n.id || '') + ' ' + (n.getAttribute('data-world') || ''); const m = /char_\d+,(\w+)/.exec(src); const w = m ? m[1] : n.getAttribute('data-world'); const par = n.closest('li,tr,div') || n; const lm = /(\d{1,3})\s*(?:lvl|lv|poz|p\.)/i.exec(par.textContent) || /\b(\d{1,3})\b/.exec(par.textContent.replace(n.textContent, '')); add(n.textContent, lm ? lm[1] : 0, w); });
+      const doc = new DOMParser().parseFromString(html, 'text/html'), out = [], seen = new Set(); samples = []; strat = '-';
+      const add = (nick, lvl, w) => { nick = String(nick || '').replace(/\s+/g, ' ').trim(); w = String(w || '').trim().toLowerCase(); if (!nick || nick.length > 40) return; const k = nick.toLowerCase() + '|' + w; if (seen.has(k)) return; seen.add(k); out.push({ nick, lvl: Number(lvl) || 0, world: w }); };
+      const lvlOf = r => { const e = r.querySelector('[class*="lvl" i],[class*="level" i]'); let m = e && /\d{1,3}/.exec(e.textContent); if (m) return m[0]; m = /(\d{1,3})\s*(?:lvl|lv|poz|p\.)/i.exec(r.textContent); return m ? m[1] : 0; };
+      const nickOf = r => { const e = r.querySelector('[class*="nick" i],[class*="name" i],b,strong'); return r.getAttribute('data-nick') || (e && e.textContent) || (r.textContent || '').trim().split('\n')[0]; };
+      const A = doc.querySelectorAll('[data-world],[id^="char_"],[data-nick],[data-char-nick]');
+      A.forEach(n => { const w = n.getAttribute('data-world') || ((/char_\d+,(\w+)/.exec(n.id || '') || [])[1]); add(nickOf(n), lvlOf(n), w); if (samples.length < 3) samples.push(n.outerHTML.slice(0, 450)); });
+      if (out.length) strat = 'A';
+      if (!out.length) { doc.querySelectorAll('a[href*="char_"]').forEach(n => { const m = /char_\d+,(\w+)/.exec(n.getAttribute('href') || ''); const par = n.closest('li,tr,div') || n; add(n.textContent, lvlOf(par), m && m[1]); if (samples.length < 3) samples.push(par.outerHTML.slice(0, 450)); }); if (out.length) strat = 'B'; }
+      if (!out.length) { doc.querySelectorAll('.inside_char_stats').forEach(n => { const bs = n.querySelectorAll('b'); if (bs.length) add(bs[0].textContent, lvlOf(n), bs[bs.length - 1].textContent); if (samples.length < 3) samples.push(n.outerHTML.slice(0, 450)); }); if (out.length) strat = 'C(panel – możliwe, że to Twoje postacie)'; }
       return out;
     };
     const queue = []; let busy = false;
@@ -3977,7 +3982,7 @@
       if (busy) return; busy = true;
       while (queue.length) {
         const acc = queue.shift(); const wait = 1500 - (Date.now() - lastQ); if (wait > 0) await new Promise(r => setTimeout(r, wait)); lastQ = Date.now();
-        try { const url = base + '/profile/view,' + acc, html = await httpGet(url); const chars = parseChars(html); const i = html.search(/inside_char_stats|data-nick|id="char_|href="[^"]*#char_|class="[^"]*char[^"]*"/i); dbg = { url, htmlLen: html.length, parsed: chars.length, swiaty: [...new Set(chars.map(x => x.world))].join(','), probki: chars.slice(0, 6), excerpt: i < 0 ? 'brak znaczników postaci w HTML' : html.slice(Math.max(0, i - 300), i + 1500) }; cache.set(acc, { t: Date.now(), chars, err: chars.length ? null : 'nie rozpoznano listy postaci na stronie profilu' }); }
+        try { const url = base + '/profile/view,' + acc, html = await httpGet(url); const chars = parseChars(html); const i = html.search(/inside_char_stats|data-nick|id="char_|href="[^"]*#char_|class="[^"]*char[^"]*"/i); dbg = { url, htmlLen: html.length, parsed: chars.length, strategia: strat, probkiHtml: samples, swiaty: [...new Set(chars.map(x => x.world))].join(','), probki: chars.slice(0, 6), excerpt: i < 0 ? 'brak znaczników postaci w HTML' : html.slice(Math.max(0, i - 300), i + 1500) }; cache.set(acc, { t: Date.now(), chars, err: chars.length ? null : 'nie rozpoznano listy postaci na stronie profilu' }); }
         catch (e) { dbg = { url: base + '/profile/view,' + acc, error: String(e && e.message || e) }; cache.set(acc, { t: Date.now(), chars: [], err: String(e && e.message || e) }); }
       }
       busy = false;
@@ -4012,8 +4017,8 @@
         const acc = accOf(best); if (!acc && !warned) { warned = true; log('Postacie gracza: brak ID konta w danych gracza, klucze:', Object.keys(best).join(',')); }
         const hacc = accOf(safe(() => W.Engine.hero.d, {}) || {}), st = a => { const c = a && cache.get(a); return c ? (c.loading ? 'l' : c.t) : '0'; };
         const sig = best.nick + '|' + (acc || '-') + '|' + st(acc) + '|' + st(hacc) + '|' + cfg.sameWorld + cfg.max;
-        let box = n.querySelector(':scope > .gi-pcb'); if (box && box.dataset.s === sig) return;
-        const fresh = !box; if (!box) { box = el('div', { className: 'gi-pcb gi-upi' }); n.append(box); }
+        let box = n.querySelector('.gi-pcb'); if (box && box.dataset.s === sig) return;
+        const fresh = !box; if (!box) { box = el('div', { className: 'gi-pcb gi-upi' }); box.style.fontSize = '13px'; let c = n, g = 0; while (c.children.length === 1 && g++ < 8) c = c.firstElementChild; (c.children.length >= 2 ? c : n).append(box); }
         box.innerHTML = render(best, acc); box.dataset.s = sig;
         if (fresh) requestAnimationFrame(() => { const r = n.getBoundingClientRect(), over = r.bottom - (innerHeight - 4); if (over > 0) n.style.marginTop = ((parseFloat(getComputedStyle(n).marginTop) || 0) - over) + 'px'; });
       });
@@ -4024,7 +4029,7 @@
     const out = isolate(el('textarea', { readOnly: true, rows: 7, style: 'width:100%;box-sizing:border-box;font-size:10px;display:none' }));
     const diag = el('button', { textContent: 'Diagnostyka (do skopiowania)', onclick: () => {
       const pl = othersNow(); const p = pl[0]; const hero = safe(() => W.Engine.hero.d, {}) || {};
-      const info = { wersja: '2.119', swiat: world, kluczeHero: Object.keys(hero).join(','), kontoHero: accOf(hero), graczeNaMapie: pl.length, przykladGracza: p ? Object.fromEntries(Object.entries(p).filter(([k, v]) => typeof v !== 'object' && k !== 'nick').slice(0, 40)) : null, ostatniProfil: dbg };
+      const info = { wersja: '2.120', swiat: world, kluczeHero: Object.keys(hero).join(','), kontoHero: accOf(hero), graczeNaMapie: pl.length, przykladGracza: p ? Object.fromEntries(Object.entries(p).filter(([k, v]) => typeof v !== 'object' && k !== 'nick').slice(0, 40)) : null, ostatniProfil: dbg };
       out.value = JSON.stringify(info, null, 1); out.style.display = 'block'; out.select(); try { navigator.clipboard.writeText(out.value); } catch (e) { /* */ }
     } });
     const root = el('div');
@@ -4056,59 +4061,91 @@
       return { lvl, cl, up, rar, name: String((d && d.name) || '') };
     };
     const upgradable = p => p.lvl >= 20 && p.cl >= 1 && p.cl <= 14;
-    function html(p) {
-      const L = p.lvl, base = p.rar === 'upgraded' ? 150 * L + 27000 : (180 + L) * FACT[p.rar], step = Math.round(.03 * L);
+    const GEM = { normal: '#bdbdbd', uni: '#ffd54f', her: '#4fc3f7', upgraded: '#aed581', leg: '#ff8a65' };
+    const ESSRE = { normal: /okruch/i, uni: /(unikat.*esenc|esenc.*unikat)/i, her: /(heroi.*esenc|esenc.*heroi|ekstrakt)/i, upgraded: /(ulepsz.*esenc|esenc.*ulepsz)/i, leg: /(legend.*esenc|esenc.*legend|sakryfik)/i };
+    const ICONS = readLS('gi_up_icons_v1', {});
+    let lastLearn = 0;
+    const learn = () => {
+      if (Date.now() - lastLearn < 4000) return; lastLearn = Date.now();
+      try {
+        const it = W.Engine && W.Engine.items; if (!it) return; const src = it.items || it.allItems || it.itemsData || it.fetchedItems || safe(() => it.getAllItems && it.getAllItems(), null); if (!src) return;
+        let ch = false; (Array.isArray(src) ? src : Object.values(src)).forEach(x => { const d = (x && x.d) ? x.d : x; if (!d || !d.name || !d.icon) return; const nm = String(d.name), cl = Number(d.cl); if (cl >= 1 && cl <= 14) return;
+          Object.keys(ESSRE).forEach(r => { if (!ICONS[r] && ESSRE[r].test(nm) && /esenc|okruch|ekstrakt|sakryf/i.test(nm)) { const u = itemUrls(String(d.icon))[0]; if (u) { ICONS[r] = { n: nm, u }; ch = true; } } }); });
+        if (ch) writeLS('gi_up_icons_v1', ICONS);
+      } catch (e) { /* */ }
+    };
+    const esc2 = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const essIco = r => ICONS[r] ? '<img class="ei" alt="" title="' + esc2(ICONS[r].n) + '" src="' + esc2(ICONS[r].u) + '">' : '<i class="eg" style="--c:' + GEM[r] + '"></i>';
+    const essTxt = r => ICONS[r] ? '' : ' <span class="nm">' + (CURN[r] || ('esencji ' + ({ uni: 'unikatowej', upgraded: 'ulepszonej', her: 'heroicznej', leg: 'legendarnej', normal: 'zwykłej' })[r])) + '</span>';
+    const COIN = '<i class="gc"></i>';
+    function html(p, gold) {
+      const L = p.lvl, base = p.rar === 'upgraded' ? 150 * L + 27000 : (180 + L) * FACT[p.rar];
       let cum = 0; const rows = MULT.map((m, i) => { const st = base * m; cum += st; return { k: i + 1, st: ce(st), cum: ce(cum) }; });
-      const cn = CURN[p.rar] || ('pkt rozbicia (' + RARN[p.rar] + ')');
       const pips = [0, 1, 2, 3, 4].map(i => '<span class="' + (i < p.up ? 'on' : '') + '"></span>').join('');
+      const gi = gold || COIN;
       let h = '<div class="uh"><span>Ulepszanie</span><span class="pp">' + pips + '<b>+' + p.up + '/5</b></span></div>';
       if (cfg.table) {
-        h += '<table><tr class="th"><td>Poziom</td><td>Punkty</td><td>Razem</td></tr>';
+        h += '<table><tr class="th"><td>Poziom</td><td>Punkty ulepszenia</td><td>Razem</td></tr>';
         rows.forEach(r => { const done = r.k <= p.up; h += '<tr class="' + (done ? 'dn' : r.k === p.up + 1 ? 'nx' : '') + '"><td>' + (done ? '✓ ' : '') + '+' + r.k + '</td><td>' + fmt(r.st) + '</td><td>' + fmt(r.cum) + '</td></tr>'; });
         h += '</table>';
-        if (p.up > 0 && p.up < 5) h += '<div class="nt">Do +5 brakuje ok. <b>' + fmt(ce(cum) - rows[p.up - 1].cum) + '</b> pkt (od progu +' + p.up + ')</div>';
+        if (p.up > 0 && p.up < 5) h += '<div class="nt">Do +5 brakuje ok. <b>' + fmt(ce(cum) - rows[p.up - 1].cum) + '</b> pkt</div>';
       }
-      if (cfg.fee && p.up < 5) h += '<div class="sc">Koszt wejścia na +5</div><div class="ln"><span>Złoto</span><b class="gd">' + big(ce((10 * L + 1300) * L * GOLDN[p.rar])) + '</b></div><div class="ln"><span>Esencja</span><b>' + fmt(ce((L / 10 + 10) * 3)) + ' ' + cn + '</b></div>';
+      if (cfg.fee && p.up < 5) h += '<div class="sc">Koszt wejścia na +5</div><div class="ln"><span>Złoto</span><b class="gd">' + gi + big(ce((10 * L + 1300) * L * GOLDN[p.rar])) + '</b></div><div class="ln"><span>Esencja</span><b>' + essIco(p.rar) + fmt(ce((L / 10 + 10) * 3)) + essTxt(p.rar) + '</b></div>';
       if (cfg.ing) {
         h += '<div class="sc">Wartość przedmiotu</div>';
-        if (p.up === 0) h += '<div class="ln"><span>Jako składnik</span><b class="bl">' + fmt(Math.floor(.1 * base)) + ' pkt</b></div><div class="ln"><span>Po rozbiciu daje</span><b>' + dec(L / 10 + 10) + ' ' + cn + '</b></div>';
+        if (p.up === 0) h += '<div class="ln"><span>Jako składnik</span><b class="bl">' + fmt(Math.floor(.1 * base)) + ' pkt</b></div><div class="ln"><span>Po rozbiciu</span><b>' + essIco(p.rar) + dec(L / 10 + 10) + essTxt(p.rar) + '</b></div>';
         else h += '<div class="nt">Ulepszony przedmiot nie daje bonusów dopasowania; punkty i esencję odzyskasz tylko częściowo (z +5).</div>';
       }
       return h;
     }
-    const CSS = '.gi-upi,.gi-upt{font-family:inherit;color:#d6d6d6;text-align:left;font-weight:normal;line-height:1.5;box-sizing:border-box}.gi-upi{max-width:100%;overflow:hidden;margin-top:8px;padding-top:6px;border-top:1px solid rgba(255,183,77,.4)}'
-      + '.gi-upt{position:fixed;z-index:100002;pointer-events:none;background:rgba(8,8,8,.96);border:1px solid #8a6d1f;border-radius:4px;padding:8px 10px;font-family:Arial,sans-serif;box-shadow:0 2px 10px #000;width:300px}'
-      + '.gi-upi .uh,.gi-upt .uh{display:flex;justify-content:space-between;align-items:center;color:#ffb74d;font-weight:bold;text-transform:uppercase;letter-spacing:.6px;font-size:.9em;margin-bottom:3px}'
-      + '.uh .pp{display:flex;align-items:center;gap:3px;color:#ddd;letter-spacing:0;text-transform:none}.uh .pp span{width:9px;height:9px;border-radius:50%;border:1px solid #888;background:#222}.uh .pp span.on{background:#ffb74d;border-color:#ffd180}.uh .pp b{margin-left:4px}'
-      + '.gi-upi table,.gi-upt table{color:#d6d6d6;width:100%;border-collapse:collapse;font-size:1em;margin:2px 0}.gi-upi td,.gi-upt td{padding:2px 4px;text-align:right;white-space:nowrap;color:inherit;font:inherit}.gi-upi td:first-child,.gi-upt td:first-child{text-align:left}'
-      + '.gi-upi tr.th td,.gi-upt tr.th td{color:#888;font-size:.85em;border-bottom:1px solid rgba(255,255,255,.12)}.gi-upi tr.dn,.gi-upt tr.dn{color:#7bd88f}.gi-upi tr.nx,.gi-upt tr.nx{background:rgba(255,183,77,.16);color:#fff;font-weight:bold}'
-      + '.gi-upi .sc,.gi-upt .sc{color:#ffb74d;font-weight:bold;font-size:.9em;text-transform:uppercase;letter-spacing:.5px;margin-top:7px;border-top:1px solid rgba(255,255,255,.1);padding-top:4px}'
-      + '.gi-upi .ln,.gi-upt .ln{display:flex;justify-content:space-between;gap:10px}.gi-upi .ln span,.gi-upt .ln span{color:#aaa}.gi-upi .ln b,.gi-upt .ln b{text-align:right;color:#fff}.gi-upi b.gd,.gi-upt b.gd{color:#ffd54f}.gi-upi b.bl,.gi-upt b.bl{color:#81d4fa}'
-      + '.gi-upi .nt,.gi-upt .nt{color:#8d8d8d;font-size:.88em;line-height:1.35}.gi-upi .nt b,.gi-upt .nt b{color:#ddd}';
+    const CSS = '.gi-upi,.gi-upt{box-sizing:border-box;text-align:left;font-weight:normal;line-height:1.6;color:#e6e6e6}'
+      + '.gi-upi{margin:7px 0;padding:6px 2px 4px;border-top:1px solid rgba(255,255,255,.16);border-bottom:1px solid rgba(255,255,255,.16)}'
+      + '.gi-upt{position:fixed;z-index:100002;pointer-events:none;background:rgba(8,8,8,.96);border:1px solid #8a6d1f;border-radius:4px;padding:8px 10px;font-family:Arial,sans-serif;box-shadow:0 2px 10px #000;width:320px}'
+      + '.gi-upi .uh,.gi-upt .uh{display:flex;justify-content:space-between;align-items:center;color:#ffa726;font-weight:bold;font-size:1.05em;margin-bottom:3px}'
+      + '.uh .pp{display:flex;align-items:center;gap:3px;color:#fff}.uh .pp span{width:10px;height:10px;border-radius:50%;border:1px solid #999;background:#222}.uh .pp span.on{background:#ffa726;border-color:#ffd180}.uh .pp b{margin-left:5px}'
+      + '.gi-upi table,.gi-upt table{color:#e6e6e6;width:100%;border-collapse:collapse;font-size:1em;margin:2px 0}.gi-upi td,.gi-upt td{padding:1px 4px;text-align:right;white-space:nowrap;color:inherit;font:inherit}.gi-upi td:first-child,.gi-upt td:first-child{text-align:left}'
+      + '.gi-upi tr.th td,.gi-upt tr.th td{color:#999;font-size:.88em;border-bottom:1px solid rgba(255,255,255,.14)}.gi-upi tr.dn,.gi-upt tr.dn{color:#7bd88f}.gi-upi tr.nx,.gi-upt tr.nx{background:rgba(255,167,38,.18);color:#fff;font-weight:bold}'
+      + '.gi-upi .sc,.gi-upt .sc{color:#ffa726;font-weight:bold;margin-top:6px}'
+      + '.gi-upi .ln,.gi-upt .ln{display:flex;justify-content:space-between;align-items:center;gap:10px}.gi-upi .ln span,.gi-upt .ln span{color:#bbb}.gi-upi .ln b,.gi-upt .ln b{color:#fff;display:inline-flex;align-items:center;gap:4px}.gi-upi b.gd,.gi-upt b.gd{color:#ffd54f}.gi-upi b.bl,.gi-upt b.bl{color:#81d4fa}'
+      + '.gi-upi .nt,.gi-upt .nt{color:#aaa;font-size:.9em;line-height:1.4}.gi-upi .nt b,.gi-upt .nt b{color:#fff}.gi-upi .nm{color:#999;font-weight:normal;font-size:.85em}'
+      + '.gi-upi .ei,.gi-upt .ei{width:18px;height:18px;object-fit:contain;image-rendering:pixelated}.gi-upi .eg,.gi-upt .eg{display:inline-block;width:11px;height:11px;margin:0 3px;transform:rotate(45deg);background:linear-gradient(135deg,#fff,var(--c));border:1px solid var(--c)}'
+      + '.gi-upi .gc,.gi-upt .gc{display:inline-block;width:13px;height:13px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff3a0,#f9a825);border:1px solid #b77a0a}.gi-upi .gci,.gi-upt .gci{display:inline-block;width:16px;height:16px;background:center/contain no-repeat}';
     document.head.append(el('style', { id: 'gi-upt-css', textContent: CSS }));
-    if (!cfg.v2) { cfg.v2 = true; cfg.pos = 'in'; save(); }
-    let tip = null, cur = null, curP = null, timer = 0, iv = 0, mx = 0, my = 0, since = 0;
-    const strip = () => document.querySelectorAll('.gi-upi').forEach(n => n.remove());
+    if (!cfg.v3) { cfg.v3 = true; cfg.pos = 'in'; cfg.size = 13; save(); }
+    let tip = null, cur = null, curP = null, timer = 0, iv = 0, mx = 0, my = 0, since = 0, lastT = null;
+    const strip = () => document.querySelectorAll('.gi-upi:not(.gi-pcb)').forEach(n => n.remove());
     const hide = () => { clearTimeout(timer); clearInterval(iv); iv = 0; cur = null; curP = null; if (tip) { tip.remove(); tip = null; } strip(); };
     const nearTip = () => { let best = null, bd = 1e9; const nm = curP && curP.name ? curP.name.toLowerCase() : ''; findGameTips().forEach(q => { const dx = Math.max(q.l - mx, 0, mx - q.r), dy = Math.max(q.t - my, 0, my - q.b); let d = dx + dy; if (d > 160 || !nm || !(q.n.textContent || '').toLowerCase().includes(nm)) return; if (d < bd) { bd = d; best = q; } }); return best; };
     const fit = n => requestAnimationFrame(() => { const r = n.getBoundingClientRect(), over = r.bottom - (innerHeight - 4); if (over > 0) { const mt = parseFloat(getComputedStyle(n).marginTop) || 0; n.style.marginTop = (mt - over) + 'px'; } });
+    const contentRoot = n => { let c = n, g = 0; while (c.children.length === 1 && g++ < 8) c = c.firstElementChild; return c.children.length >= 2 ? c : n; };
+    const goldOf = n => {
+      try {
+        const leaf = [...n.querySelectorAll('*')].find(x => !x.closest('.gi-upi') && !x.children.length && /Wartość/i.test(x.textContent));
+        const sec = leaf && (leaf.closest('div,p,li') || leaf.parentElement); if (!sec) return '';
+        const c = sec.querySelector('img,[class*="gold" i],[class*="coin" i],[class*="money" i],[class*="price" i]') || (sec.parentElement && sec.parentElement.querySelector('img[src*="gold" i],[class*="gold" i]'));
+        if (!c) return '';
+        const u = c.tagName === 'IMG' ? c.src : (bgUrlOf(c) || bgUrlOf(c, '::before') || bgUrlOf(c, '::after')); return u ? '<i class="gci" style="background-image:url(&quot;' + esc2(u) + '&quot;)"></i>' : '';
+      } catch (e) { return ''; }
+    };
     const inject = () => {
-      const g = nearTip(); if (!g) return false; const n = g.n, sig = idOf(cur) + '|' + curP.up + '|' + curP.lvl;
-      let box = n.querySelector('.gi-upi'); if (box && box.dataset.s === sig) return true; if (box) box.remove();
-      document.querySelectorAll('.gi-upi').forEach(x => { if (!n.contains(x)) x.remove(); });
-      box = el('div', { className: 'gi-upi' }); box.dataset.s = sig; box.style.fontSize = cfg.size + 'px'; box.innerHTML = html(curP); n.append(box); fit(n); return true;
+      const g = nearTip(); if (!g) return false; const n = g.n, sig = idOf(cur) + '|' + curP.up + '|' + curP.lvl + '|' + cfg.size + '|' + Object.keys(ICONS).length;
+      let box = n.querySelector('.gi-upi:not(.gi-pcb)'); if (box && box.dataset.s === sig) return true; if (box) box.remove();
+      document.querySelectorAll('.gi-upi:not(.gi-pcb)').forEach(x => { if (!n.contains(x)) x.remove(); });
+      box = el('div', { className: 'gi-upi' }); box.dataset.s = sig; box.style.fontSize = cfg.size + 'px'; box.innerHTML = html(curP, goldOf(n));
+      const root = contentRoot(n); let ref = null;
+      for (const ch of root.children) { if (ch.classList.contains('gi-upi')) continue; const t = ch.textContent || ''; if (/Wartość/i.test(t) && t.length < 160) { ref = ch; break; } }
+      if (ref) root.insertBefore(box, ref); else root.append(box);
+      fit(n); return true;
     };
     const place = () => {
       if (!tip) return; const w = tip.offsetWidth, h = tip.offsetHeight, VW = innerWidth, VH = innerHeight; let x = mx + 18, y = my + 18;
-      if (cfg.pos === 'tip') { const g = nearTip(); if (g) { x = g.r + 6; y = g.t; if (x + w > VW - 4) x = g.l - w - 6; } }
       if (x + w > VW - 4) x = mx - w - 14; if (y + h > VH - 4) y = VH - h - 4; tip.style.left = Math.max(2, x) + 'px'; tip.style.top = Math.max(2, y) + 'px';
     };
-    const showFloat = () => { if (!tip) { tip = el('div', { className: 'gi-upt' }); document.body.append(tip); } tip.style.fontSize = cfg.size + 'px'; tip.innerHTML = html(curP); place(); };
+    const showFloat = () => { if (!tip) { tip = el('div', { className: 'gi-upt' }); document.body.append(tip); } tip.style.fontSize = cfg.size + 'px'; tip.innerHTML = html(curP, ''); place(); };
     const tick = () => {
       if (!cur || !curP) return;
-      if (!cur.isConnected || !cur.matches(':hover')) return hide();
-      if (cfg.pos === 'in') { if (inject()) { if (tip) { tip.remove(); tip = null; } document.querySelectorAll('.gi-upt').forEach(x => x.remove()); } else if (Date.now() - since > 1500 && !document.querySelector('.gi-upi')) showFloat(); }
-      else place();
+      if (!cur.isConnected || (lastT && !cur.contains(lastT))) return hide();
+      learn(); inject();
     };
     const sample = { lvl: 100, cl: 1, up: 2, rar: 'leg' };
     document.addEventListener('mouseover', ev => {
@@ -4121,19 +4158,19 @@
         try { const id = idOf(n), d = id && itemData(id); if (!d) return hide(); const p = parse(d); if (!upgradable(p)) return hide(); strip(); cur = n; curP = p; since = Date.now(); clearInterval(iv); iv = setInterval(tick, 120); tick(); } catch (e) { /* */ }
       }, 60);
     }, true);
-    document.addEventListener('mousemove', ev => { mx = ev.clientX; my = ev.clientY; if (tip && cfg.pos === 'cursor') place(); }, true);
+    document.addEventListener('mousemove', ev => { mx = ev.clientX; my = ev.clientY; lastT = ev.target; }, true);
     document.addEventListener('mouseout', ev => { if (cur && !(cur.contains(ev.relatedTarget))) hide(); else if (!cur) clearTimeout(timer); }, true);
     window.addEventListener('keyup', ev => { if (ev.key === 'Shift' && cfg.shift) hide(); }, true);
     const mkC = (key, label) => { const c = isolate(el('input', { type: 'checkbox', checked: !!cfg[key] })); c.addEventListener('change', () => { cfg[key] = c.checked; save(); }); return el('label', { style: 'display:block;margin:3px 0' }, c, ' ' + label); };
-    const posSel = isolate(el('select', {})); [['in', 'W opisie przedmiotu z gry (zalecane)'], ['tip', 'Osobny dymek obok opisu'], ['cursor', 'Osobny dymek przy kursorze']].forEach(([v, l]) => posSel.append(el('option', { value: v, textContent: l }))); posSel.value = cfg.pos; posSel.addEventListener('change', () => { cfg.pos = posSel.value; save(); });
-    const sz = isolate(el('input', { type: 'range', min: 10, max: 16, step: 1, value: cfg.size })); sz.addEventListener('input', () => { cfg.size = Number(sz.value); save(); if (tip) { tip.style.fontSize = cfg.size + 'px'; place(); } });
+    const posSel = isolate(el('select', {})); 
+    const sz = isolate(el('input', { type: 'range', min: 11, max: 18, step: 1, value: cfg.size })); sz.addEventListener('input', () => { cfg.size = Number(sz.value); save(); if (tip) { tip.style.fontSize = cfg.size + 'px'; place(); } });
     const root = el('div');
     root.test = () => { mx = innerWidth / 2 - 120; my = innerHeight / 4; cur = null; curP = sample; showFloat(); setTimeout(() => { if (!cur) { curP = null; if (tip) { tip.remove(); tip = null; } } }, 7000); };
     root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' },
       el('button', { textContent: '▶ Pokaż przykład', style: 'margin-bottom:8px', onclick: () => root.test() }),
       el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Najedź myszką na ekwipunek (broń, zbroja, biżuteria od 20 lvl), a pod/obok opisu pokaże się koszt ulepszeń.'),
       mkC('table', 'Tabela punktów na +1…+5 i poziomy statystyk'), mkC('fee', 'Opłata za +5 (złoto i esencja)'), mkC('ing', 'Wartość przedmiotu jako składnik / po rozbiciu'), mkC('shift', 'Pokazuj tylko z wciśniętym Shift'),
-      el('div', { style: 'margin-top:6px' }, 'Położenie: ', posSel), el('div', { style: 'margin-top:6px' }, 'Rozmiar tekstu: ', sz),
+      el('div', { style: 'margin-top:6px' }, 'Rozmiar tekstu: ', sz),
       el('div', { style: 'color:#888;margin-top:8px;font-size:11px' }, 'Wzory: dokumentacja i forum Margonem (system ulepszania). Wartości „Razem” i „Do +5” liczone od +0 / od progu. Esencja po rozbiciu liczona dla przedmiotu nieulepszonego.'));
     return root;
   }
@@ -5556,7 +5593,7 @@
     renderRules();
     setInterval(() => { if (mutGate('sweep', 2000)) sweep(); }, 600);
     sweep();
-    log('Załadowano v2.119.0');
+    log('Załadowano v2.120.0');
   }
 
   let tries = 0;
