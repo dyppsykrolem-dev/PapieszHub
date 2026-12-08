@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.122.0
+// @version      2.125.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -41,6 +41,7 @@
   const safe = (fn, fb) => { try { const r = fn(); return r === undefined ? fb : r; } catch (e) { return fb; } };
   const log = (...a) => console.log('%c[Zmieniacz grafik]', 'color:#4fc3f7;font-weight:bold', ...a);
   const W = (typeof unsafeWindow !== 'undefined') ? unsafeWindow : window;
+  const GI_ERRS = []; try { window.addEventListener('error', e => { GI_ERRS.push(String(e.message || '').slice(0, 160) + ' @' + String(e.filename || '').slice(-50) + ':' + (e.lineno || '')); if (GI_ERRS.length > 12) GI_ERRS.shift(); }, true); } catch (e) { /* */ }
   const DRW = { on: false, box: null };
   try {
     const CP = W.CanvasRenderingContext2D && W.CanvasRenderingContext2D.prototype;
@@ -4048,7 +4049,7 @@
     const MULT = [1, 1.1, 1.3, 1.6, 2];
     const FACT = { normal: 1, uni: 10, her: 100, leg: 1000 }, GOLDN = { normal: 1, uni: 10, her: 30, upgraded: 40, leg: 60 };
     const RARN = { normal: 'zwykły', uni: 'unikatowy', her: 'heroiczny', upgraded: 'ulepszony', leg: 'legendarny' };
-    const CURN = { normal: 'okruchów przeciętności', her: 'ekstraktu unikalności', leg: 'esencji sakryfikacji' };
+    const CURN = { normal: 'okruchów przeciętności', uni: 'ekstraktu unikalności', her: 'pryzmatu heroicznej magii', upgraded: 'płomienia lepszej mocy', leg: 'esencji sakryfikacji' };
     const RARC = { normal: '#bdbdbd', uni: '#ffd54f', her: '#4fc3f7', upgraded: '#aed581', leg: '#ff8a65' };
     const fmt = n => Math.round(n).toLocaleString('pl-PL');
     const ce = n => Math.ceil(n - 1e-6);
@@ -4062,7 +4063,7 @@
     };
     const upgradable = p => p.lvl >= 20 && p.cl >= 1 && p.cl <= 14;
     const GEM = { normal: '#bdbdbd', uni: '#ffd54f', her: '#4fc3f7', upgraded: '#aed581', leg: '#ff8a65' };
-    const ESSRE = { normal: /okruch/i, uni: /(unikat.*esenc|esenc.*unikat)/i, her: /(heroi.*esenc|esenc.*heroi|ekstrakt)/i, upgraded: /(ulepsz.*esenc|esenc.*ulepsz)/i, leg: /(legend.*esenc|esenc.*legend|sakryfik)/i };
+    const ESSRE = { normal: /okruchy? przeciętności/i, uni: /ekstrakt unikalności/i, her: /pryzmat heroicznej magii/i, upgraded: /płomień lepszej mocy/i, leg: /esencja sakryfikacji/i };
     const ICONS = readLS('gi_up_icons_v1', {});
     let lastLearn = 0;
     const learn = () => {
@@ -4070,13 +4071,15 @@
       try {
         const it = W.Engine && W.Engine.items; if (!it) return; const src = it.items || it.allItems || it.itemsData || it.fetchedItems || safe(() => it.getAllItems && it.getAllItems(), null); if (!src) return;
         let ch = false; (Array.isArray(src) ? src : Object.values(src)).forEach(x => { const d = (x && x.d) ? x.d : x; if (!d || !d.name || !d.icon) return; const nm = String(d.name), cl = Number(d.cl); if (cl >= 1 && cl <= 14) return;
-          Object.keys(ESSRE).forEach(r => { if (!ICONS[r] && ESSRE[r].test(nm) && /esenc|okruch|ekstrakt|sakryf/i.test(nm)) { const u = itemUrls(String(d.icon))[0]; if (u) { ICONS[r] = { n: nm, u }; ch = true; } } }); });
+          Object.keys(ESSRE).forEach(r => { if (!ICONS[r] && ESSRE[r].test(nm)) { const u = itemUrls(String(d.icon))[0]; if (u) { ICONS[r] = { n: nm, u }; ch = true; } } }); });
         if (ch) writeLS('gi_up_icons_v1', ICONS);
       } catch (e) { /* */ }
     };
     const esc2 = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-    const essIco = r => ICONS[r] ? '<img class="ei" alt="" title="' + esc2(ICONS[r].n) + '" src="' + esc2(ICONS[r].u) + '">' : '<i class="eg" style="--c:' + GEM[r] + '"></i>';
-    const essTxt = r => ICONS[r] ? '' : ' <span class="nm">' + (CURN[r] || ('esencji ' + ({ uni: 'unikatowej', upgraded: 'ulepszonej', her: 'heroicznej', leg: 'legendarnej', normal: 'zwykłej' })[r])) + '</span>';
+    const DEF_ICO = { normal: 'ese_zwycz', uni: 'ese_unikat', her: 'ese_hero', upgraded: 'ese_ulep', leg: 'pyl-sakryfikacji' };
+    const icoUrl = r => (cfg.iconUrls && cfg.iconUrls[r]) || (DEF_ICO[r] ? 'https://micc.garmory-cdn.cloud/obrazki/itemy/neu/' + DEF_ICO[r] + '.gif' : '');
+    const essIco = r => icoUrl(r) ? '<img class="ei" alt="" title="' + esc2(CURN[r]) + '" src="' + esc2(icoUrl(r)) + '">' : ICONS[r] ? '<img class="ei" alt="" title="' + esc2(ICONS[r].n) + '" src="' + esc2(ICONS[r].u) + '">' : '<i class="eg" style="--c:' + GEM[r] + '"></i>';
+    const essTxt = r => (ICONS[r] || (cfg.iconUrls && cfg.iconUrls[r])) ? ' <span class="nm">' + CURN[r] + '</span>' : ' <span class="nm">' + CURN[r] + '</span>';
     const COIN = '<i class="gc"></i>';
     function html(p, gold) {
       const L = p.lvl, base = p.rar === 'upgraded' ? 150 * L + 27000 : (180 + L) * FACT[p.rar];
@@ -4099,11 +4102,11 @@
       return h;
     }
     const CSS = '.gi-upi,.gi-upt{box-sizing:border-box;text-align:left;font-weight:normal;line-height:1.6;color:#e6e6e6}'
-      + '.gi-upi{margin:7px 0;padding:6px 2px 4px;border-top:1px solid rgba(255,255,255,.16);border-bottom:1px solid rgba(255,255,255,.16)}'
+      + '.gi-upi{margin:8px 0;padding:8px 4px 6px;border-top:1px solid rgba(255,255,255,.16);border-bottom:1px solid rgba(255,255,255,.16)}'
       + '.gi-upt{position:fixed;z-index:100002;pointer-events:none;background:rgba(8,8,8,.96);border:1px solid #8a6d1f;border-radius:4px;padding:8px 10px;font-family:Arial,sans-serif;box-shadow:0 2px 10px #000;width:320px}'
-      + '.gi-upi .uh,.gi-upt .uh{display:flex;justify-content:space-between;align-items:center;color:#ffa726;font-weight:bold;font-size:1.05em;margin-bottom:3px}'
+      + '.gi-upi .uh,.gi-upt .uh{display:flex;justify-content:space-between;align-items:center;color:#ffa726;font-weight:bold;font-size:1.1em;margin-bottom:4px}'
       + '.gi-upi .uh .pp,.gi-upt .uh .pp{display:flex;align-items:center;gap:3px;color:#fff}.gi-upi .uh .pp span,.gi-upt .uh .pp span{width:10px;height:10px;border-radius:50%;border:1px solid #999;background:#222}.gi-upi .uh .pp span.on,.gi-upt .uh .pp span.on{background:#ffa726;border-color:#ffd180}.gi-upi .uh .pp b,.gi-upt .uh .pp b{margin-left:5px}'
-      + '.gi-upi table,.gi-upt table{color:#e6e6e6;width:100%;border-collapse:collapse;font-size:1em;margin:2px 0}.gi-upi td,.gi-upt td{padding:1px 4px;text-align:right;white-space:nowrap;color:inherit;font:inherit}.gi-upi td:first-child,.gi-upt td:first-child{text-align:left}'
+      + '.gi-upi table,.gi-upt table{color:#e6e6e6;width:100%;border-collapse:collapse;font-size:1em;margin:2px 0}.gi-upi td,.gi-upt td{padding:2px 5px;text-align:right;white-space:nowrap;color:inherit;font:inherit}.gi-upi td:first-child,.gi-upt td:first-child{text-align:left}'
       + '.gi-upi tr.th td,.gi-upt tr.th td{color:#999;font-size:.88em;border-bottom:1px solid rgba(255,255,255,.14)}.gi-upi tr.dn,.gi-upt tr.dn{color:#7bd88f}.gi-upi tr.nx,.gi-upt tr.nx{background:rgba(255,167,38,.18);color:#fff;font-weight:bold}'
       + '.gi-upi .sc,.gi-upt .sc{color:#ffa726;font-weight:bold;margin-top:6px}'
       + '.gi-upi .ln,.gi-upt .ln{display:flex;justify-content:space-between;align-items:center;gap:10px}.gi-upi .ln span,.gi-upt .ln span{color:#bbb}.gi-upi .ln b,.gi-upt .ln b{color:#fff;display:inline-flex;align-items:center;gap:4px}.gi-upi b.gd,.gi-upt b.gd{color:#ffd54f}.gi-upi b.bl,.gi-upt b.bl{color:#81d4fa}'
@@ -4111,7 +4114,7 @@
       + '.gi-upi .ei,.gi-upt .ei{width:18px;height:18px;object-fit:contain;image-rendering:pixelated}.gi-upi .eg,.gi-upt .eg{display:inline-block;width:11px;height:11px;margin:0 3px;transform:rotate(45deg);background:linear-gradient(135deg,#fff,var(--c));border:1px solid var(--c)}'
       + '.gi-upi .gc,.gi-upt .gc{display:inline-block;width:13px;height:13px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff3a0,#f9a825);border:1px solid #b77a0a}.gi-upi .gci,.gi-upt .gci{display:inline-block;width:16px;height:16px;background:center/contain no-repeat}';
     document.head.append(el('style', { id: 'gi-upt-css', textContent: CSS }));
-    if (!cfg.v3) { cfg.v3 = true; cfg.pos = 'in'; cfg.size = 13; save(); }
+    if (!cfg.v4) { cfg.v4 = true; cfg.pos = 'in'; cfg.size = 15; save(); }
     let tip = null, cur = null, curP = null, timer = 0, iv = 0, mx = 0, my = 0, since = 0, lastT = null;
     const strip = () => document.querySelectorAll('.gi-upi:not(.gi-pcb)').forEach(n => n.remove());
     let mo = null, moN = null, curBox = null;
@@ -4169,14 +4172,26 @@
     window.addEventListener('keyup', ev => { if (ev.key === 'Shift' && cfg.shift) hide(); }, true);
     const mkC = (key, label) => { const c = isolate(el('input', { type: 'checkbox', checked: !!cfg[key] })); c.addEventListener('change', () => { cfg[key] = c.checked; save(); }); return el('label', { style: 'display:block;margin:3px 0' }, c, ' ' + label); };
     const posSel = isolate(el('select', {})); 
-    const sz = isolate(el('input', { type: 'range', min: 11, max: 18, step: 1, value: cfg.size })); sz.addEventListener('input', () => { cfg.size = Number(sz.value); save(); if (tip) { tip.style.fontSize = cfg.size + 'px'; place(); } });
+    const sz = isolate(el('input', { type: 'range', min: 11, max: 20, step: 1, value: cfg.size })); sz.addEventListener('input', () => { cfg.size = Number(sz.value); save(); if (tip) { tip.style.fontSize = cfg.size + 'px'; place(); } });
     const root = el('div');
     root.test = () => { mx = innerWidth / 2 - 120; my = innerHeight / 4; cur = null; curP = sample; showFloat(); setTimeout(() => { if (!cur) { curP = null; if (tip) { tip.remove(); tip = null; } } }, 7000); };
+    const diagOut = isolate(el('textarea', { readOnly: true, style: 'display:none;width:100%;height:150px;box-sizing:border-box;font-size:10px;margin-top:6px' }));
+    const runDiag = () => {
+      const sg = e => e ? (e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (e.className && typeof e.className === 'string' ? '.' + e.className.trim().split(/\s+/).slice(0, 3).join('.') : '')) : 'null';
+      const L = ['Dodatki ' + safe(() => GM_info.script.version, '?'), 'Okno: ' + innerWidth + 'x' + innerHeight];
+      const cand = [...document.querySelectorAll('body *')].filter(e => /mini.?map|mmap|radar/i.test((e.id || '') + ' ' + (typeof e.className === 'string' ? e.className : '')) && !e.closest('.gi-float,#gi-panel')).slice(0, 12);
+      L.push('Elementy minimapy: ' + cand.length);
+      cand.forEach(e => { const c = getComputedStyle(e), r = e.getBoundingClientRect(); const top = (r.width > 2 && r.height > 2) ? document.elementFromPoint(Math.min(innerWidth - 1, Math.max(0, r.left + r.width / 2)), Math.min(innerHeight - 1, Math.max(0, r.top + r.height / 2))) : null; L.push('- ' + sg(e) + ' disp=' + c.display + ' vis=' + c.visibility + ' op=' + c.opacity + ' z=' + c.zIndex + ' pos=' + c.position + ' rect=' + Math.round(r.left) + ',' + Math.round(r.top) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height) + (e.tagName === 'CANVAS' ? ' canvas=' + e.width + 'x' + e.height : '') + ' nadNim=' + sg(top)); });
+      L.push('Nasze elementy: ' + [...document.querySelectorAll('[id^="gi-"],.gi-gtf,.gi-float')].filter(e => getComputedStyle(e).display !== 'none').map(sg).slice(0, 25).join(' | '));
+      L.push('Błędy JS: ' + (GI_ERRS.length ? '\n  ' + GI_ERRS.join('\n  ') : 'brak'));
+      diagOut.value = L.join('\n'); diagOut.style.display = 'block'; diagOut.select();
+    };
     root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' },
-      el('button', { textContent: '▶ Pokaż przykład', style: 'margin-bottom:8px', onclick: () => root.test() }),
+      el('button', { textContent: '▶ Pokaż przykład', style: 'margin-bottom:8px', onclick: () => root.test() }), el('button', { textContent: '🔍 Diagnoza minimapy', style: 'margin:0 0 8px 6px', onclick: runDiag }), diagOut,
       el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Najedź myszką na ekwipunek (broń, zbroja, biżuteria od 20 lvl), a pod/obok opisu pokaże się koszt ulepszeń.'),
       mkC('table', 'Tabela punktów na +1…+5 i poziomy statystyk'), mkC('fee', 'Opłata za +5 (złoto i esencja)'), mkC('ing', 'Wartość przedmiotu jako składnik / po rozbiciu'), mkC('shift', 'Pokazuj tylko z wciśniętym Shift'),
       el('div', { style: 'margin-top:6px' }, 'Rozmiar tekstu: ', sz),
+      el('details', { style: 'margin-top:8px' }, el('summary', { textContent: 'Własne grafiki esencji (adresy obrazków)' }), el('div', { style: 'color:#888;font-size:11px;margin:4px 0' }, 'Dodatek sam uczy się grafik z przedmiotów widzianych w grze (sklep, plecak). Możesz też wkleić adres obrazka (PPM na ikonie w sklepie → skopiuj adres obrazu).'), ...[['normal', 'Okruchy przeciętności'], ['uni', 'Ekstrakt unikalności'], ['her', 'Pryzmat heroicznej magii'], ['upgraded', 'Płomień lepszej mocy'], ['leg', 'Esencja sakryfikacji']].map(([r, nm]) => { const inp = isolate(el('input', { type: 'text', placeholder: 'https://…', value: (cfg.iconUrls && cfg.iconUrls[r]) || '', style: 'width:100%;box-sizing:border-box' })); inp.addEventListener('change', () => { cfg.iconUrls = Object.assign({}, cfg.iconUrls); if (inp.value.trim()) cfg.iconUrls[r] = inp.value.trim(); else delete cfg.iconUrls[r]; save(); }); return el('div', { style: 'margin:3px 0' }, el('div', { textContent: nm, style: 'font-size:11px' }), inp); })),
       el('div', { style: 'color:#888;margin-top:8px;font-size:11px' }, 'Wzory: dokumentacja i forum Margonem (system ulepszania). Wartości „Razem” i „Do +5” liczone od +0 / od progu. Esencja po rozbiciu liczona dla przedmiotu nieulepszonego.'));
     return root;
   }
@@ -5599,7 +5614,7 @@
     renderRules();
     setInterval(() => { if (mutGate('sweep', 2000)) sweep(); }, 600);
     sweep();
-    log('Załadowano v2.122.0');
+    log('Załadowano v2.125.0');
   }
 
   let tries = 0;
