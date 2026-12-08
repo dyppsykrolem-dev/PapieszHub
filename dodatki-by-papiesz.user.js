@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.121.0
+// @version      2.122.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -4102,7 +4102,7 @@
       + '.gi-upi{margin:7px 0;padding:6px 2px 4px;border-top:1px solid rgba(255,255,255,.16);border-bottom:1px solid rgba(255,255,255,.16)}'
       + '.gi-upt{position:fixed;z-index:100002;pointer-events:none;background:rgba(8,8,8,.96);border:1px solid #8a6d1f;border-radius:4px;padding:8px 10px;font-family:Arial,sans-serif;box-shadow:0 2px 10px #000;width:320px}'
       + '.gi-upi .uh,.gi-upt .uh{display:flex;justify-content:space-between;align-items:center;color:#ffa726;font-weight:bold;font-size:1.05em;margin-bottom:3px}'
-      + '.uh .pp{display:flex;align-items:center;gap:3px;color:#fff}.uh .pp span{width:10px;height:10px;border-radius:50%;border:1px solid #999;background:#222}.uh .pp span.on{background:#ffa726;border-color:#ffd180}.uh .pp b{margin-left:5px}'
+      + '.gi-upi .uh .pp,.gi-upt .uh .pp{display:flex;align-items:center;gap:3px;color:#fff}.gi-upi .uh .pp span,.gi-upt .uh .pp span{width:10px;height:10px;border-radius:50%;border:1px solid #999;background:#222}.gi-upi .uh .pp span.on,.gi-upt .uh .pp span.on{background:#ffa726;border-color:#ffd180}.gi-upi .uh .pp b,.gi-upt .uh .pp b{margin-left:5px}'
       + '.gi-upi table,.gi-upt table{color:#e6e6e6;width:100%;border-collapse:collapse;font-size:1em;margin:2px 0}.gi-upi td,.gi-upt td{padding:1px 4px;text-align:right;white-space:nowrap;color:inherit;font:inherit}.gi-upi td:first-child,.gi-upt td:first-child{text-align:left}'
       + '.gi-upi tr.th td,.gi-upt tr.th td{color:#999;font-size:.88em;border-bottom:1px solid rgba(255,255,255,.14)}.gi-upi tr.dn,.gi-upt tr.dn{color:#7bd88f}.gi-upi tr.nx,.gi-upt tr.nx{background:rgba(255,167,38,.18);color:#fff;font-weight:bold}'
       + '.gi-upi .sc,.gi-upt .sc{color:#ffa726;font-weight:bold;margin-top:6px}'
@@ -4114,7 +4114,8 @@
     if (!cfg.v3) { cfg.v3 = true; cfg.pos = 'in'; cfg.size = 13; save(); }
     let tip = null, cur = null, curP = null, timer = 0, iv = 0, mx = 0, my = 0, since = 0, lastT = null;
     const strip = () => document.querySelectorAll('.gi-upi:not(.gi-pcb)').forEach(n => n.remove());
-    const hide = () => { clearTimeout(timer); clearInterval(iv); iv = 0; cur = null; curP = null; if (tip) { tip.remove(); tip = null; } strip(); };
+    let mo = null, moN = null, curBox = null;
+    const hide = () => { clearTimeout(timer); cancelAnimationFrame(iv); iv = 0; cur = null; curP = null; curBox = null; if (mo) { mo.disconnect(); mo = null; moN = null; } if (tip) { tip.remove(); tip = null; } strip(); };
     const nearTip = () => { let best = null, bd = 1e9; const nm = curP && curP.name ? curP.name.toLowerCase() : ''; findGameTips().forEach(q => { const dx = Math.max(q.l - mx, 0, mx - q.r), dy = Math.max(q.t - my, 0, my - q.b); let d = dx + dy; if (d > 160 || !nm || !(q.n.textContent || '').toLowerCase().includes(nm)) return; if (d < bd) { bd = d; best = q; } }); return best; };
     const fit = n => requestAnimationFrame(() => { const r = n.getBoundingClientRect(), over = r.bottom - (innerHeight - 4); if (over > 0) { const mt = parseFloat(getComputedStyle(n).marginTop) || 0; n.style.marginTop = (mt - over) + 'px'; } });
     const contentRoot = n => { let c = n, g = 0; while (c.children.length === 1 && g++ < 8) c = c.firstElementChild; return c.children.length >= 2 ? c : n; };
@@ -4127,14 +4128,18 @@
         const u = c.tagName === 'IMG' ? c.src : (bgUrlOf(c) || bgUrlOf(c, '::before') || bgUrlOf(c, '::after')); return u ? '<i class="gci" style="background-image:url(&quot;' + esc2(u) + '&quot;)"></i>' : '';
       } catch (e) { return ''; }
     };
-    const inject = () => {
-      const g = nearTip(); if (!g) return false; const n = g.n, sig = idOf(cur) + '|' + curP.up + '|' + curP.lvl + '|' + cfg.size + '|' + Object.keys(ICONS).length;
-      let box = n.querySelector('.gi-upi:not(.gi-pcb)'); if (box && box.dataset.s === sig) return true; if (box) box.remove();
-      document.querySelectorAll('.gi-upi:not(.gi-pcb)').forEach(x => { if (!n.contains(x)) x.remove(); });
-      box = el('div', { className: 'gi-upi' }); box.dataset.s = sig; box.style.fontSize = cfg.size + 'px'; box.innerHTML = html(curP, goldOf(n));
+    const placeBox = (n, box) => {
       const root = contentRoot(n); let ref = null;
       for (const ch of root.children) { if (ch.classList.contains('gi-upi')) continue; const t = ch.textContent || ''; if (/Wartość/i.test(t) && t.length < 160) { ref = ch; break; } }
       if (ref) root.insertBefore(box, ref); else root.append(box);
+    };
+    const inject = () => {
+      const g = nearTip(); if (!g) return false; const n = g.n, sig = idOf(cur) + '|' + curP.up + '|' + curP.lvl + '|' + cfg.size + '|' + Object.keys(ICONS).length;
+      let box = n.querySelector('.gi-upi:not(.gi-pcb)'); if (box && box.dataset.s === sig) { curBox = box; return true; } if (box) box.remove();
+      document.querySelectorAll('.gi-upi:not(.gi-pcb)').forEach(x => { if (!n.contains(x)) x.remove(); });
+      box = el('div', { className: 'gi-upi' }); box.dataset.s = sig; box.style.fontSize = cfg.size + 'px'; box.innerHTML = html(curP, goldOf(n));
+      n.style.pointerEvents = 'none'; placeBox(n, box); curBox = box;
+      if (moN !== n) { if (mo) mo.disconnect(); moN = n; mo = new MutationObserver(() => { if (cur && curBox && !n.contains(curBox)) placeBox(n, curBox); }); mo.observe(n, { childList: true, subtree: true }); }
       fit(n); return true;
     };
     const place = () => {
@@ -4147,6 +4152,7 @@
       if (!cur.isConnected || (lastT && !cur.contains(lastT))) return hide();
       learn(); inject();
     };
+    const loop = () => { if (!cur) return; try { tick(); } catch (e) { /* */ } iv = requestAnimationFrame(loop); };
     const sample = { lvl: 100, cl: 1, up: 2, rar: 'leg' };
     document.addEventListener('mouseover', ev => {
       if (!upEnabled) return;
@@ -4155,7 +4161,7 @@
       mx = ev.clientX; my = ev.clientY; clearTimeout(timer);
       if (cfg.shift && !ev.shiftKey) return;
       timer = setTimeout(() => {
-        try { const id = idOf(n), d = id && itemData(id); if (!d) return hide(); const p = parse(d); if (!upgradable(p)) return hide(); strip(); cur = n; curP = p; since = Date.now(); clearInterval(iv); iv = setInterval(tick, 120); tick(); } catch (e) { /* */ }
+        try { const id = idOf(n), d = id && itemData(id); if (!d) return hide(); const p = parse(d); if (!upgradable(p)) return hide(); strip(); cur = n; curP = p; since = Date.now(); cancelAnimationFrame(iv); iv = requestAnimationFrame(loop); } catch (e) { /* */ }
       }, 60);
     }, true);
     document.addEventListener('mousemove', ev => { mx = ev.clientX; my = ev.clientY; lastT = ev.target; }, true);
@@ -5593,7 +5599,7 @@
     renderRules();
     setInterval(() => { if (mutGate('sweep', 2000)) sweep(); }, 600);
     sweep();
-    log('Załadowano v2.121.0');
+    log('Załadowano v2.122.0');
   }
 
   let tries = 0;
