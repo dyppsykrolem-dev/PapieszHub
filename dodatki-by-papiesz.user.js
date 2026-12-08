@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.120.0
+// @version      2.121.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -99,8 +99,8 @@
     return /^data:image\/(png|gif|jpeg|webp);base64,[A-Za-z0-9+/=]+$/i.test(s) ? s : null;
   }
 
-  const ID_RE = /item-id-(\d+)/;
-  const itemNodeOf = t => (t && t.closest) ? t.closest('[class*="item-id-"]') : null;
+  const ID_RE = /(?:^|\s)item-id-(\d+)(?:\s|$)/;
+  const itemNodeOf = t => { for (let n = t, g = 0; n && n.nodeType === 1 && g < 12; n = n.parentElement, g++) if (typeof n.className === 'string' && ID_RE.test(n.className)) return n; return null; };
   const idOf = node => { const c = typeof node.className === 'string' ? node.className : ''; const m = ID_RE.exec(c); return m ? m[1] : null; };
 
   function itemData(id) {
@@ -4150,7 +4150,7 @@
     const sample = { lvl: 100, cl: 1, up: 2, rar: 'leg' };
     document.addEventListener('mouseover', ev => {
       if (!upEnabled) return;
-      const n = ev.target && ev.target.closest ? ev.target.closest('[class*="item-id-"]') : null;
+      const n = itemNodeOf(ev.target);
       if (!n || n === cur || n.closest(GI_OWN) || n.closest('[class*="tip" i],[class*="tooltip" i]')) return;
       mx = ev.clientX; my = ev.clientY; clearTimeout(timer);
       if (cfg.shift && !ev.shiftKey) return;
@@ -5593,7 +5593,7 @@
     renderRules();
     setInterval(() => { if (mutGate('sweep', 2000)) sweep(); }, 600);
     sweep();
-    log('Załadowano v2.120.0');
+    log('Załadowano v2.121.0');
   }
 
   let tries = 0;
