@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.113.0
+// @version      2.114.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -3969,39 +3969,55 @@
     function html(p) {
       const L = p.lvl, base = p.rar === 'upgraded' ? 150 * L + 27000 : (180 + L) * FACT[p.rar], step = Math.round(.03 * L);
       let cum = 0; const rows = MULT.map((m, i) => { const st = base * m; cum += st; return { k: i + 1, st, cum, app: L + (i + 1) * step }; });
-      const cur = RARC[p.rar], cn = CURN[p.rar] || ('pkt rozbicia (' + RARN[p.rar] + ')');
-      let h = '<div style="font-weight:bold;color:#fff;margin-bottom:3px">⚒ Ulepszanie <span style="color:' + cur + '">· ' + RARN[p.rar] + '</span> <span style="color:#aaa">· poz. ' + L + ' · obecnie +' + p.up + '</span></div>';
+      const cn = CURN[p.rar] || ('pkt rozbicia (' + RARN[p.rar] + ')');
+      const pips = [0, 1, 2, 3, 4].map(i => '<span class="' + (i < p.up ? 'on' : '') + '"></span>').join('');
+      let h = '<div class="uh"><span>Ulepszanie</span><span class="pp">' + pips + '<b>+' + p.up + '/5</b></span></div>';
       if (cfg.table) {
-        h += '<table style="border-collapse:collapse;width:100%"><tr style="color:#999"><td>Poziom</td><td style="text-align:right">Punkty (krok)</td><td style="text-align:right">Razem</td><td style="text-align:right">Statystyki jak lvl</td></tr>';
-        rows.forEach(r => { const done = r.k <= p.up, c = done ? '#7bd88f' : '#e8e8e8'; h += '<tr style="color:' + c + (r.k === p.up + 1 ? ';background:rgba(255,213,79,.12)' : '') + '"><td>' + (done ? '✓ ' : '') + '+' + r.k + '</td><td style="text-align:right">' + fmt(r.st) + '</td><td style="text-align:right">' + fmt(r.cum) + '</td><td style="text-align:right">' + r.app + '</td></tr>'; });
+        h += '<table><tr class="th"><td>Poziom</td><td>Punkty</td><td>Razem</td><td>Statystyki</td></tr>';
+        rows.forEach(r => { const done = r.k <= p.up; h += '<tr class="' + (done ? 'dn' : r.k === p.up + 1 ? 'nx' : '') + '"><td>' + (done ? '✓ ' : '') + '+' + r.k + '</td><td>' + fmt(r.st) + '</td><td>' + fmt(r.cum) + '</td><td>jak lvl ' + r.app + '</td></tr>'; });
         h += '</table>';
-        if (p.up > 0 && p.up < 5) { const left = cum - rows[p.up - 1].cum; h += '<div style="color:#bbb;margin-top:3px">Do +5 brakuje ok. <b>' + fmt(left) + '</b> pkt (zakładając, że masz dokładnie próg +' + p.up + ')</div>'; }
+        if (p.up > 0 && p.up < 5) h += '<div class="nt">Do +5 brakuje ok. <b>' + fmt(cum - rows[p.up - 1].cum) + '</b> pkt (od progu +' + p.up + ')</div>';
       }
-      if (cfg.fee && p.up < 5) {
-        h += '<div style="margin-top:4px;border-top:1px solid #333;padding-top:3px"><b>Opłata za wejście na +5</b> (gdy zbierzesz punkty):<br>złoto <b style="color:#ffd54f">' + big((10 * L + 1300) * L * GOLDN[p.rar]) + '</b><br>' + dec((L / 10 + 10) * 3) + ' ' + cn + '</div>';
-      }
+      if (cfg.fee && p.up < 5) h += '<div class="sc">Opłata za +5</div><div class="ln"><span>Złoto</span><b class="gd">' + big((10 * L + 1300) * L * GOLDN[p.rar]) + '</b></div><div class="ln"><span>Esencja</span><b>' + dec((L / 10 + 10) * 3) + ' ' + cn + '</b></div>';
       if (cfg.ing) {
-        const pts = Math.floor(.1 * base);
-        h += '<div style="margin-top:4px;border-top:1px solid #333;padding-top:3px">';
-        if (p.up === 0) h += '<b>Jako składnik</b> daje <b style="color:#81d4fa">' + fmt(pts) + '</b> pkt ulepszenia <span style="color:#888">(×1,25 ten sam typ · ×3 ta sama rzadkość · ×3,25 oba · ×4 identyczny przedmiot)</span><br><b>Rozbicie</b> daje ' + dec(L / 10 + 10) + ' ' + cn;
-        else h += '<span style="color:#aaa">Ulepszony przedmiot nie daje bonusów dopasowania jako składnik; punkty i esencję odzyskasz tylko częściowo (z +5).</span>';
-        h += '</div>';
+        h += '<div class="sc">Jako składnik</div>';
+        if (p.up === 0) h += '<div class="ln"><span>Daje punktów</span><b class="bl">' + fmt(Math.floor(.1 * base)) + '</b></div><div class="nt">×1,25 ten sam typ · ×3 ta sama rzadkość · ×4 identyczny</div><div class="ln"><span>Po rozbiciu</span><b>' + dec(L / 10 + 10) + ' ' + cn + '</b></div>';
+        else h += '<div class="nt">Ulepszony przedmiot nie daje bonusów dopasowania; punkty i esencję odzyskasz tylko częściowo (z +5).</div>';
       }
       return h;
     }
-    const css = el('style', { id: 'gi-upt-css', textContent: '.gi-upt{position:fixed;z-index:100002;pointer-events:none;background:rgba(8,8,8,.96);border:1px solid #8a6d1f;border-radius:4px;padding:7px 9px;font-family:Arial,sans-serif;color:#ddd;box-shadow:0 2px 10px #000;max-width:360px;line-height:1.35}.gi-upt table{font-size:inherit}.gi-upt td{padding:1px 5px}' });
-    document.head.append(css);
-    let tip = null, cur = null, timer = 0, iv = 0, mx = 0, my = 0;
-    const hide = () => { clearTimeout(timer); clearInterval(iv); iv = 0; cur = null; if (tip) { tip.remove(); tip = null; } };
+    const CSS = '.gi-upi,.gi-upt{font-family:inherit;color:#d6d6d6;text-align:left;font-weight:normal;line-height:1.5;box-sizing:border-box}.gi-upi{margin-top:8px;padding-top:6px;border-top:1px solid rgba(255,183,77,.4)}'
+      + '.gi-upt{position:fixed;z-index:100002;pointer-events:none;background:rgba(8,8,8,.96);border:1px solid #8a6d1f;border-radius:4px;padding:8px 10px;font-family:Arial,sans-serif;box-shadow:0 2px 10px #000;width:300px}'
+      + '.gi-upi .uh,.gi-upt .uh{display:flex;justify-content:space-between;align-items:center;color:#ffb74d;font-weight:bold;text-transform:uppercase;letter-spacing:.6px;font-size:.9em;margin-bottom:3px}'
+      + '.uh .pp{display:flex;align-items:center;gap:3px;color:#ddd;letter-spacing:0;text-transform:none}.uh .pp span{width:9px;height:9px;border-radius:50%;border:1px solid #888;background:#222}.uh .pp span.on{background:#ffb74d;border-color:#ffd180}.uh .pp b{margin-left:4px}'
+      + '.gi-upi table,.gi-upt table{color:#d6d6d6;width:100%;border-collapse:collapse;font-size:1em;margin:2px 0}.gi-upi td,.gi-upt td{padding:2px 4px;text-align:right;white-space:nowrap;color:inherit;font:inherit}.gi-upi td:first-child,.gi-upt td:first-child{text-align:left}'
+      + '.gi-upi tr.th td,.gi-upt tr.th td{color:#888;font-size:.85em;border-bottom:1px solid rgba(255,255,255,.12)}.gi-upi tr.dn,.gi-upt tr.dn{color:#7bd88f}.gi-upi tr.nx,.gi-upt tr.nx{background:rgba(255,183,77,.16);color:#fff;font-weight:bold}'
+      + '.gi-upi .sc,.gi-upt .sc{color:#ffb74d;font-weight:bold;font-size:.9em;text-transform:uppercase;letter-spacing:.5px;margin-top:7px;border-top:1px solid rgba(255,255,255,.1);padding-top:4px}'
+      + '.gi-upi .ln,.gi-upt .ln{display:flex;justify-content:space-between;gap:10px}.gi-upi .ln span,.gi-upt .ln span{color:#aaa}.gi-upi .ln b,.gi-upt .ln b{text-align:right;color:#fff}.gi-upi b.gd,.gi-upt b.gd{color:#ffd54f}.gi-upi b.bl,.gi-upt b.bl{color:#81d4fa}'
+      + '.gi-upi .nt,.gi-upt .nt{color:#8d8d8d;font-size:.88em;line-height:1.35}.gi-upi .nt b,.gi-upt .nt b{color:#ddd}';
+    document.head.append(el('style', { id: 'gi-upt-css', textContent: CSS }));
+    if (!cfg.v2) { cfg.v2 = true; cfg.pos = 'in'; save(); }
+    let tip = null, cur = null, curP = null, timer = 0, iv = 0, mx = 0, my = 0, since = 0;
+    const strip = () => document.querySelectorAll('.gi-upi').forEach(n => n.remove());
+    const hide = () => { clearTimeout(timer); clearInterval(iv); iv = 0; cur = null; curP = null; if (tip) { tip.remove(); tip = null; } strip(); };
+    const nearTip = () => { let best = null, bd = 1e9; findGameTips().forEach(q => { const dx = Math.max(q.l - mx, 0, mx - q.r), dy = Math.max(q.t - my, 0, my - q.b), d = dx + dy; if (d < 140 && d < bd) { bd = d; best = q; } }); return best; };
+    const fit = n => requestAnimationFrame(() => { const r = n.getBoundingClientRect(), over = r.bottom - (innerHeight - 4); if (over > 0) { const mt = parseFloat(getComputedStyle(n).marginTop) || 0; n.style.marginTop = (mt - over) + 'px'; } });
+    const inject = () => {
+      const g = nearTip(); if (!g) return false; const n = g.n, sig = idOf(cur) + '|' + curP.up + '|' + curP.lvl;
+      let box = n.querySelector('.gi-upi'); if (box && box.dataset.s === sig) return true; if (box) box.remove();
+      box = el('div', { className: 'gi-upi' }); box.dataset.s = sig; box.style.fontSize = cfg.size + 'px'; box.innerHTML = html(curP); n.append(box); fit(n); return true;
+    };
     const place = () => {
       if (!tip) return; const w = tip.offsetWidth, h = tip.offsetHeight, VW = innerWidth, VH = innerHeight; let x = mx + 18, y = my + 18;
-      if (cfg.pos === 'tip') { const g = findGameTips().find(q => mx > q.l - 40 && mx < q.r + 40 && my > q.t - 40 && my < q.b + 40); if (g) { x = g.r + 6; y = g.t; if (x + w > VW - 4) x = g.l - w - 6; } }
+      if (cfg.pos === 'tip') { const g = nearTip(); if (g) { x = g.r + 6; y = g.t; if (x + w > VW - 4) x = g.l - w - 6; } }
       if (x + w > VW - 4) x = mx - w - 14; if (y + h > VH - 4) y = VH - h - 4; tip.style.left = Math.max(2, x) + 'px'; tip.style.top = Math.max(2, y) + 'px';
     };
-    const show = p => {
-      if (!tip) { tip = el('div', { className: 'gi-upt' }); document.body.append(tip); }
-      tip.style.fontSize = cfg.size + 'px'; tip.innerHTML = html(p); place();
-      if (!iv) iv = setInterval(place, 150);
+    const showFloat = () => { if (!tip) { tip = el('div', { className: 'gi-upt' }); document.body.append(tip); } tip.style.fontSize = cfg.size + 'px'; tip.innerHTML = html(curP); place(); };
+    const tick = () => {
+      if (!cur || !curP) return;
+      if (!cur.isConnected) return hide();
+      if (cfg.pos === 'in') { if (inject()) { if (tip) { tip.remove(); tip = null; } } else if (Date.now() - since > 700) showFloat(); }
+      else place();
     };
     const sample = { lvl: 100, cl: 1, up: 2, rar: 'leg' };
     document.addEventListener('mouseover', ev => {
@@ -4011,17 +4027,17 @@
       mx = ev.clientX; my = ev.clientY; clearTimeout(timer);
       if (cfg.shift && !ev.shiftKey) return;
       timer = setTimeout(() => {
-        try { const id = idOf(n), d = id && itemData(id); if (!d) return hide(); const p = parse(d); if (!upgradable(p)) return hide(); cur = n; show(p); } catch (e) { /* */ }
-      }, 80);
+        try { const id = idOf(n), d = id && itemData(id); if (!d) return hide(); const p = parse(d); if (!upgradable(p)) return hide(); strip(); cur = n; curP = p; since = Date.now(); clearInterval(iv); iv = setInterval(tick, 120); tick(); } catch (e) { /* */ }
+      }, 60);
     }, true);
     document.addEventListener('mousemove', ev => { mx = ev.clientX; my = ev.clientY; if (tip && cfg.pos === 'cursor') place(); }, true);
     document.addEventListener('mouseout', ev => { if (cur && !(cur.contains(ev.relatedTarget))) hide(); else if (!cur) clearTimeout(timer); }, true);
     window.addEventListener('keyup', ev => { if (ev.key === 'Shift' && cfg.shift) hide(); }, true);
     const mkC = (key, label) => { const c = isolate(el('input', { type: 'checkbox', checked: !!cfg[key] })); c.addEventListener('change', () => { cfg[key] = c.checked; save(); }); return el('label', { style: 'display:block;margin:3px 0' }, c, ' ' + label); };
-    const posSel = isolate(el('select', {})); [['tip', 'Obok opisu przedmiotu z gry'], ['cursor', 'Przy kursorze']].forEach(([v, l]) => posSel.append(el('option', { value: v, textContent: l }))); posSel.value = cfg.pos; posSel.addEventListener('change', () => { cfg.pos = posSel.value; save(); });
+    const posSel = isolate(el('select', {})); [['in', 'W opisie przedmiotu z gry (zalecane)'], ['tip', 'Osobny dymek obok opisu'], ['cursor', 'Osobny dymek przy kursorze']].forEach(([v, l]) => posSel.append(el('option', { value: v, textContent: l }))); posSel.value = cfg.pos; posSel.addEventListener('change', () => { cfg.pos = posSel.value; save(); });
     const sz = isolate(el('input', { type: 'range', min: 10, max: 16, step: 1, value: cfg.size })); sz.addEventListener('input', () => { cfg.size = Number(sz.value); save(); if (tip) { tip.style.fontSize = cfg.size + 'px'; place(); } });
     const root = el('div');
-    root.test = () => { mx = innerWidth / 2 - 120; my = innerHeight / 3; cur = null; show(sample); setTimeout(() => { if (!cur) hide(); }, 6000); };
+    root.test = () => { mx = innerWidth / 2 - 120; my = innerHeight / 4; cur = null; curP = sample; showFloat(); setTimeout(() => { if (!cur) { curP = null; if (tip) { tip.remove(); tip = null; } } }, 7000); };
     root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' },
       el('button', { textContent: '▶ Pokaż przykład', style: 'margin-bottom:8px', onclick: () => root.test() }),
       el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Najedź myszką na ekwipunek (broń, zbroja, biżuteria od 20 lvl), a pod/obok opisu pokaże się koszt ulepszeń.'),
@@ -5443,7 +5459,7 @@
     renderRules();
     setInterval(() => { if (mutGate('sweep', 2000)) sweep(); }, 600);
     sweep();
-    log('Załadowano v2.113.0');
+    log('Załadowano v2.114.0');
   }
 
   let tries = 0;
