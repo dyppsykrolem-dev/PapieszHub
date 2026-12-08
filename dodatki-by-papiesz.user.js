@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.129.0
+// @version      2.130.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -5689,8 +5689,33 @@
     applyRelog();
     renderRules();
     setInterval(() => { if (mutGate('sweep', 2000)) sweep(); }, 600);
+    // Dymki gry zawsze nad panelem miniMapPlus (i podobnymi nakładkami innych dodatków)
+    (function tipAboveMap() {
+      const topOf = n => { let c = n; while (c.parentElement && c.parentElement !== document.body && c.parentElement !== document.documentElement) c = c.parentElement; return c; };
+      const zOf = n => { const z = parseInt(getComputedStyle(n).zIndex, 10); return isNaN(z) ? 0 : z; };
+      const findMM = () => {
+        const hit = [...document.querySelectorAll('body *')].filter(e => e.children.length < 8 && /miniMapPlus/.test(e.textContent || '') && (e.textContent || '').length < 200 && !e.closest('.gi-float,#gi-panel')).pop();
+        if (!hit) return null; let c = hit, best = null;
+        for (; c && c !== document.body; c = c.parentElement) { const ps = getComputedStyle(c).position; if (ps === 'fixed' || ps === 'absolute') best = c; }
+        return best;
+      };
+      let mm = null;
+      setInterval(() => {
+        try {
+          if (!mm || !mm.isConnected) mm = findMM();
+          const tip = document.querySelector('.tip-layer'); if (!mm || !tip || getComputedStyle(mm).display === 'none') return;
+          const tt = topOf(tip), mt = topOf(mm);
+          if (tt === mt || tt.contains(mm) || mt.contains(tip)) {
+            const a = tip, b = mm; const zb = zOf(b); if (zOf(a) <= zb) a.style.setProperty('z-index', String(zb + 1), 'important');
+          } else {
+            const zt = zOf(tt), zm = zOf(mt);
+            if (zm >= zt) { if (zt > 1) mt.style.setProperty('z-index', String(zt - 1), 'important'); else tt.style.setProperty('z-index', String(zm + 1), 'important'); }
+          }
+        } catch (e) { /* */ }
+      }, 600);
+    })();
     sweep();
-    log('Załadowano v2.129.0');
+    log('Załadowano v2.130.0');
   }
 
   let tries = 0;
