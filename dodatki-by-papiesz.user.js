@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.130.0
+// @version      2.133.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -3954,20 +3954,38 @@
   let nkEnabled = (() => { try { return localStorage.getItem(NK_ON_KEY) === '1'; } catch (e) { return false; } })();
   // Nicki nad głowami: etykiety z nickiem (i poziomem) nad innymi graczami na mapie – czysto informacyjne, rysowane na własnej nakładce
   function buildNicksView() {
-    const cfg = Object.assign({ size: 13, lvl: true, own: false, offY: 0, col: '#ffffff', lvlCol: '#ffd54f', bg: true }, readLS(NK_CFG_KEY, {}));
+    const cfg = Object.assign({ size: 13, lvl: true, own: false, offY: 0, col: '#ffffff', lvlCol: '#ffd54f', bg: true, cClan: '#69f0ae', cEnemy: '#ff5252', cGroup: '#40c4ff', cFriend: '#ffd740', cOwn: '#80d8ff' }, readLS(NK_CFG_KEY, {}));
     const save = () => writeLS(NK_CFG_KEY, cfg);
-    let cv = null, ctx = null, raf = 0, last = 0, info = '';
-    const ensure = () => { if (cv && cv.isConnected) return; cv = document.createElement('canvas'); cv.id = 'gi-nicks'; cv.style.cssText = 'position:fixed;left:0;top:0;pointer-events:none;z-index:50;display:none'; document.body.append(cv); ctx = cv.getContext('2d'); };
+    let cv = null, ctx = null, raf = 0, last = 0, info = '', relSeen = {}, sample = null; const dom = {};
+    const relOf = (o, d, hd) => {
+      const rel = String(d.relation || d.rel || o.relation || '').toLowerCase(), id = String(d.id != null ? d.id : (o.id != null ? o.id : ''));
+      const pm = safe(() => W.Engine.party.getMembers(), null) || safe(() => W.Engine.party.members, null);
+      if ((pm && (pm[id] || pm[d.id])) || d.party || d.inParty) return 'group';
+      if (/(^|-)en($|-)|enemy|wrog/.test(rel)) return 'enemy';
+      if (rel === 'cl' || (d.clan && hd && hd.clan && String(d.clan) === String(hd.clan)) || /^cl(?!-)/.test(rel)) return 'clan';
+      if (/fr|ally|sojusz/.test(rel)) return 'friend';
+      return 'neutral';
+    };
+    // Warstwa nicków: tuż nad planszą gry (w jej kontenerze), czyli pod wszystkimi oknami, minimapą i innymi dodatkami
+    const ensure = (gcEl) => {
+      if (!cv || !ctx) { cv = document.createElement('canvas'); cv.id = 'gi-nicks'; cv.style.cssText = 'position:fixed;left:0;top:0;pointer-events:none;z-index:auto;display:none'; ctx = cv.getContext('2d'); }
+      const par = gcEl && gcEl.parentElement;
+      if (par && !(cv.parentElement === par && cv.previousElementSibling === gcEl)) {
+        gcEl.after(cv);
+        const r0 = cv.getBoundingClientRect(); cv.style.display = 'block';
+        const r1 = cv.getBoundingClientRect(); if (Math.abs(r1.left) > 1 || Math.abs(r1.top) > 1) { cv.style.cssText = 'position:fixed;left:0;top:0;pointer-events:none;z-index:1;display:none'; document.body.append(cv); }
+      } else if (!cv.isConnected) { cv.style.zIndex = '1'; document.body.append(cv); }
+    };
     const camOf = (hx, mw, gw) => mw <= gw ? 0 : Math.min(Math.max(hx - gw / 2, 0), mw - gw);
     function frame(ts) {
       raf = requestAnimationFrame(frame);
       if (!nkEnabled) { if (cv) cv.style.display = 'none'; return; }
-      if (ts - last < 50) return; last = ts;
+      last = ts;
       try { draw(); } catch (e) { info = 'błąd: ' + e.message; }
     }
     function draw() {
-      ensure();
-      const lay = document.querySelector('.game-layer'), gc = document.querySelector('#GAME_CANVAS') || (lay && lay.querySelector('canvas')), box = gc || lay;
+      const nowT = performance.now(); if (!dom.t || nowT - dom.t > 400 || !dom.box || !dom.box.isConnected) { const lay = document.querySelector('.game-layer'), gc0 = document.querySelector('#GAME_CANVAS') || (lay && lay.querySelector('canvas')); dom.t = nowT; dom.gc = gc0; dom.box = gc0 || lay; dom.party = null; }
+      const gc = dom.gc, box = dom.box; ensure(gc);
       const E = W.Engine, h = E && E.hero, m = E && E.map;
       if (!box || !h || !m || inBattle()) { cv.style.display = 'none'; return; }
       const r = box.getBoundingClientRect(); if (r.width < 50 || r.height < 50) { cv.style.display = 'none'; return; }
@@ -3984,7 +4002,7 @@
       if (cfg.own) list.push({ d: hd, rx: htx, ry: hty, own: true });
       ctx.save(); ctx.beginPath(); ctx.rect(r.left, r.top, r.width, r.height); ctx.clip();
       const fs = Math.max(8, Number(cfg.size) || 13); ctx.font = 'bold ' + fs + 'px Arial,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-      let n = 0;
+      let n = 0; relSeen = {}; if (!sample && list[0]) sample = list[0];
       list.forEach(o => {
         const d = (o && o.d) || o; if (!d || !d.nick) return;
         let tx = Number(o.rx), ty = Number(o.ry); if (!(tx > 0 && ty > 0)) { tx = Number(d.x); ty = Number(d.y); }
@@ -3995,25 +4013,25 @@
         const y = py - 50 * sc + (Number(cfg.offY) || 0), w1 = ctx.measureText(name).width, w2 = lv ? ctx.measureText(lv).width : 0, tw = w1 + w2, x0 = px - tw / 2;
         if (cfg.bg) { ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(x0 - 4, y - fs, tw + 8, fs + 4); }
         ctx.textAlign = 'left'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.lineJoin = 'round';
-        ctx.strokeText(name, x0, y); ctx.fillStyle = o.own ? '#80d8ff' : cfg.col; ctx.fillText(name, x0, y);
+        ctx.strokeText(name, x0, y); const rl = o.own ? 'own' : relOf(o, d, hd); relSeen[rl] = (relSeen[rl] || 0) + 1; ctx.fillStyle = rl === 'own' ? cfg.cOwn : rl === 'enemy' ? cfg.cEnemy : rl === 'clan' ? cfg.cClan : rl === 'group' ? cfg.cGroup : rl === 'friend' ? cfg.cFriend : cfg.col; ctx.fillText(name, x0, y);
         if (lv) { ctx.strokeText(lv, x0 + w1, y); ctx.fillStyle = cfg.lvlCol; ctx.fillText(lv, x0 + w1, y); }
         n++;
       });
-      ctx.restore(); info = 'graczy: ' + n + ', mapa ' + mx + 'x' + my + ', bohater ' + htx + ',' + hty;
+      ctx.restore(); info = 'graczy: ' + n + ', relacje ' + JSON.stringify(relSeen) + ', mapa ' + mx + 'x' + my + ', bohater ' + htx + ',' + hty;
     }
     raf = requestAnimationFrame(frame);
     const mkC = (key, label) => { const c = isolate(el('input', { type: 'checkbox', checked: !!cfg[key] })); c.addEventListener('change', () => { cfg[key] = c.checked; save(); }); return el('label', { style: 'display:block;margin:3px 0' }, c, ' ' + label); };
     const sz = isolate(el('input', { type: 'range', min: 9, max: 22, step: 1, value: cfg.size })); sz.addEventListener('input', () => { cfg.size = Number(sz.value); save(); });
     const oy = isolate(el('input', { type: 'range', min: -40, max: 40, step: 1, value: cfg.offY })); oy.addEventListener('input', () => { cfg.offY = Number(oy.value); save(); });
-    const col = isolate(el('input', { type: 'color', value: cfg.col })); col.addEventListener('input', () => { cfg.col = col.value; save(); });
+    const colRow = (label, key) => { const c = isolate(el('input', { type: 'color', value: cfg[key] })); c.addEventListener('input', () => { cfg[key] = c.value; save(); }); return el('div', { style: 'display:flex;justify-content:space-between;align-items:center;margin:3px 0' }, el('span', { textContent: label }), c); };
     const out = isolate(el('textarea', { readOnly: true, rows: 3, style: 'width:100%;box-sizing:border-box;font-size:10px;display:none' }));
     const root = el('div');
     root.apply = () => { if (!nkEnabled && cv) cv.style.display = 'none'; };
     root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' },
       el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Pokazuje nicki innych graczy nad ich postaciami na mapie. Czysto informacyjne – nic nie klika ani nie wysyła.'),
       mkC('lvl', 'Pokazuj poziom'), mkC('own', 'Pokazuj też mój nick'), mkC('bg', 'Ciemne tło pod napisem'),
-      el('div', { style: 'margin-top:6px' }, 'Rozmiar: ', sz), el('div', { style: 'margin-top:6px' }, 'Wysokość (przesunięcie): ', oy), el('div', { style: 'margin-top:6px' }, 'Kolor nicku: ', col),
-      el('button', { textContent: '🔍 Diagnoza', style: 'margin-top:8px', onclick: () => { out.value = 'Nicki: ' + (nkEnabled ? 'włączone' : 'wyłączone') + '\n' + info; out.style.display = 'block'; out.select(); } }), out);
+      el('div', { style: 'margin-top:6px' }, 'Rozmiar: ', sz), el('div', { style: 'margin-top:6px' }, 'Wysokość (przesunięcie): ', oy), el('div', { style: 'margin-top:8px;font-weight:bold' }, 'Kolory nicków'), colRow('Neutralny', 'col'), colRow('Klanowicz', 'cClan'), colRow('Wrogi (klan/gracz)', 'cEnemy'), colRow('Grupa', 'cGroup'), colRow('Sojusznik / znajomy', 'cFriend'), colRow('Mój nick', 'cOwn'),
+      el('button', { textContent: '🔍 Diagnoza', style: 'margin-top:8px', onclick: () => { out.value = 'Nicki: ' + (nkEnabled ? 'włączone' : 'wyłączone') + '\n' + info + (sample ? '\npola gracza: ' + Object.keys(sample.d || sample).join(',') + '\nrelation=' + String((sample.d || sample).relation) + ' clan=' + String((sample.d || sample).clan) : ''); out.style.display = 'block'; out.select(); } }), out);
     return root;
   }
   const PC_ON_KEY = 'gi_pc_on_v1', PC_CFG_KEY = 'gi_pc_cfg_v1';
@@ -5232,7 +5250,8 @@
       .gi-add{display:block;width:100%;background:#000 !important;border:1px solid #8c6d1f !important;color:#ddd;border-radius:4px;font-size:18px;line-height:20px;cursor:pointer;margin:4px 0 0 !important;padding:0}
       .gi-rform{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:4px}
       .gi-rset{margin-top:6px;padding-top:6px;border-top:1px solid #333;font-size:11px}
-      #gi-panel{position:fixed;left:8px;bottom:48px;z-index:var(--gi-zp,99999);width:300px;min-width:260px;min-height:140px;max-width:98vw;max-height:92vh;resize:both;overflow:auto;display:none;
+      #gi-panel .gi-rset{grid-column:1/-1}
+      #gi-panel{position:fixed;left:8px;bottom:48px;z-index:var(--gi-zp,99999);width:460px;min-width:260px;min-height:140px;max-width:98vw;max-height:92vh;resize:both;overflow:auto;display:none;
         background:rgba(10,24,32,.97);color:#e6f4fb;border:2px solid #4fc3f7;border-radius:6px;padding:8px;font:12px/1.5 Arial,sans-serif}
       #gi-panel h4{margin:6px 0 4px;color:#81d4fa;font-size:13px;border-bottom:1px solid #2b6c8a}
       #gi-head{position:sticky;top:-8px;z-index:5;display:flex;align-items:center;gap:6px;margin:-8px -8px 6px;padding:6px 8px;
@@ -5489,21 +5508,22 @@
 
     const titleEl = el('span', { className: 'gi-mtitle', style: 'font-weight:bold;color:#81d4fa' });
     const backBtn = el('button', { textContent: '←', title: 'Wróć do listy dodatków' });
-    const menuView = el('div');
+    const menuView = el('div', { style: 'display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:6px;padding:2px 0' });
     ADDONS.forEach(a => {
-      const txt = el('div', { style: 'flex:1;min-width:0' }, el('div', { textContent: `${a.icon} ${a.title}`, style: 'font-weight:bold;color:#e6f4fb' }), el('div', { className: 'gi-mdesc', textContent: a.desc, style: 'color:#90a4ae;font-size:11px' }));
+      const txt = el('div', { style: 'flex:1;min-width:0;text-align:center;width:100%' }, el('div', { textContent: a.icon, style: 'font-size:30px;line-height:1.15' }), el('div', { textContent: a.title, style: 'font-weight:bold;color:#e6f4fb;font-size:12px;line-height:1.25;margin-top:2px' }));
       const sw = el('button', { title: 'Włącz / wyłącz ten dodatek' });
       const paint = () => {
         const on = a.isOn();
         sw.textContent = on ? 'ON' : 'OFF';
-        sw.style.cssText = `flex:none;margin-left:8px;min-width:44px;padding:3px 6px;border-radius:10px;cursor:pointer;font:bold 11px Arial,sans-serif;border:1px solid ${on ? '#2e7d32' : '#7a2b2b'};background:${on ? '#1b5e20' : '#4a1515'};color:#fff`;
+        sw.style.cssText = `flex:none;margin:0;min-width:44px;padding:3px 6px;border-radius:10px;cursor:pointer;font:bold 11px Arial,sans-serif;border:1px solid ${on ? '#2e7d32' : '#7a2b2b'};background:${on ? '#1b5e20' : '#4a1515'};color:#fff`;
         item.style.opacity = on ? '' : '0.6';
       };
       const gb = a.settings ? el('button', { textContent: '⚙', title: 'Ustawienia (osobne okno)' }) : null;
-      if (gb) { gb.className = 'gi-mgear'; gb.style.cssText = 'flex:none;margin-left:8px;padding:2px 6px;border-radius:10px;cursor:pointer;background:#123446;border:1px solid #2b6c8a;color:#fff'; gb.addEventListener('click', e => { e.stopPropagation(); a.settings(); }); }
-      const item = el('div', {}, txt, ...(gb ? [gb] : []), sw);
+      if (gb) { gb.className = 'gi-mgear'; gb.style.cssText = 'flex:none;margin:0;padding:2px 6px;border-radius:10px;cursor:pointer;background:#123446;border:1px solid #2b6c8a;color:#fff'; gb.addEventListener('click', e => { e.stopPropagation(); a.settings(); }); }
+      const ctl = el('div', { style: 'display:flex;gap:6px;justify-content:center;align-items:center;margin-top:6px' }, sw, ...(gb ? [gb] : []));
+      const item = el('div', { title: a.desc }, txt, ctl);
       item.className = 'gi-mitem';
-      item.style.cssText = 'display:flex;align-items:center;padding:6px 8px;margin:4px 0;border:1px solid #2b6c8a;border-radius:4px;cursor:pointer;background:#0c2431';
+      item.style.cssText = 'display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:8px 6px;margin:0;border:1px solid #2b6c8a;border-radius:6px;cursor:pointer;background:#0c2431;box-sizing:border-box';
       item.addEventListener('mouseenter', () => { item.style.background = '#123446'; });
       item.addEventListener('mouseleave', () => { item.style.background = '#0c2431'; });
       item.addEventListener('click', () => { if (a.isOn && !a.isOn()) return; if (a.action) a.action(); else showView(a.id); });
@@ -5593,7 +5613,7 @@
     function showView(id) {
       stopPick();
       const a = ADDONS.find(x => x.id === id);
-      menuView.style.display = a ? 'none' : '';
+      menuView.style.display = a ? 'none' : 'grid';
       ADDONS.forEach(x => { x.view.style.display = x === a ? '' : 'none'; });
       backBtn.style.display = a ? '' : 'none';
       curId = id;
@@ -5715,7 +5735,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.130.0');
+    log('Załadowano v2.133.0');
   }
 
   let tries = 0;
