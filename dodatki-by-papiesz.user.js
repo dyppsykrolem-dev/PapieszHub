@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.125.0
+// @version      2.126.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -4117,8 +4117,9 @@
     if (!cfg.v4) { cfg.v4 = true; cfg.pos = 'in'; cfg.size = 15; save(); }
     let tip = null, cur = null, curP = null, timer = 0, iv = 0, mx = 0, my = 0, since = 0, lastT = null;
     const strip = () => document.querySelectorAll('.gi-upi:not(.gi-pcb)').forEach(n => n.remove());
-    let mo = null, moN = null, curBox = null;
-    const hide = () => { clearTimeout(timer); cancelAnimationFrame(iv); iv = 0; cur = null; curP = null; curBox = null; if (mo) { mo.disconnect(); mo = null; moN = null; } if (tip) { tip.remove(); tip = null; } strip(); };
+    let mo = null, moN = null, curBox = null; const touched = new Map();
+    const restore = () => { touched.forEach((v, n) => { try { n.style.pointerEvents = v.pe; n.style.marginTop = v.mt; } catch (e) { /* */ } }); touched.clear(); };
+    const hide = () => { clearTimeout(timer); cancelAnimationFrame(iv); iv = 0; cur = null; curP = null; curBox = null; if (mo) { mo.disconnect(); mo = null; moN = null; } if (tip) { tip.remove(); tip = null; } strip(); restore(); };
     const nearTip = () => { let best = null, bd = 1e9; const nm = curP && curP.name ? curP.name.toLowerCase() : ''; findGameTips().forEach(q => { const dx = Math.max(q.l - mx, 0, mx - q.r), dy = Math.max(q.t - my, 0, my - q.b); let d = dx + dy; if (d > 160 || !nm || !(q.n.textContent || '').toLowerCase().includes(nm)) return; if (d < bd) { bd = d; best = q; } }); return best; };
     const fit = n => requestAnimationFrame(() => { const r = n.getBoundingClientRect(), over = r.bottom - (innerHeight - 4); if (over > 0) { const mt = parseFloat(getComputedStyle(n).marginTop) || 0; n.style.marginTop = (mt - over) + 'px'; } });
     const contentRoot = n => { let c = n, g = 0; while (c.children.length === 1 && g++ < 8) c = c.firstElementChild; return c.children.length >= 2 ? c : n; };
@@ -4141,7 +4142,7 @@
       let box = n.querySelector('.gi-upi:not(.gi-pcb)'); if (box && box.dataset.s === sig) { curBox = box; return true; } if (box) box.remove();
       document.querySelectorAll('.gi-upi:not(.gi-pcb)').forEach(x => { if (!n.contains(x)) x.remove(); });
       box = el('div', { className: 'gi-upi' }); box.dataset.s = sig; box.style.fontSize = cfg.size + 'px'; box.innerHTML = html(curP, goldOf(n));
-      n.style.pointerEvents = 'none'; placeBox(n, box); curBox = box;
+      if (!touched.has(n)) touched.set(n, { pe: n.style.pointerEvents, mt: n.style.marginTop }); n.style.pointerEvents = 'none'; placeBox(n, box); curBox = box;
       if (moN !== n) { if (mo) mo.disconnect(); moN = n; mo = new MutationObserver(() => { if (cur && curBox && !n.contains(curBox)) placeBox(n, curBox); }); mo.observe(n, { childList: true, subtree: true }); }
       fit(n); return true;
     };
@@ -5614,7 +5615,7 @@
     renderRules();
     setInterval(() => { if (mutGate('sweep', 2000)) sweep(); }, 600);
     sweep();
-    log('Załadowano v2.125.0');
+    log('Załadowano v2.126.0');
   }
 
   let tries = 0;
