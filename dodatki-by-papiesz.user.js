@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.117.0
+// @version      2.119.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -3977,7 +3977,7 @@
       if (busy) return; busy = true;
       while (queue.length) {
         const acc = queue.shift(); const wait = 1500 - (Date.now() - lastQ); if (wait > 0) await new Promise(r => setTimeout(r, wait)); lastQ = Date.now();
-        try { const url = base + '/profile/view,' + acc, html = await httpGet(url); const chars = parseChars(html); const i = html.search(/char|postac/i); dbg = { url, htmlLen: html.length, parsed: chars.length, excerpt: html.slice(Math.max(0, i - 200), i + 1800) }; cache.set(acc, { t: Date.now(), chars, err: chars.length ? null : 'nie rozpoznano listy postaci na stronie profilu' }); }
+        try { const url = base + '/profile/view,' + acc, html = await httpGet(url); const chars = parseChars(html); const i = html.search(/inside_char_stats|data-nick|id="char_|href="[^"]*#char_|class="[^"]*char[^"]*"/i); dbg = { url, htmlLen: html.length, parsed: chars.length, swiaty: [...new Set(chars.map(x => x.world))].join(','), probki: chars.slice(0, 6), excerpt: i < 0 ? 'brak znaczników postaci w HTML' : html.slice(Math.max(0, i - 300), i + 1500) }; cache.set(acc, { t: Date.now(), chars, err: chars.length ? null : 'nie rozpoznano listy postaci na stronie profilu' }); }
         catch (e) { dbg = { url: base + '/profile/view,' + acc, error: String(e && e.message || e) }; cache.set(acc, { t: Date.now(), chars: [], err: String(e && e.message || e) }); }
       }
       busy = false;
@@ -3989,7 +3989,10 @@
       const c = need(acc); let h = '<div class="uh"><span>Postacie gracza' + (cfg.sameWorld ? ' · ' + esc(world) : '') + '</span></div>';
       if (c.loading && !c.chars.length) return h + '<div class="nt">Wczytuję profil…</div>';
       if (c.err) return h + '<div class="nt">Nie udało się: ' + esc(c.err) + '</div>';
-      let list = c.chars.slice(); if (cfg.sameWorld) list = list.filter(x => !x.world || x.world === world);
+      const hacc = accOf(safe(() => W.Engine.hero.d, {}) || {});
+      let list = c.chars.slice();
+      if (hacc && hacc !== acc) { const o = need(hacc); if (o.loading && !o.chars.length) return h + '<div class="nt">Wczytuję profil…</div>'; const mine = new Set(o.chars.map(x => x.nick.toLowerCase() + '|' + x.world)); list = list.filter(x => !mine.has(x.nick.toLowerCase() + '|' + x.world)); }
+      if (cfg.sameWorld) list = list.filter(x => !x.world || x.world === world);
       list.sort((a, b) => b.lvl - a.lvl); if (!list.length) return h + '<div class="nt">Brak innych postaci na tym świecie.</div>';
       list.slice(0, cfg.max).forEach(x => { h += '<div class="ln"><span' + (x.nick.toLowerCase() === String(p.nick).toLowerCase() ? ' style="color:#ffb74d"' : '') + '>' + esc(x.nick) + (!cfg.sameWorld && x.world ? ' <i style="color:#777">(' + esc(x.world) + ')</i>' : '') + '</span><b>' + (x.lvl ? x.lvl + ' lvl' : '') + '</b></div>'; });
       if (list.length > cfg.max) h += '<div class="nt">…i ' + (list.length - cfg.max) + ' więcej</div>';
@@ -4007,10 +4010,11 @@
         let best = null; pl.forEach(o => { const nk = String(o.nick); if (first.toLowerCase().includes(nk.toLowerCase()) && first.length <= nk.length + 25 && (!best || nk.length > best.nick.length)) best = o; });
         if (!best) return;
         const acc = accOf(best); if (!acc && !warned) { warned = true; log('Postacie gracza: brak ID konta w danych gracza, klucze:', Object.keys(best).join(',')); }
-        const sig = best.nick + '|' + (acc || '-') + '|' + (cache.get(acc) ? (cache.get(acc).loading ? 'l' : cache.get(acc).t) : '0') + '|' + cfg.sameWorld + cfg.max;
+        const hacc = accOf(safe(() => W.Engine.hero.d, {}) || {}), st = a => { const c = a && cache.get(a); return c ? (c.loading ? 'l' : c.t) : '0'; };
+        const sig = best.nick + '|' + (acc || '-') + '|' + st(acc) + '|' + st(hacc) + '|' + cfg.sameWorld + cfg.max;
         let box = n.querySelector(':scope > .gi-pcb'); if (box && box.dataset.s === sig) return;
         const fresh = !box; if (!box) { box = el('div', { className: 'gi-pcb gi-upi' }); n.append(box); }
-        box.innerHTML = render(best, acc); box.dataset.s = (cache.get(acc) ? (cache.get(acc).loading ? 'l' : cache.get(acc).t) : '0'); box.dataset.s = best.nick + '|' + (acc || '-') + '|' + box.dataset.s + '|' + cfg.sameWorld + cfg.max;
+        box.innerHTML = render(best, acc); box.dataset.s = sig;
         if (fresh) requestAnimationFrame(() => { const r = n.getBoundingClientRect(), over = r.bottom - (innerHeight - 4); if (over > 0) n.style.marginTop = ((parseFloat(getComputedStyle(n).marginTop) || 0) - over) + 'px'; });
       });
     }
@@ -4020,7 +4024,7 @@
     const out = isolate(el('textarea', { readOnly: true, rows: 7, style: 'width:100%;box-sizing:border-box;font-size:10px;display:none' }));
     const diag = el('button', { textContent: 'Diagnostyka (do skopiowania)', onclick: () => {
       const pl = othersNow(); const p = pl[0]; const hero = safe(() => W.Engine.hero.d, {}) || {};
-      const info = { wersja: '2.117', swiat: world, kluczeHero: Object.keys(hero).join(','), kontoHero: accOf(hero), graczeNaMapie: pl.length, przykladGracza: p ? Object.fromEntries(Object.entries(p).filter(([k, v]) => typeof v !== 'object' && k !== 'nick').slice(0, 40)) : null, ostatniProfil: dbg };
+      const info = { wersja: '2.119', swiat: world, kluczeHero: Object.keys(hero).join(','), kontoHero: accOf(hero), graczeNaMapie: pl.length, przykladGracza: p ? Object.fromEntries(Object.entries(p).filter(([k, v]) => typeof v !== 'object' && k !== 'nick').slice(0, 40)) : null, ostatniProfil: dbg };
       out.value = JSON.stringify(info, null, 1); out.style.display = 'block'; out.select(); try { navigator.clipboard.writeText(out.value); } catch (e) { /* */ }
     } });
     const root = el('div');
@@ -4102,7 +4106,7 @@
     const showFloat = () => { if (!tip) { tip = el('div', { className: 'gi-upt' }); document.body.append(tip); } tip.style.fontSize = cfg.size + 'px'; tip.innerHTML = html(curP); place(); };
     const tick = () => {
       if (!cur || !curP) return;
-      if (!cur.isConnected) return hide();
+      if (!cur.isConnected || !cur.matches(':hover')) return hide();
       if (cfg.pos === 'in') { if (inject()) { if (tip) { tip.remove(); tip = null; } document.querySelectorAll('.gi-upt').forEach(x => x.remove()); } else if (Date.now() - since > 1500 && !document.querySelector('.gi-upi')) showFloat(); }
       else place();
     };
@@ -5552,7 +5556,7 @@
     renderRules();
     setInterval(() => { if (mutGate('sweep', 2000)) sweep(); }, 600);
     sweep();
-    log('Załadowano v2.117.0');
+    log('Załadowano v2.119.0');
   }
 
   let tries = 0;
