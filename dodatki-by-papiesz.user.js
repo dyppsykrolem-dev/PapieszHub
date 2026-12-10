@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.168.0
+// @version      2.169.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -345,7 +345,12 @@
       let name = ((n.textContent || '').trim() || n.getAttribute('title') || (img && img.alt) || m[2].replace(/-/g, ' ')).replace(/\s+/g, ' ').trim();
       if (/^\/?item\/view\//i.test(name)) name = ((img && img.alt) || n.getAttribute('title') || m[2].replace(/-/g, ' ')).replace(/\s+/g, ' ').trim();
       if (!name) return;
-      let iu = ''; try { const sr = img && (img.getAttribute('data-src') || img.getAttribute('src') || ''); if (sr) iu = new URL(sr, MW + '/').href; } catch (e) { /* */ }
+      let iu = ''; try {
+        let sr = img && (img.getAttribute('data-src') || img.getAttribute('src') || '');
+        if (!sr) { const bgn = [n, ...n.querySelectorAll('*')].find(x => /url\(/i.test(x.getAttribute('style') || '')); const bm = bgn && /url\(["']?([^"')]+)["']?\)/i.exec(bgn.getAttribute('style') || ''); if (bm) sr = bm[1]; }
+        if (!sr) { const dx = [n, ...n.querySelectorAll('[data-src],[data-img],[data-icon]')].map(x => x.getAttribute('data-src') || x.getAttribute('data-img') || x.getAttribute('data-icon')).find(Boolean); if (dx) sr = dx; }
+        if (sr) iu = new URL(sr, MW + '/').href;
+      } catch (e) { /* */ }
       seen.add(m[1]);
       let g = groups.find(x => x.title === current);
       if (!g) { g = { title: current, items: [] }; groups.push(g); }
@@ -4589,9 +4594,10 @@
         if (g.title && g.title !== 'Looty') p.append(el('div', { style: 'margin:6px 0 2px;color:#90a4ae;font-size:11px' }, g.title));
         const row = el('div', { style: 'display:flex;flex-wrap:wrap;gap:4px' });
         g.items.forEach(it => {
-          const a = el('a', { href: MW + '/item/view/' + it.id + '/' + (it.slug || ''), target: '_blank', rel: 'noopener', title: it.name, style: 'display:flex;align-items:center;gap:4px;padding:2px 5px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.15);border-radius:5px;color:inherit;text-decoration:none;max-width:100%' });
-          if (it.img) a.append(el('img', { src: it.img, style: 'width:26px;height:26px;object-fit:contain' }));
-          a.append(el('span', { textContent: it.name, style: 'font-size:11px' })); row.append(a);
+          const a = el('a', { href: MW + '/item/view/' + it.id + '/' + (it.slug || ''), target: '_blank', rel: 'noopener', title: it.img ? '' : it.name, style: 'display:flex;align-items:center;justify-content:center;width:40px;height:40px;box-sizing:border-box;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.3);border-radius:4px;color:inherit;text-decoration:none;overflow:hidden;font-size:9px;text-align:center;line-height:10px' });
+          if (it.img) a.append(el('img', { src: it.img, style: 'max-width:32px;max-height:32px;object-fit:contain;image-rendering:auto' })); else a.append(el('span', { textContent: it.name.slice(0, 22) }));
+          a.addEventListener('mouseenter', ev => showItemTip(it, ev)); a.addEventListener('mousemove', moveItemTip); a.addEventListener('mouseleave', hideItemTip);
+          row.append(a);
         });
         p.append(row);
       });
@@ -4599,6 +4605,32 @@
       if (sp.length) p.append(el('div', { style: 'margin-top:6px;color:#90a4ae;font-size:11px' }, 'Respawn tutaj: ' + sp.map(x => '(' + x.x + ', ' + x.y + ')').join(', ')));
       if (f.m && f.m.url) p.append(el('div', { style: 'margin-top:6px' }, el('a', { href: f.m.url, target: '_blank', rel: 'noopener', textContent: 'Strona na MargoWorld ↗', style: 'color:var(--lt-acc,#d9b13a)' })));
     }
+    // podgląd przedmiotu po najechaniu: strona przedmiotu z MargoWorld (cache w pamięci)
+    const itemCache = new Map(); let itip = null, itipFor = '';
+    const tipEl = () => { if (!itip) { itip = el('div', { style: 'position:fixed;z-index:99995;display:none;max-width:300px;background:rgba(8,8,12,.97);border:1px solid var(--lt-acc,#d9b13a);border-radius:6px;padding:7px 9px;color:#e8e8e8;font:12px/1.35 Arial,sans-serif;pointer-events:none;box-shadow:0 3px 14px #000' }); document.body.append(itip); } return itip; };
+    function itemLines(html) {
+      const doc = new DOMParser().parseFromString(html, 'text/html'); doc.querySelectorAll('script,style,nav,header,footer,form,button,select').forEach(n => n.remove());
+      const h1 = doc.querySelector('h1'), title = h1 ? (h1.textContent || '').replace(/\s+/g, ' ').trim() : '';
+      const box = doc.querySelector('[class*="item-stat" i],[class*="stats" i],[class*="item-tip" i],[class*="tooltip" i],[class*="item-info" i],[class*="item-content" i]');
+      let lines = []; if (box) { const wk = n => { n.childNodes.forEach(c => { if (c.nodeType === 3) { const t = c.textContent.replace(/\s+/g, ' ').trim(); if (t) lines.push(t); } else if (c.nodeType === 1 && !/^(SCRIPT|STYLE)$/.test(c.tagName)) { if (!c.children.length) { const t = (c.textContent || '').replace(/\s+/g, ' ').trim(); if (t) lines.push(t); } else wk(c); } }); }; wk(box); }
+      lines = lines.map(x => x.replace(/\s+/g, ' ').trim()).filter(x => x && x.length < 140);
+      return { title, lines: lines.slice(0, 24), has: !!box };
+    }
+    async function loadItem(it) {
+      let c = itemCache.get(it.id); if (c) return c; c = { st: 'loading' }; itemCache.set(it.id, c);
+      try { const r = itemLines(await httpGet(MW + '/item/view/' + it.id + '/' + (it.slug || ''))); Object.assign(c, r, { st: 'ok' }); } catch (e) { c.st = 'err'; c.err = String(e && e.message || e); }
+      return c;
+    }
+    function drawItemTip(it, c) {
+      const t = tipEl(); t.replaceChildren(el('div', { style: 'font-weight:bold;color:var(--lt-txt,#f1e3a6);margin-bottom:3px' }, it.name));
+      if (!c || c.st === 'loading') t.append(el('div', { style: 'color:#90a4ae' }, 'Wczytuję statystyki…'));
+      else if (c.st === 'err') t.append(el('div', { style: 'color:#ef9a9a' }, 'Nie udało się pobrać: ' + (c.err || '')));
+      else if (!c.lines.length) t.append(el('div', { style: 'color:#90a4ae' }, 'Brak statystyk na stronie przedmiotu (kliknij, aby ją otworzyć).'));
+      else c.lines.forEach(l => t.append(el('div', {}, l)));
+    }
+    function showItemTip(it, ev) { itipFor = it.id; const c = itemCache.get(it.id); drawItemTip(it, c); const t = tipEl(); t.style.display = 'block'; moveItemTip(ev); if (!c) loadItem(it).then(cc => { if (itipFor === it.id) { drawItemTip(it, cc); moveItemTip(ev); } }); }
+    function moveItemTip(ev) { const t = tipEl(); const w = t.offsetWidth, h = t.offsetHeight; let x = ev.clientX + 14, y = ev.clientY + 14; if (x + w > innerWidth - 4) x = ev.clientX - w - 14; if (y + h > innerHeight - 4) y = innerHeight - h - 4; t.style.left = Math.max(4, x) + 'px'; t.style.top = Math.max(4, y) + 'px'; }
+    function hideItemTip() { itipFor = ''; if (itip) itip.style.display = 'none'; }
     function openPop(o, mk) {
       const f = need(getInfo(o.nick, o.lvl)); popKey = o.k; const p = popup(); fillPop(o, f); p.style.display = 'block';
       const r = mk.getBoundingClientRect(); p.style.left = Math.max(4, Math.min(innerWidth - 350, r.left)) + 'px'; p.style.top = Math.max(4, Math.min(innerHeight - 120, r.bottom + 6)) + 'px';
@@ -4650,7 +4682,16 @@
     const root = el('div');
     root.apply = () => { if (!ltEnabled) { lay.style.display = 'none'; closePop(); } };
     root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' }, el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Ikonka 🎁 nad elitą II/III, herosem, tytanem i kolosem na mapie; kliknij ją, aby zobaczyć łupy tego potwora (dane z MargoWorld, zapamiętywane na tydzień). Przygaszona ikonka z przerywaną ramką to miejsce respawnu potwora z Minutnika, którego nie ma teraz na mapie (współrzędne z MargoWorld).'),
-      el('div', {}, mk('E', 'E'), mk('E2', 'E2'), mk('E3', 'E3'), mk('H', 'Herosi'), mk('T', 'Tytani'), mk('K', 'Kolosy')), mk('ghosts', 'Pokazuj miejsca respawnu (przygaszone)'), el('div', { style: 'margin:6px 0' }, 'Rozmiar ikonki', sz));
+      el('div', {}, mk('E', 'E'), mk('E2', 'E2'), mk('E3', 'E3'), mk('H', 'Herosi'), mk('T', 'Tytani'), mk('K', 'Kolosy')), mk('ghosts', 'Pokazuj miejsca respawnu (przygaszone)'), el('div', { style: 'margin:6px 0' }, 'Rozmiar ikonki', sz), el('div', { style: 'margin-top:8px' }, el('button', { textContent: '🔍 Diagnoza przedmiotów (skopiuj i wklej mi)', onclick: async () => {
+        const out = el('textarea', { readOnly: true, rows: 9, style: 'width:100%;box-sizing:border-box;font-size:10px;margin-top:6px' }); const holder = root.settingsBox; holder.querySelectorAll('textarea').forEach(x => x.remove()); holder.append(out); out.value = 'Szukam…';
+        try {
+          const f = [...info.values()].find(x => x.st === 'ok' && x.m); if (!f) { out.value = 'Najpierw kliknij ikonkę 🎁 przy bossie, żeby wczytały się jego łupy.'; return; }
+          const html = await httpGet(f.m.url), d = new DOMParser().parseFromString(html, 'text/html'), a = d.querySelector('a[href*="/item/view/"]');
+          const res = { npc: f.m.url, linkPrzedmiotu: a ? a.outerHTML.slice(0, 700) : null, rodzic: a && a.parentElement ? a.parentElement.outerHTML.replace(/\s+/g, ' ').slice(0, 900) : null };
+          if (a) { const ih = await httpGet(new URL(a.getAttribute('href'), MW + '/').href), id = new DOMParser().parseFromString(ih, 'text/html'); res.przedmiot = { url: a.getAttribute('href'), h1: ((id.querySelector('h1') || {}).textContent || '').trim(), img: [...id.querySelectorAll('img')].slice(0, 8).map(x => x.getAttribute('src') || x.getAttribute('data-src')), tla: [...id.querySelectorAll('[style*="url("]')].slice(0, 6).map(x => String(x.getAttribute('style')).slice(0, 160)), bloki: [...id.querySelectorAll('[class*="stat" i],[class*="bonus" i],[class*="tip" i],[class*="attr" i],[class*="item" i],[data-tip],[data-stat],[data-item]')].slice(0, 10).map(x => x.outerHTML.replace(/\s+/g, ' ').slice(0, 350)), skrypty: [...id.querySelectorAll('script:not([src])')].map(x => x.textContent.replace(/\s+/g, ' ')).filter(t => /item|stat|bonus/i.test(t)).slice(0, 3).map(t => t.slice(0, 400)), tekst: ((id.querySelector('main') || id.body).textContent || '').replace(/\s+/g, ' ').slice(0, 700) }; }
+          out.value = JSON.stringify(res, null, 1); out.select(); try { navigator.clipboard.writeText(out.value); } catch (e) { /* */ }
+        } catch (e) { out.value = 'Błąd: ' + String(e && e.message || e); }
+      } }, )));
     return root;
   }
   function buildKillCounterView() {
@@ -6634,7 +6675,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.168.0');
+    log('Załadowano v2.169.0');
   }
 
   let tries = 0;
