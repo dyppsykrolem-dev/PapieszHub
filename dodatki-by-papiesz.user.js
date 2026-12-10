@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.185.3
+// @version      2.185.4
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -5746,7 +5746,7 @@
   let nkEnabled = (() => { try { return lsGet(NK_ON_KEY) === '1'; } catch (e) { return false; } })();
   // Nicki nad głowami: etykiety z nickiem (i poziomem) nad innymi graczami na mapie – czysto informacyjne, rysowane na własnej nakładce
   // Relacja gracza wobec bohatera. Dane z gry: d.relation (liczba), d.clan = {id,name}, Engine.party.getMembers(). Liczbowe kody relacji: 2 potwierdzone (klan), pozostałe to założenie.
-  const REL_NUM = { 1: 'friend', 2: 'clan', 3: 'friend', 4: 'enemy', 5: 'enemy' };
+  const REL_NUM = { 1: 'ally', 2: 'clan', 3: 'friend', 4: 'enemy', 5: 'ally' };   // potwierdzone: 2 = własny klan, 1 i 5 = klany sojusznicze; 3 i 4 to założenie
   let REL_USER = readLS('gi_relmap_v1', {}) || {};   // własne przypisania kodów relacji (ustawiane w menu PPM w „Kto jest na mapie”)
   const relUserSet = (code, cls) => { if (cls) REL_USER[code] = cls; else delete REL_USER[code]; writeLS('gi_relmap_v1', REL_USER); };
   function playerRel(o, d, hd) {
@@ -7709,7 +7709,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.185.3' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.185.4' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
