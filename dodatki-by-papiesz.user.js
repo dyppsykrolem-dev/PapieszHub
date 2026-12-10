@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.146.0
+// @version      2.147.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -4428,7 +4428,7 @@
   let pcEnabled = (() => { try { return localStorage.getItem(PC_ON_KEY) === '1'; } catch (e) { return false; } })();
   // Postacie gracza: po najechaniu na gracza dopisuje do dymka listę jego postaci z tego świata (dane ze strony profilu konta)
   function buildPlayerCharsView() {
-    const cfg = Object.assign({ sameWorld: true, max: 10, ttl: 15 }, readLS(PC_CFG_KEY, {}));
+    const cfg = Object.assign({ sameWorld: true, max: 10, ttl: 15, prefetch: true }, readLS(PC_CFG_KEY, {}));
     const save = () => writeLS(PC_CFG_KEY, cfg);
     const world = (location.hostname.split('.')[0] || '').toLowerCase();
     const base = /\.com$/.test(location.hostname) ? 'https://www.margonem.com' : 'https://www.margonem.pl';
@@ -4496,7 +4496,10 @@
     let warned = false;
     function tick() {
       if (!pcEnabled || document.hidden) return;
-      const tips = findGameTips(); const pl = othersNow().filter(o => !(safe(() => W.Engine.hero.d.nick, '') === o.nick));
+      const pl = othersNow().filter(o => !(safe(() => W.Engine.hero.d.nick, '') === o.nick));
+      // pobieranie z wyprzedzeniem: profile graczy na mapie ładują się w tle, więc lista jest gotowa, zanim najedziesz
+      if (cfg.prefetch !== false && queue.length < 12) { const ha = accOf(safe(() => W.Engine.hero.d, {}) || {}); if (ha) need(ha); let k = 0; for (const o of pl) { const a = accOf(o); if (a && !cache.has(a) && ++k <= 4) need(a); } }
+      const tips = findGameTips();
       if (!tips.length || !pl.length) { tipDbg = { dymki: tips.length, gracze: pl.length, nicki: pl.slice(0, 5).map(o => o.nick) }; return; }
       tips.forEach(t => {
         const n = t.n; if (n.querySelector('[class*="item-id-"]')) return;
@@ -4525,7 +4528,7 @@
     const root = el('div');
     root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' },
       el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Najedź na gracza na mapie – w dymku pojawi się lista jego postaci z tego świata (nick i poziom), pobrana ze strony profilu konta (to samo, co „Pokaż profil”). Pobiera tylko publiczne dane z profilu; wyniki są pamiętane kilka minut.'),
-      mkC('sameWorld', 'Tylko postacie z tego świata'), el('div', { style: 'margin:6px 0' }, 'Maks. liczba postaci: ', maxIn),
+      mkC('sameWorld', 'Tylko postacie z tego świata'), mkC('prefetch', 'Ładuj z wyprzedzeniem profile graczy na mapie (lista jest od razu, nawet gdy gracz biegnie)'), el('div', { style: 'margin:6px 0' }, 'Maks. liczba postaci: ', maxIn),
       el('div', { style: 'margin-top:8px' }, diag), out);
     return root;
   }
