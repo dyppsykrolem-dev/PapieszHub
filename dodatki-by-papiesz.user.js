@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.149.0
+// @version      2.150.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -4579,11 +4579,32 @@
       const info = { wersja: '2.144', swiat: world, kluczeHero: Object.keys(hero).join(','), kontoHero: accOf(hero), graczeNaMapie: pl.length, przykladGracza: p ? Object.fromEntries(Object.entries(p).filter(([k, v]) => typeof v !== 'object' && k !== 'nick').slice(0, 40)) : null, ostatniProfil: dbg, profilGracza: p ? dbgAcc[accOf(p)] : null, dymek: tipDbg, wszystkieProfile: Object.keys(dbgAcc).map(k => k + ': ' + (dbgAcc[k].parsed != null ? dbgAcc[k].parsed + ' postaci' : dbgAcc[k].error)) };
       out.value = JSON.stringify(info, null, 1); out.style.display = 'block'; out.select(); try { navigator.clipboard.writeText(out.value); } catch (e) { /* */ }
     } });
+    const probe = el('button', { textContent: 'Sonda ekwipunku (skrypty profilu)', style: 'margin-left:6px', onclick: async () => {
+      out.style.display = 'block'; out.value = 'Szukam…';
+      try {
+        const hero = safe(() => W.Engine.hero.d, {}) || {}, acc = Object.keys(dbgAcc).find(k => k !== accOf(hero)) || Object.keys(dbgAcc)[0];
+        if (!acc) { out.value = 'Najpierw najedź na gracza na mapie – dodatek musi pobrać jego profil.'; return; }
+        const html = await httpGet(base + '/profile/view,' + acc), d = new DOMParser().parseFromString(html, 'text/html');
+        const srcs = [...d.querySelectorAll('script[src]')].map(x => x.getAttribute('src')).filter(Boolean), res = { srcs, pliki: [] };
+        let n = 0;
+        for (const u of srcs) {
+          let a; try { a = new URL(u, base + '/').href; } catch (e) { continue; }
+          if (!/\/\/(www\.)?margonem\.(pl|com)\//.test(a) || n >= 8) continue; n++;
+          try {
+            const js = await httpGet(a), f = { url: a, len: js.length, adresy: [...new Set((js.match(/["'`](?:\/|https?:\/\/)[^"'`\s]*(?:ajax|api|equip|item|char)[^"'`\s]*["'`]/gi) || []).map(x => x.slice(0, 140)))].slice(0, 25) };
+            const i = js.search(/char-row|charc/); if (i >= 0) f.kontekst = js.slice(Math.max(0, i - 200), i + 800);
+            res.pliki.push(f);
+          } catch (e) { res.pliki.push({ url: a, blad: String(e && e.message || e) }); }
+        }
+        res.inline = [...d.querySelectorAll('script:not([src])')].map(x => x.textContent.replace(/\s+/g, ' ')).filter(t => /char|item|equip/i.test(t)).map(t => t.slice(0, 500)).slice(0, 5);
+        out.value = JSON.stringify(res, null, 1); out.select(); try { navigator.clipboard.writeText(out.value); } catch (e) { /* */ }
+      } catch (e) { out.value = 'Błąd: ' + String(e && e.message || e); }
+    } });
     const root = el('div');
     root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' },
       el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Najedź na gracza na mapie – w dymku pojawi się lista jego postaci z tego świata (nick i poziom), pobrana ze strony profilu konta (to samo, co „Pokaż profil”). Pobiera tylko publiczne dane z profilu; wyniki są pamiętane kilka minut.'),
       mkC('sameWorld', 'Tylko postacie z tego świata'), mkC('prefetch', 'Ładuj z wyprzedzeniem profile graczy na mapie (lista jest od razu, nawet gdy gracz biegnie)'), el('div', { style: 'margin:6px 0' }, 'Maks. liczba postaci: ', maxIn),
-      el('div', { style: 'margin-top:8px' }, diag), out);
+      el('div', { style: 'margin-top:8px' }, diag, probe), out);
     return root;
   }
   const UP_ON_KEY = 'gi_up_on_v1', UP_CFG_KEY = 'gi_up_cfg_v1';
@@ -6220,7 +6241,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.149.0');
+    log('Załadowano v2.150.0');
   }
 
   let tries = 0;
