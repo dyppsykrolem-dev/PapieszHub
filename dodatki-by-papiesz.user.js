@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.143.0
+// @version      2.144.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -724,16 +724,21 @@
       if (E.dead === true || E.hero && E.hero.dead === true || h.dead === true) dead = true;
       const hp = [h.hp, safe(() => h.warrior_stats.hp, undefined)].find(v => typeof v === 'number');
       if (hp !== undefined && hp <= 0) dead = true;
-      let sec = 0;
+      let sec = 0, gameRow = null;
+      try {
+        const hn = normName(h.nick || ''), rws = hn ? readGameTimerRows() : null;
+        gameRow = rws && rws.find(r => normName(r.name) === hn && r.sec > 0) || null;
+        if (gameRow) { sec = gameRow.sec; if (E.dead === true || (hp !== undefined && hp <= 1)) dead = true; }
+      } catch (e0) { /* */ }
       const nodes = document.querySelectorAll('[class*="dead" i],[class*="death" i],[class*="revive" i],[class*="respawn" i],[class*="resurrect" i],[id*="dead" i],[id*="death" i],[id*="revive" i]');
       for (const n of nodes) {
         if (n.closest('#gi-resp-win,#gi-panel,.elite-timer-wnd,.elite-time')) continue;
         if (n.offsetParent === null && getComputedStyle(n).position !== 'fixed') continue;
-        const mt = (n.innerText || '').match(/(?:(\d{1,2}):)?(\d{1,2}):(\d{2})(?!\d)/);
+        const mt = sec ? null : (n.innerText || '').match(/(?:(\d{1,2}):)?(\d{1,2}):(\d{2})(?!\d)/);
         if (mt) { sec = (Number(mt[1] || 0)) * 3600 + Number(mt[2]) * 60 + Number(mt[3]); dead = true; break; }
         if (n.offsetParent !== null && /martw|zgin|odrodz|wskrzes/i.test(n.innerText || '')) dead = true;
       }
-      if (!dead || !sec) {
+      if (!sec) {
         const PH = /(zosta[łl]e[śs] pokonany|zgin[ąa][łl]e[śs]|jeste[śs] martw|do odrodzenia|odrodzisz si|wskrzeszeni|powr[óo]t do [żz]ycia|zosta[łl]a[śs] pokonana)/i;
         const cand = document.querySelectorAll('.alerts *, .alert, .window, .popup, [class*="popup" i], [class*="alert" i], [class*="message" i], [class*="dialog" i], [class*="modal" i], [class*="dead" i], [class*="death" i]');
         let k = 0;
@@ -748,7 +753,7 @@
           break;
         }
       }
-      return { dead, sec, hp, domHits: nodes.length };
+      return { dead, sec, hp, domHits: nodes.length, gameRow: !!gameRow };
     }
     let deathDbg = null;
     function checkDeath() {
@@ -4427,7 +4432,7 @@
     const save = () => writeLS(PC_CFG_KEY, cfg);
     const world = (location.hostname.split('.')[0] || '').toLowerCase();
     const base = /\.com$/.test(location.hostname) ? 'https://www.margonem.com' : 'https://www.margonem.pl';
-    const cache = new Map(); let lastQ = 0, dbg = { note: 'jeszcze nic nie pobrano' };
+    const cache = new Map(); let lastQ = 0, dbg = { note: 'jeszcze nic nie pobrano' }; const dbgAcc = {}; let tipDbg = { note: 'dymek jeszcze nie sprawdzany' };
     const othersNow = () => Object.values(safe(() => W.Engine.others.check(), null) || safe(() => W.Engine.others.list, null) || {}).map(o => (o && o.d) ? o.d : o).filter(o => o && o.nick);
     const accOf = d => {
       for (const k of ['account', 'accountId', 'account_id', 'acc', 'aid', 'uid', 'userId', 'user_id', 'user']) { const v = d[k]; if (v != null && /^\d{3,}$/.test(String(v))) return String(v); }
@@ -4452,8 +4457,8 @@
       if (busy) return; busy = true;
       while (queue.length) {
         const acc = queue.shift(); const wait = 1500 - (Date.now() - lastQ); if (wait > 0) await new Promise(r => setTimeout(r, wait)); lastQ = Date.now();
-        try { const url = base + '/profile/view,' + acc, html = await httpGet(url); const chars = parseChars(html); const i = html.search(/inside_char_stats|data-nick|id="char_|href="[^"]*#char_|class="[^"]*char[^"]*"/i); dbg = { url, htmlLen: html.length, parsed: chars.length, strategia: strat, probkiHtml: samples, swiaty: [...new Set(chars.map(x => x.world))].join(','), probki: chars.slice(0, 6), excerpt: i < 0 ? 'brak znaczników postaci w HTML' : html.slice(Math.max(0, i - 300), i + 1500) }; cache.set(acc, { t: Date.now(), chars, err: chars.length ? null : 'nie rozpoznano listy postaci na stronie profilu' }); }
-        catch (e) { dbg = { url: base + '/profile/view,' + acc, error: String(e && e.message || e) }; cache.set(acc, { t: Date.now(), chars: [], err: String(e && e.message || e) }); }
+        try { const url = base + '/profile/view,' + acc, html = await httpGet(url); const chars = parseChars(html); const i = html.search(/inside_char_stats|data-nick|id="char_|href="[^"]*#char_|class="[^"]*char[^"]*"/i); dbg = dbgAcc[acc] = { url, htmlLen: html.length, parsed: chars.length, strategia: strat, probkiHtml: samples, swiaty: [...new Set(chars.map(x => x.world))].join(','), probki: chars.slice(0, 6), excerpt: i < 0 ? 'brak znaczników postaci w HTML' : html.slice(Math.max(0, i - 300), i + 1500) }; cache.set(acc, { t: Date.now(), chars, err: chars.length ? null : 'nie rozpoznano listy postaci na stronie profilu' }); }
+        catch (e) { dbg = dbgAcc[acc] = { url: base + '/profile/view,' + acc, error: String(e && e.message || e) }; cache.set(acc, { t: Date.now(), chars: [], err: String(e && e.message || e) }); }
       }
       busy = false;
     };
@@ -4476,13 +4481,13 @@
     let warned = false;
     function tick() {
       if (!pcEnabled || document.hidden) return;
-      const tips = findGameTips(); if (!tips.length) return;
-      const pl = othersNow().filter(o => !(safe(() => W.Engine.hero.d.nick, '') === o.nick));
-      if (!pl.length) return;
+      const tips = findGameTips(); const pl = othersNow().filter(o => !(safe(() => W.Engine.hero.d.nick, '') === o.nick));
+      if (!tips.length || !pl.length) { tipDbg = { dymki: tips.length, gracze: pl.length, nicki: pl.slice(0, 5).map(o => o.nick) }; return; }
       tips.forEach(t => {
         const n = t.n; if (n.querySelector('[class*="item-id-"]')) return;
         const txt = (n.innerText || '').trim(); const first = txt.split('\n')[0].trim(); if (!first) return;
-        let best = null; pl.forEach(o => { const nk = String(o.nick); if (first.toLowerCase().includes(nk.toLowerCase()) && first.length <= nk.length + 25 && (!best || nk.length > best.nick.length)) best = o; });
+        let best = null; pl.forEach(o => { const nk = String(o.nick); if (txt.slice(0, 160).toLowerCase().includes(nk.toLowerCase()) && (!best || nk.length > best.nick.length)) best = o; });
+        tipDbg = { dymki: tips.length, gracze: pl.length, nicki: pl.slice(0, 5).map(o => o.nick), pierwszaLinia: first.slice(0, 80), dopasowano: best ? best.nick : null, konto: best ? accOf(best) : null };
         if (!best) return;
         const acc = accOf(best); if (!acc && !warned) { warned = true; log('Postacie gracza: brak ID konta w danych gracza, klucze:', Object.keys(best).join(',')); }
         const hacc = accOf(safe(() => W.Engine.hero.d, {}) || {}), st = a => { const c = a && cache.get(a); return c ? (c.loading ? 'l' : c.t) : '0'; };
@@ -4499,7 +4504,7 @@
     const out = isolate(el('textarea', { readOnly: true, rows: 7, style: 'width:100%;box-sizing:border-box;font-size:10px;display:none' }));
     const diag = el('button', { textContent: 'Diagnostyka (do skopiowania)', onclick: () => {
       const pl = othersNow(); const p = pl[0]; const hero = safe(() => W.Engine.hero.d, {}) || {};
-      const info = { wersja: '2.120', swiat: world, kluczeHero: Object.keys(hero).join(','), kontoHero: accOf(hero), graczeNaMapie: pl.length, przykladGracza: p ? Object.fromEntries(Object.entries(p).filter(([k, v]) => typeof v !== 'object' && k !== 'nick').slice(0, 40)) : null, ostatniProfil: dbg };
+      const info = { wersja: '2.144', swiat: world, kluczeHero: Object.keys(hero).join(','), kontoHero: accOf(hero), graczeNaMapie: pl.length, przykladGracza: p ? Object.fromEntries(Object.entries(p).filter(([k, v]) => typeof v !== 'object' && k !== 'nick').slice(0, 40)) : null, ostatniProfil: dbg, profilGracza: p ? dbgAcc[accOf(p)] : null, dymek: tipDbg, wszystkieProfile: Object.keys(dbgAcc).map(k => k + ': ' + (dbgAcc[k].parsed != null ? dbgAcc[k].parsed + ' postaci' : dbgAcc[k].error)) };
       out.value = JSON.stringify(info, null, 1); out.style.display = 'block'; out.select(); try { navigator.clipboard.writeText(out.value); } catch (e) { /* */ }
     } });
     const root = el('div');
