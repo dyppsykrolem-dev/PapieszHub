@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.173.2
+// @version      2.173.3
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -4667,10 +4667,10 @@
       const pc = v => '+' + v + '%';
       const defs = { ac: ['Pancerz ', v => fmtN(v)], dmg: ['Obrażenia fizyczne ', v => v], resfire: ['Odporność na ogień ', pc], reslight: ['Odporność na błyskawice ', pc], resfrost: ['Odporność na zimno ', pc], resmanaburn: ['Odporność na spalanie many ', pc],
         absorb: ['Absorbuje do ', v => fmtN(v), ' obrażeń fizycznych'], absorbm: ['Absorbuje do ', v => fmtN(v), ' obrażeń magicznych'],
-        crit: ['Cios krytyczny ', pc], critval: ['Moc ciosu krytycznego ', pc], critmval: ['Moc ciosu krytycznego magicznego ', pc], critm: ['Cios krytyczny magiczny ', pc],
-        ds: ['Siła ', v => '+' + v], da: ['Zwinność ', v => '+' + v], di: ['Intelekt ', v => '+' + v], str: ['Siła ', v => '+' + v], agi: ['Zwinność ', v => '+' + v], int: ['Intelekt ', v => '+' + v],
+        crit: ['Cios krytyczny ', pc], critval: ['Moc ciosu krytycznego fizycznego ', pc], critmval: ['Moc ciosu krytycznego magicznego ', pc], critm: ['Cios krytyczny magiczny ', pc],
+        ad: ['Wszystkie cechy ', v => '+' + v], ds: ['Siła ', v => '+' + v], da: ['Zręczność ', v => '+' + v], di: ['Intelekt ', v => '+' + v], str: ['Siła ', v => '+' + v], agi: ['Zręczność ', v => '+' + v], int: ['Intelekt ', v => '+' + v],
         heal: ['Przywraca ', v => fmtN(v), ' punktów życia podczas walki'], hp: ['Życie ', v => '+' + fmtN(v)], manabon: ['Mana ', v => '+' + v], mana: ['Mana ', v => '+' + v], energybon: ['Energia ', v => '+' + v],
-        sa: ['Szybkość ataku ', v => '+' + (Number(v) / 100).toFixed(2)], evade: ['Unik ', v => '+' + v], blok: ['Blok ', v => '+' + v], pierce: ['Przebicie ', pc], slow: ['Spowolnienie ', v => '+' + v] };
+        sa: ['Szybkość ataku ', v => '+' + (Number(v) / 100).toFixed(2)], evade: ['Unik ', v => '+' + v], blok: ['Blok ', v => '+' + v], pierce: ['Przebicie ', pc], slow: ['Obniżenie szybkości ataku przeciwnika o ', v => (Number(v) / 100).toFixed(2)] };
       const mk = k => { const df = defs[k]; if (!df || S[k] === undefined || S[k] === true || S[k] === '') return null; return row(k, df[0], df[1](S[k]), df[2]); };
       const sec = (n, kids, nb) => { kids = kids.filter(Boolean); return kids.length ? el('div', { className: 'item-tip-section s-' + n + (nb ? ' no-border' : '') }, ...kids) : null; };
       const head = el('div', { className: 'item-head' });
@@ -4681,14 +4681,14 @@
       head.append(el('div', { className: 'head-icons' }));
       const main = ['ac', 'dmg', 'resfire', 'reslight', 'resfrost', 'resmanaburn'];
       const s1 = sec(1, [el('div', { className: 'tip-item-stat-rarity item-rarity ' + ncls, textContent: rr[0] })].concat(main.map(mk)), true);
-      const s3 = sec(3, Object.keys(defs).filter(k => !main.includes(k)).map(mk));
-      let s5 = null; if (S.legbon && S.legbon !== true) { const [ln, lv] = String(S.legbon).split(','); s5 = sec(5, [el('div', { className: 'tip-item-stat-legbon text-light-green', textContent: 'Bonus legendarny: ' + ln + (lv ? ' (' + lv + ')' : '') })]); }
-      const s8 = S.binds ? sec(8, [D('Związany z właścicielem', 'tip-item-stat-soulbound')]) : null;
+      const s3 = sec(3, Object.keys(defs).filter(k => !main.includes(k)).sort().map(mk));
+      let s5 = null; if (S.legbon && S.legbon !== true) { const [ln, lv] = String(S.legbon).split(','); const LB = { critred: 'Krytyczna osłona: przyjmowane ciosy krytyczne są słabsze', cleanse: 'Oczyszczenie', holytouch: 'Święty dotyk', critsl: 'Cios bardzo krytyczny', lastheal: 'Ostatni ratunek' }; s5 = sec(5, [el('div', { className: 'tip-item-stat-legbon text-light-green', textContent: (LB[ln] || 'Bonus legendarny: ' + ln) + (lv ? ' (' + lv + ')' : '') })]); }
+      const s8 = S.soulbound ? sec(8, [D('Związany z właścicielem', 'tip-item-stat-soulbound')]) : S.binds ? sec(8, [D('Wiąże po założeniu', 'tip-item-stat-binds')]) : null;
       const rq = S.reqp && S.reqp !== true ? String(S.reqp).split('').sort((x, y) => 'wmpthb'.indexOf(x) - 'wmpthb'.indexOf(y)).map(ch => MW_PROF[ch] || ch).join(', ') : '';
       const pv = Number(tp.pr), vs = pv >= 1e6 ? (pv / 1e6).toFixed(1) + 'm' : pv >= 1e3 ? (pv / 1e3).toFixed(1) + 'k' : String(pv || '');
       const s9 = sec(9, [rq ? el('div', { className: 'tip-item-stat-reqp prof-icons-holder' }, el('span', { textContent: 'Wymagana profesja: ' + rq })) : null, S.lvl ? el('div', { className: 'tip-item-stat-lvl level-required' }, el('span', { textContent: 'Wymagany poziom: ' + S.lvl })) : null,
         vs ? el('div', { className: 'tip-item-stat-item_value value-item' }, 'Wartość: ', el('span', { className: 'val', textContent: vs }), el('i', { className: 'prc-icon', style: "background:url('/img/currency/goldIcon16.gif') center/contain" })) : null]);
-      const w = el('div', { className: 'tip-wrapper normal-tip', 'data-type': 't_item', 'data-item-type': tcls, style: 'position:fixed;z-index:99996;pointer-events:none;left:0;top:0' }, el('div', { className: 'content' }, ...[head, s1, s3, s5, s8, s9].filter(Boolean)));
+      const w = el('div', { className: 'tip-wrapper normal-tip', 'data-type': 't_item', 'data-item-type': tcls, style: 'position:fixed;z-index:99996;pointer-events:none;left:0;top:0' }, el('div', { className: 'content' }, ...[head, s1, s3, s5, s8, s9, el('div', { className: 'gi-rawst', style: 'color:#6d6d6d;font-size:9px;line-height:11px;margin-top:4px;word-break:break-all', textContent: 'surowe: ' + String(tp.stat || '') })].filter(Boolean)));
       return w;
     }
     function applyTipFallback(w) {
@@ -6761,7 +6761,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.173.2');
+    log('Załadowano v2.173.3');
   }
 
   let tries = 0;
