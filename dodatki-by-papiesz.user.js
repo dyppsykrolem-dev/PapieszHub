@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.179.0
+// @version      2.180.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -54,7 +54,9 @@
           try {
             const a = arguments, n = a.length; let dx, dy, dw, dh;
             if (n >= 9) { dx = a[5]; dy = a[6]; dw = a[7]; dh = a[8]; } else if (n >= 5) { dx = a[1]; dy = a[2]; dw = a[3]; dh = a[4]; } else { dx = a[1]; dy = a[2]; dw = a[0].width || 0; dh = a[0].height || 0; }
-            if (dh >= 16 && dw >= 8) { const t = this.getTransform ? this.getTransform() : { a: 1, c: 0, e: 0, b: 0, d: 1, f: 0 }, cx = dx + dw / 2; DRW.box = { x: t.a * cx + t.c * dy + t.e, top: t.b * cx + t.d * dy + t.f, bot: t.b * cx + t.d * (dy + dh) + t.f, cw: this.canvas ? this.canvas.width : 0 }; }
+            if (dh >= 16 && dw >= 8) { const t = this.getTransform ? this.getTransform() : { a: 1, c: 0, e: 0, b: 0, d: 1, f: 0 }, cx = dx + dw / 2; DRW.box = { x: t.a * cx + t.c * dy + t.e, top: t.b * cx + t.d * dy + t.f, bot: t.b * cx + t.d * (dy + dh) + t.f, cw: this.canvas ? this.canvas.width : 0 };
+              if (!t.b && !t.c) { const im = a[0], x0 = t.a * dx + t.e, x1 = t.a * (dx + dw) + t.e; DRW.box.img = im; DRW.box.fl = t.a < 0; DRW.box.l = Math.min(x0, x1); DRW.box.t = t.d * dy + t.f; DRW.box.w = Math.abs(x1 - x0); DRW.box.h = Math.abs(t.d * dh);
+                if (n >= 9) { DRW.box.sx = a[1]; DRW.box.sy = a[2]; DRW.box.sw = a[3]; DRW.box.sh = a[4]; } else { DRW.box.sx = 0; DRW.box.sy = 0; DRW.box.sw = im.width || dw; DRW.box.sh = im.height || dh; } } }
           } catch (e) {  }
         }
         return od.apply(this, arguments);
@@ -5081,7 +5083,7 @@
 
   // ===== wspólna nakładka na potwory (E2 Border, Podświetlenie grup) – rysowana w klatce rysowania bohatera, bez opóźnienia =====
   const MO = (() => {
-    const painters = new Map(); let cv = null, ctx = null, list = [], listT = 0, dom = { t: 0, gc: null, box: null }; const boxes = new Map();
+    const rels = new Map(), painters = new Map(), hookPreds = new Map(); let cv = null, ctx = null, list = [], listT = 0, dom = { t: 0, gc: null, box: null }; const boxes = new Map();
     const ensure = () => {
       if (!cv) { cv = document.createElement('canvas'); cv.id = 'gi-mo-canvas'; ctx = cv.getContext('2d'); }
       const lay = document.querySelector('.game-layer');
@@ -5096,8 +5098,8 @@
       const raw = safe(() => W.Engine.npcs.check(), null) || {}, out = [];
       Object.values(raw).forEach(wo => { const n = (wo && wo.d) ? wo.d : wo; if (!n || typeof n.x !== 'number' || typeof n.y !== 'number') return; out.push({ id: n.id != null ? n.id : n.x + ',' + n.y, nick: n.nick || '', x: n.x, y: n.y, wt: n.wt || 0, grp: Number(n.grp) || 0, lvl: n.lvl || 0, w: (wo && typeof wo.draw === 'function') ? wo : null }); });
       list = out;
-      if (painters.has('e2')) out.forEach(o => { if (o.wt >= 20 && o.wt < 30 && o.w && !o.w.draw.__giDW) hookDraw(o.w, b => { boxes.set(String(o.id), { b, t: performance.now() }); }); });
-      boxes.forEach((v, k) => { if (now - v.t > 5000) boxes.delete(k); });
+      out.forEach(o => { if (o.w && !o.w.draw.__giDW) { let need = false; hookPreds.forEach(fn => { if (!need && fn(o)) need = true; }); if (need) hookDraw(o.w, b => { const h = safe(() => W.Engine.hero, null); let rx = Number(h && h.rx), ry = Number(h && h.ry); const hd = h && h.d; if (hd && (!(rx > 0 && ry > 0) || Math.abs(rx - hd.x) > 2)) { if (rx > 0 && Math.abs(rx / 32 - hd.x) <= 2) { rx /= 32; ry /= 32; } else { rx = hd.x; ry = hd.y; } } boxes.set(String(o.id), { b, t: performance.now(), rx, ry }); }); } });
+      boxes.forEach((v, k) => { if (now - v.t > 5000) { boxes.delete(k); rels.delete(k); } });
     }
     function paint() {
       if (!painters.size) { if (cv) cv.style.display = 'none'; return; }
@@ -5119,12 +5121,19 @@
       const g = { sc, tile, now, w: wpx, h: hpx,
         tileRect: n => ({ x: tx(n) - tile / 2, y: tb(n) - tile, w: tile, h: tile }),
         rectOf: n => { const bx = boxes.get(String(n.id)); if (bx && now - bx.t < 600) { const h = Math.max(tile, (bx.b.bot - bx.b.top) * sc), w = Math.max(tile, h * 0.7), bot = tb(n) + 4 * sc; return { x: tx(n) - w / 2, y: bot - h, w, h }; } return { x: tx(n) - tile / 2, y: tb(n) - tile, w: tile, h: tile }; } };
+      g.sprite = n => {
+        const bx = boxes.get(String(n.id)); if (!bx || !bx.b.img || now - bx.t > 1500) return null; const b = bx.b, k = String(n.id);
+        let r = rels.get(k); if (!r) { r = { t: 0, dx: [], dy: [] }; rels.set(k, r); }
+        if (r.t !== bx.t) { r.t = bx.t; r.dx.push(b.l - (ux + (n.x - bx.rx) * 32)); r.dy.push(b.t - (uy + (n.y - bx.ry) * 32)); if (r.dx.length > 5) { r.dx.shift(); r.dy.shift(); } }
+        const med = a => { const c = a.slice().sort((p, q) => p - q); return c[c.length >> 1]; };
+        return { img: b.img, sx: b.sx, sy: b.sy, sw: b.sw, sh: b.sh, fl: b.fl, x: Math.round(ux + (n.x - rx) * 32 + med(r.dx)) * sc, y: Math.round(uy + (n.y - ry) * 32 + med(r.dy)) * sc, w: Math.max(1, Math.round(b.w * sc)), h: Math.max(1, Math.round(b.h * sc)) };
+      };
       ctx.clearRect(0, 0, wpx, hpx);
       painters.forEach(fn => { try { fn(ctx, g, list); } catch (e) { /* */ } });
     }
     HERO_SEEN.cbs.push(paint);
     (function fb() { giRaf(fb); if (painters.size && performance.now() - HERO_SEEN.t > 120) { try { paint(); } catch (e) { /* */ } } })();
-    return { register: (id, fn) => { painters.set(id, fn); }, unregister: id => { painters.delete(id); if (!painters.size && cv) cv.style.display = 'none'; } };
+    return { register: (id, fn, hp) => { painters.set(id, fn); if (hp) hookPreds.set(id, hp); else hookPreds.delete(id); }, unregister: id => { painters.delete(id); hookPreds.delete(id); if (!painters.size && cv) cv.style.display = 'none'; } };
   })();
   function moFrame(ctx, r, o) {
     const p = o.pad || 0, x = r.x - p, y = r.y - p, w = r.w + 2 * p, h = r.h + 2 * p;
@@ -5143,6 +5152,23 @@
     ctx.restore();
   }
 
+  // obrys sylwetki: kolorowy kontur dookoła faktycznego kształtu sprite'a (kopie sylwetki przesunięte po okręgu, minus wnętrze)
+  const MOC = { cache: new Map(), ids: new WeakMap(), n: 0 };
+  function moContour(ctx, sp, col, width, alpha, glow) {
+    const pw = Math.max(1, Math.ceil(width)); let id = MOC.ids.get(sp.img); if (!id) { id = ++MOC.n; MOC.ids.set(sp.img, id); }
+    const key = [id, sp.sx, sp.sy, sp.sw, sp.sh, sp.fl ? 1 : 0, sp.w, sp.h, col, pw].join('|'); let ring = MOC.cache.get(key);
+    if (!ring) {
+      if (MOC.cache.size > 300) MOC.cache.clear();
+      const W2 = sp.w + 2 * pw, H2 = sp.h + 2 * pw, mk = () => { const c = document.createElement('canvas'); c.width = W2; c.height = H2; return c; };
+      const put = x => { x.save(); if (sp.fl) { x.translate(W2, 0); x.scale(-1, 1); } x.drawImage(sp.img, sp.sx, sp.sy, sp.sw, sp.sh, pw, pw, sp.w, sp.h); x.restore(); };
+      const sil = mk(), sx = sil.getContext('2d'); put(sx); sx.globalCompositeOperation = 'source-in'; sx.fillStyle = col; sx.fillRect(0, 0, W2, H2);
+      ring = mk(); const rx = ring.getContext('2d'), N = Math.max(10, pw * 8);
+      for (let i = 0; i < N; i++) { const a = i / N * Math.PI * 2; rx.drawImage(sil, Math.cos(a) * pw, Math.sin(a) * pw); }
+      rx.globalCompositeOperation = 'destination-out'; put(rx); MOC.cache.set(key, ring);
+    }
+    ctx.save(); ctx.globalAlpha = alpha; if (glow) { ctx.shadowColor = col; ctx.shadowBlur = 6 + pw * 2; } ctx.drawImage(ring, sp.x - pw, sp.y - pw); ctx.restore();
+  }
+
   // ===== E2 Border: obramówka wokół elity II i potworów z jego grupy =====
   const E2_ON_KEY = 'gi_e2b_on_v1', E2_CFG_KEY = 'gi_e2b_cfg_v1';
   let e2Enabled = (() => { try { return localStorage.getItem(E2_ON_KEY) === '1'; } catch (e) { return false; } })();
@@ -5159,7 +5185,7 @@
       });
     }
     const root = el('div');
-    root.apply = () => { if (e2Enabled) MO.register('e2', painter); else MO.unregister('e2'); };
+    root.apply = () => { if (e2Enabled) MO.register('e2', painter, n => n.wt >= 20 && n.wt < 30); else MO.unregister('e2'); };
     root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' }, el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Konfigurowalna obramówka wokół elity II oraz potworów z jego grupy – rysowana na własnej nakładce, bez wpływu na grę.'),
       uiSel(cfg, 'shape', 'Kształt ramki', [['round', 'zaokrąglona'], ['rect', 'prostokąt'], ['corners', 'same narożniki'], ['ellipse', 'elipsa pod stopami']], save),
       uiSel(cfg, 'line', 'Linia', [['glow', 'z poświatą'], ['solid', 'ciągła'], ['dash', 'przerywana']], save),
@@ -5177,7 +5203,7 @@
   const GH_ON_KEY = 'gi_gh_on_v1', GH_CFG_KEY = 'gi_gh_cfg_v1';
   let ghEnabled = (() => { try { return localStorage.getItem(GH_ON_KEY) === '1'; } catch (e) { return false; } })();
   function buildGroupHlView() {
-    const cfg = Object.assign({ pal: 'neon', color: '#ff5252', box: true, fill: true, ring: false, link: false, label: true, shape: 'round', width: 2, alpha: 0.9, fillA: 0.16, min: 2, bosses: false, glow: false }, readLS(GH_CFG_KEY, {}));
+    const cfg = Object.assign({ pal: 'neon', color: '#ff5252', box: true, fill: true, ring: false, link: false, label: true, shape: 'round', width: 2, alpha: 0.9, fillA: 0.16, min: 2, bosses: false, glow: false, contour: true, cw: 2 }, readLS(GH_CFG_KEY, {}));
     const save = () => writeLS(GH_CFG_KEY, cfg);
     const PAL = { neon: ['#ff4d6d', '#4dd2ff', '#7dff4d', '#ffd24d', '#c04dff', '#ff8a4d', '#4dffb8', '#ff4dd2'], soft: ['#f28b82', '#fbbc04', '#fff475', '#ccff90', '#a7ffeb', '#aecbfa', '#d7aefb', '#fdcfe8'], warm: ['#ff5252', '#ff7043', '#ffa726', '#ffca28', '#ec407a', '#d4e157'], cool: ['#40c4ff', '#18ffff', '#69f0ae', '#7c4dff', '#448aff', '#64ffda'] };
     function colorFor(grp, idx) {
@@ -5192,6 +5218,7 @@
         if (m.length < cfg.min) return; const col = colorFor(grp, idx++);
         const rs = m.map(n => g.tileRect(n));
         if (cfg.link && m.length > 1) { ctx.save(); ctx.globalAlpha = cfg.alpha * 0.7; ctx.strokeStyle = col; ctx.lineWidth = Math.max(1, cfg.width - 0.5); ctx.setLineDash([4, 4]); ctx.beginPath(); rs.forEach((r, i) => { const cx = r.x + r.w / 2, cy = r.y + r.h / 2; if (i) ctx.lineTo(cx, cy); else ctx.moveTo(cx, cy); }); ctx.stroke(); ctx.restore(); }
+        if (cfg.contour) m.forEach(n => { const sp = g.sprite(n); if (sp) { try { moContour(ctx, sp, col, cfg.cw, cfg.alpha, cfg.glow); } catch (e) { /* */ } } });
         rs.forEach(r => {
           if (cfg.ring) moFrame(ctx, r, { shape: 'ellipse', line: cfg.glow ? 'glow' : 'solid', color: col, width: cfg.width, pad: 0, alpha: cfg.alpha });
           if (cfg.box || cfg.fill) moFrame(ctx, r, { shape: cfg.shape, line: cfg.glow ? 'glow' : 'solid', color: col, width: cfg.box ? cfg.width : 0, pad: 0, alpha: cfg.alpha, fill: cfg.fill ? cfg.fillA / Math.max(0.01, cfg.alpha) : 0 });
@@ -5200,11 +5227,11 @@
       });
     }
     const root = el('div');
-    root.apply = () => { if (ghEnabled) MO.register('gh', painter); else MO.unregister('gh'); };
+    root.apply = () => { if (ghEnabled) MO.register('gh', painter, n => n.grp > 0); else MO.unregister('gh'); };
     root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' }, el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Podświetla potwory należące do tej samej grupy (każda grupa w innym kolorze). Rysowane na własnej nakładce.'),
       uiSel(cfg, 'pal', 'Kolory', [['neon', 'neonowe'], ['soft', 'pastelowe'], ['warm', 'ciepłe'], ['cool', 'chłodne'], ['theme', 'z motywu'], ['single', 'jeden kolor']], save),
       uiCol(cfg, 'color', 'Kolor (tryb „jeden kolor”)', save),
-      uiChk(cfg, 'box', 'Obrys kafla', save), uiChk(cfg, 'fill', 'Wypełnienie', save), uiChk(cfg, 'ring', 'Elipsa pod stopami', save), uiChk(cfg, 'link', 'Linie łączące grupę', save), uiChk(cfg, 'label', 'Licznik grupy (×N)', save), uiChk(cfg, 'glow', 'Poświata', save),
+      uiChk(cfg, 'contour', 'Obrys sylwetki potwora (dookoła kształtu)', save), uiRng(cfg, 'cw', 'Grubość obrysu sylwetki', 1, 5, 1, save, null, ' px'), uiChk(cfg, 'box', 'Obrys kafla (ramka kwadratowa)', save), uiChk(cfg, 'fill', 'Wypełnienie', save), uiChk(cfg, 'ring', 'Elipsa pod stopami', save), uiChk(cfg, 'link', 'Linie łączące grupę', save), uiChk(cfg, 'label', 'Licznik grupy (×N)', save), uiChk(cfg, 'glow', 'Poświata', save),
       uiSel(cfg, 'shape', 'Kształt obrysu', [['round', 'zaokrąglony'], ['rect', 'prostokąt'], ['corners', 'same narożniki']], save),
       uiRng(cfg, 'width', 'Grubość', 1, 6, 1, save, null, ' px'), uiRng(cfg, 'alpha', 'Przezroczystość', 0.2, 1, 0.05, save), uiRng(cfg, 'fillA', 'Siła wypełnienia', 0.04, 0.5, 0.02, save),
       uiRng(cfg, 'min', 'Minimalna liczebność grupy', 2, 8, 1, save), uiChk(cfg, 'bosses', 'Uwzględnij też grupy z elitami (E2+)', save));
@@ -7426,7 +7453,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.179.0');
+    log('Załadowano v2.180.0');
   }
 
   let tries = 0;
