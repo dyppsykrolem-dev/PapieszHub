@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.142.0
+// @version      2.143.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -302,6 +302,7 @@
   const normName = s => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
 
   const MW = 'https://www.margoworld.pl';
+  let MW_LAST_ROW = '';
 
   async function mwSearch(name, lvl) {
     const url = `${MW}/npc?name=${encodeURIComponent(name)}&minLvl=${lvl || ''}&maxLvl=${lvl || ''}&wt=&type=1`;
@@ -316,7 +317,8 @@
       const row = a.closest('tr');
       const rt = row ? String(row.textContent || '').toLowerCase() : '';
       const rk = row ? [/tytan/, /kolos/, /heros/, /elita iii/, /elita ii/, /elita/, /zwykł\w*/].map(r => r.exec(rt)).find(Boolean) : null;
-      items.push({ exact: normName(lm[1]) === normName(name) && (!lvl || Number(lm[2]) === lvl), id: m[1], name: lm[1].trim(), lvl: Number(lm[2]), rank: rk ? rk[0] : '', url: `${MW}/npc/view/${m[1]}/${m[2]}` });
+      let img = ''; try { const im = (row || a).querySelector('img'); const sr = im && (im.getAttribute('data-src') || im.getAttribute('src') || ''); if (sr) img = new URL(sr, MW + '/').href; if (row) MW_LAST_ROW = row.innerHTML.replace(/\s+/g, ' ').slice(0, 500); } catch (e) { /* */ }
+      items.push({ exact: normName(lm[1]) === normName(name) && (!lvl || Number(lm[2]) === lvl), id: m[1], name: lm[1].trim(), lvl: Number(lm[2]), rank: rk ? rk[0] : '', img, url: `${MW}/npc/view/${m[1]}/${m[2]}` });
     });
     const want = normName(name);
     let matches = items.filter(i => normName(i.name) === want && (!lvl || i.lvl === lvl));
@@ -1322,6 +1324,7 @@
     forgetBtn.addEventListener('click', () => { learn = {}; writeLS(LEARN_KEY, learn); });
     const fillBtn = el('button', { textContent: 'Pobierz brakujące czasy (MargoWorld)' });
     fillBtn.addEventListener('click', () => { entries.filter(e => !e.respawnSec).forEach(enrich); });
+    const deathDiagBox = el('div');
     const deathCb = el('input', { type: 'checkbox', checked: cfg.death !== false });
     deathCb.addEventListener('change', () => {
       cfg.death = deathCb.checked; writeLS(RCFG_KEY, cfg);
@@ -1456,6 +1459,7 @@
         return el('label', { style: 'margin-right:6px;white-space:nowrap' }, cb, ' ' + lb);
       })),
         el('div', {}, deathCb, ' Pokazuj odrodzenie mojej postaci'),
+        el('div', { style: 'margin:4px 0' }, el('button', { textContent: '🔍 Diagnoza śmierci (kliknij, gdy postać jest martwa)', onclick: () => { const E = W.Engine || {}, h = safe(() => E.hero.d, {}) || {}; const flags = {}; Object.keys(E).forEach(k => { try { const v = E[k]; if (typeof v === 'boolean' || (typeof v === 'number' && /dead|death|die|alive|resp/i.test(k))) flags[k] = v; } catch (e2) { /* */ } }); const hv = {}; Object.keys(h).forEach(k => { const v = h[k]; if (typeof v === 'number' || typeof v === 'boolean' || (typeof v === 'string' && v.length < 24)) hv[k] = v; }); const pops = [...document.querySelectorAll('[class*="alert" i],[class*="popup" i],[class*="dead" i],[class*="death" i],[class*="window" i],[class*="message" i]')].filter(n => n.offsetParent !== null && !n.closest('.gi-float,#gi-panel')).map(n => String(n.className).slice(0, 50) + ' => ' + (n.innerText || '').replace(/\s+/g, ' ').slice(0, 90)).filter(x => /zgin|pokon|martw|odrodz|wskrze|powr|zycia|życia/i.test(x)).slice(0, 8); const t = JSON.stringify({ state: readDeathState(), flags, hero: hv, okna: pops }, null, 1); const ta = el('textarea', { readOnly: true, rows: 8, style: 'width:100%;box-sizing:border-box;font-size:10px' }); ta.value = t; deathDiagBox.replaceChildren(ta); ta.select(); } }), deathDiagBox),
         el('div', { style: 'margin:4px 0' }, el('button', { textContent: '☠ Zacznij licznik odrodzenia teraz', title: 'Gdy gra nie zostanie wykryta jako „martwa”, możesz ręcznie uruchomić licznik odrodzenia (czas z pola niżej)', onclick: () => { const h = safe(() => W.Engine.hero.d, null) || {}; entries = entries.filter(e => !(e.kind === 'death' && !e.ended)); entries.push({ id: uid(), kind: 'death', name: h.nick || 'Moja postać', lvl: h.lvl || 0, wt: 0, rank: '', map: safe(() => W.Engine.map.d.name, ''), killedAt: Date.now(), respawnSec: cfg.deathSec || 60, respSrc: 'ręczny', respText: '', watched: false, warned: true, alerted: true, manual: true, killer: { nick: h.nick || '', icon: h.img || h.icon || h.outfit || '', self: true, dist: 0 } }); saveE(); render(); } })),
         el('div', {}, 'Odrodzenie postaci, gdy gra nie poda czasu: ', deathIn, ' s'),
         el('div', { style: 'margin:4px 0' }, 'Dźwięk przy zapaleniu się ognia (raz na respawn): ', fireSel, ' ', fireTest, el('div', {}, 'Głośność: ', fireVol)),
@@ -4072,7 +4076,7 @@
     ['cyber', 'Cyber neon', '🕹', 'linear-gradient(135deg,#00202a,#00e5ff,#ff00e5)', { fx: ['lightning', 'fireworks', 'rays', 'banner'], pal: 'neon', dur: 6, snd: 'fanfare', sound: true }],
     ['sakura', 'Sakura', '🌸', 'linear-gradient(160deg,#4a0a2a,#ff80ab,#ffd1dc)', { fx: ['confetti', 'stars', 'sparks', 'banner'], pal: 'rose', dur: 6, snd: 'chime', sound: true }]
   ];
-  const KS_ON_KEY = 'gi_ks_on_v1', KS_CFG_KEY = 'gi_ks_cfg_v1', KS_RANK_KEY = 'gi_ks_rank_v1';
+  const KS_ON_KEY = 'gi_ks_on_v1', KS_CFG_KEY = 'gi_ks_cfg_v1', KS_RANK_KEY = 'gi_ks_rank_v1', KS_IMG_KEY = 'gi_ks_img_v1';
   let ksEnabled = (() => { try { return localStorage.getItem(KS_ON_KEY) === '1'; } catch (e) { return false; } })();
   // Statystyki ubić: kopiuje dane z okna gry „Świat → Twoje statystyki” i pokazuje je w ładniejszej formie z grafikami potworów, rangami i filtrami
   function buildKillStatsView() {
@@ -4082,7 +4086,7 @@
     const RK = { n: ['Zwykły', '#b0bec5'], E: ['Elita', '#8bc34a'], E2: ['E2', '#ff9800'], E3: ['E3', '#ba68c8'], H: ['Heros', '#c39bff'], T: ['Tytan', '#ef5350'], K: ['Kolos', '#4fc3f7'], x: ['?', '#78909c'] };
     const PROF = { w: 'Wojownik', m: 'Mag', p: 'Paladyn', t: 'Tropiciel', h: 'Łowca', b: 'Tancerz ostrzy' };
     const ICON_KEY = 'gi_npcicon_v1';
-    let hid = 0, D = { t: 0, rows: {} }, ranks = readLS(KS_RANK_KEY, {}), icons = readLS(ICON_KEY, {}), diag = '';
+    let hid = 0, D = { t: 0, rows: {} }, ranks = readLS(KS_RANK_KEY, {}), mwImgs = readLS(KS_IMG_KEY, {}), icons = readLS(ICON_KEY, {}), diag = '';
     const keyFor = id => 'gi_ks_v1_' + id;
     const saveD = () => { if (hid) writeLS(keyFor(hid), D); };
     const pair = x => { const m = /^(\d+)\s*\((\d+)\)$/.exec(x); return m ? [Number(m[1]), Number(m[2])] : null; };
@@ -4107,7 +4111,7 @@
           const prev = sc.scrollTop; sc.scrollTop = prev + Math.max(40, sc.clientHeight * .8); await sleep(300); scrape(); harvMsg = 'Pobieram… ' + Object.keys(D.rows).length + ' wierszy';
           if (sc.scrollTop === prev || sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 2) { await sleep(300); scrape(); break; }
         }
-        sc.scrollTop = orig; harvMsg = 'Gotowe: ' + Object.keys(D.rows).length + ' wierszy.'; saveD();
+        sc.scrollTop = orig; harvMsg = 'Gotowe: ' + Object.keys(D.rows).length + ' wierszy.'; D.full = Date.now(); saveD();
       } catch (e) { harvMsg = 'błąd: ' + e.message; } finally { harvesting = false; lastSig = ''; }
     }
     function scrape() {
@@ -4119,7 +4123,7 @@
       lastHdr = a;
       let ch = 0;
       rows.forEach(r => { const k = normName(r.name) + '|' + r.lvl + '|' + r.prof + '|' + r.uni[1] + '|' + r.her[1] + '|' + r.leg[1], old = D.rows[k]; const nr = Object.assign({}, old || {}, r, { wins: r.wins != null ? r.wins : (old ? old.wins : 0) }); if (!old || JSON.stringify([old.wins, old.uni, old.her, old.leg]) !== JSON.stringify([nr.wins, nr.uni, nr.her, nr.leg])) ch++; D.rows[k] = nr; });
-      D.t = Date.now(); if (ch) saveD(); return true;
+      D.t = Date.now(); if (ch) saveD(); if (cfg.auto !== false && !harvesting && (!D.full || Date.now() - D.full > 20 * 60000)) { D.full = Date.now(); setTimeout(harvest, 600); } return true;
     }
     const walkIcon = name => {
       const want = normName(name), roots = ['npcTplManager', 'npcIconManager', 'npcs', 'fakeNpcs'].map(k => safe(() => W.Engine[k], null)).filter(Boolean), seen = new Set(); let budget = 5000;
@@ -4134,7 +4138,7 @@
       if (rqBusy || !cfg.mw || !ksEnabled) return;
       const r = Object.values(D.rows).filter(x => !ranks[normName(x.name) + '|' + x.lvl]).sort((a, b) => b.lvl - a.lvl)[0]; if (!r) return;
       rqBusy = true; const k = normName(r.name) + '|' + r.lvl;
-      try { const res = await mwSearch(r.name, r.lvl); const m = res.matches[0]; const rk = m && m.rank ? (RMAP.find(([re]) => re.test(m.rank)) || [0, 'x'])[1] : 'x'; ranks[k] = rk; writeLS(KS_RANK_KEY, ranks); }
+      try { const res = await mwSearch(r.name, r.lvl); const m = res.matches[0]; const rk = m && m.rank ? (RMAP.find(([re]) => re.test(m.rank)) || [0, 'x'])[1] : 'x'; ranks[k] = rk; writeLS(KS_RANK_KEY, ranks); if (m && m.img) { mwImgs[normName(r.name)] = m.img; writeLS(KS_IMG_KEY, mwImgs); } }
       catch (e) { ranks[k] = ranks[k] || null; if (!ranks[k]) delete ranks[k]; diag = 'MargoWorld: ' + (e && e.message || e); }
       rqBusy = false;
     }
@@ -4186,7 +4190,7 @@
       const st = el('div', { className: 'ks-st', textContent: D.t ? 'Dane z gry: ' + new Date(D.t).toLocaleString() + ' · pokazuję ' + Math.min(list.length, cfg.shown) + ' z ' + list.length + (unk && cfg.mw ? ' · ustalam rangi (' + unk + ' pozostało)…' : '') : 'Brak danych – otwórz w grze okno Świat → Twoje statystyki, a dodatek skopiuje tabelę.' });
       const cards = list.slice(0, cfg.shown).map(r => {
         const tg = tagOf(r), c = RK[tg][1], ic = iconOf(r.name);
-        const pic = makeNpcPic(ic ? [ic] : [], (PROF[r.prof] || '?')[0], 48, 48);
+        const pic = makeNpcPic([ic, mwImgs[normName(r.name)]].filter(Boolean), (PROF[r.prof] || '?')[0], 48, 48);
         const q2 = (v, col, l) => el('span', { className: v[0] ? '' : 'z', style: '--q:' + col, title: l + ': ' + v[0] + ' (łącznie ' + v[1] + ')', textContent: v[0] + ' (' + v[1] + ')' });
         return el('div', { className: 'ks-c', style: '--c:' + c }, pic, el('div', { style: 'flex:1;min-width:0' }, el('div', { className: 'nm', textContent: r.name, title: r.name }), el('div', { className: 'sb', textContent: r.lvl + (r.prof ? ' ' + r.prof : '') + ' · ' + RK[tg][0] + ' · zwycięstw: ' + num(r.wins || 0) }), el('div', { className: 'ks-d' }, q2(r.uni, '#ffd54f', 'Unikatowe'), q2(r.her, '#4fc3f7', 'Heroiczne'), q2(r.leg, '#ff7a1a', 'Legendarne'))));
       });
@@ -4197,13 +4201,15 @@
     }
     const search = isolate(el('input', { type: 'text', placeholder: 'Szukaj potwora…', style: 'flex:1;min-width:120px' })); search.addEventListener('input', () => { cfg.shown = 60; render(); });
     setInterval(() => { try { if (!ksEnabled || !root.isConnected) return; const sig = harvMsg + '|' + D.t + '|' + Object.keys(ranks).length + '|' + Object.keys(D.rows).length; if (sig !== lastSig) { lastSig = sig; render(); } } catch (e) { /* */ } }, 1200);
+    const autoCb = isolate(el('input', { type: 'checkbox', checked: cfg.auto !== false })); autoCb.addEventListener('change', () => { cfg.auto = autoCb.checked; saveCfg(); });
     const mw = isolate(el('input', { type: 'checkbox', checked: !!cfg.mw })); mw.addEventListener('change', () => { cfg.mw = mw.checked; saveCfg(); });
     const out = isolate(el('textarea', { readOnly: true, rows: 3, style: 'width:100%;box-sizing:border-box;font-size:10px;display:none' }));
     root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' },
       el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Kopiuje tabelę z gry (Świat → Twoje statystyki) i pokazuje ją z grafikami potworów, rangami i filtrami. Dane są pamiętane osobno dla każdej postaci; aby je odświeżyć, otwórz okno statystyk w grze.'),
+      el('label', { style: 'display:block;margin:3px 0' }, autoCb, ' Pobieraj całą tabelę automatycznie po otwarciu okna statystyk w grze (co 20 min)'),
       el('label', { style: 'display:block;margin:3px 0' }, mw, ' Ustalaj rangi potworów (E, E2, heros, tytan…) z MargoWorld'),
       el('button', { textContent: '↺ Zapomnij rangi', style: 'margin-top:6px', onclick: () => { ranks = {}; writeLS(KS_RANK_KEY, ranks); render(); } }),
-      el('button', { textContent: '🔍 Diagnoza', style: 'margin:6px 0 0 6px', onclick: () => { out.value = diag + '\nwierszy zapisanych: ' + Object.keys(D.rows).length + ', ikon w pamięci: ' + Object.keys(icons).length + ', rang: ' + Object.keys(ranks).length; out.style.display = 'block'; out.select(); } }), out);
+      el('button', { textContent: '🔍 Diagnoza', style: 'margin:6px 0 0 6px', onclick: () => { out.value = diag + '\nwierszy zapisanych: ' + Object.keys(D.rows).length + ', ikon w pamięci: ' + Object.keys(icons).length + ', rang: ' + Object.keys(ranks).length + ', grafik z MargoWorld: ' + Object.keys(mwImgs).length + '\nwiersz MargoWorld: ' + MW_LAST_ROW; out.style.display = 'block'; out.select(); } }), out);
     root.apply = () => { if (ksEnabled) render(); };
     render();
     return root;
@@ -6130,7 +6136,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.142.0');
+    log('Załadowano v2.143.0');
   }
 
   let tries = 0;
