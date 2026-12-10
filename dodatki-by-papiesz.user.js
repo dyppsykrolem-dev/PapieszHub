@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.185.1
+// @version      2.185.2
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -5240,8 +5240,8 @@
         const rl = relOf(o || {}, d, hd); if (cfg[rl] === false) return;
         arr.push({ id: d.id, relN: d.relation, nick: d.nick, lvl: d.lvl || 0, prof: String(d.prof || '').toLowerCase(), rl, dist: Math.max(Math.abs((d.x || 0) - hd.x), Math.abs((d.y || 0) - hd.y)), x: d.x, y: d.y });
       });
-      arr.sort((a, b) => cfg.sort === 'lvl' ? (b.lvl - a.lvl) : cfg.sort === 'nick' ? a.nick.localeCompare(b.nick, 'pl') : cfg.sort === 'dist' ? (a.dist - b.dist) : ((RL[a.rl][2] - RL[b.rl][2]) || (a.dist - b.dist)));
-      const sg = safe(() => E.map.d.name, '') + '|' + arr.map(a => a.nick + a.lvl + a.rl + a.dist).join(',');
+      arr.sort((a, b) => cfg.sort === 'lvl' ? (b.lvl - a.lvl) : cfg.sort === 'nick' ? a.nick.localeCompare(b.nick, 'pl') : ((RL[a.rl][2] - RL[b.rl][2]) || a.nick.localeCompare(b.nick, 'pl')));
+      const sg = safe(() => E.map.d.name, '') + '|' + arr.map(a => a.nick + a.lvl + a.rl).join(',');
       if (sg === sig) return; sig = sg;
       const cnt = {}; arr.forEach(a => { cnt[a.rl] = (cnt[a.rl] || 0) + 1; });
       head.textContent = (safe(() => E.map.d.name, '') || 'Mapa') + ' – graczy: ' + arr.length + Object.keys(RL).filter(k => cnt[k] && k !== 'neutral').map(k => ' · ' + RL[k][0].toLowerCase() + ': ' + cnt[k]).join('');
@@ -5251,8 +5251,7 @@
         el('span', { style: 'width:8px;height:8px;border-radius:50%;flex:none;background:' + RL[a.rl][1] }),
         el('span', { style: 'flex:1;color:' + RL[a.rl][1] + ';overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, a.nick),
         el('span', { style: 'color:#ffd54f;flex:none' }, String(a.lvl || '')),
-        el('span', { style: 'color:#90a4ae;flex:none;width:22px;text-align:center' }, (a.prof || '').toUpperCase()),
-        el('span', { style: 'color:#78909c;flex:none;width:34px;text-align:right', title: 'odległość w polach' }, a.dist + 'p')))); 
+        el('span', { style: 'color:#90a4ae;flex:none;width:22px;text-align:center' }, (a.prof || '').toUpperCase())))); 
       if (!arr.length) fr.append(el('div', { style: 'color:#90a4ae;padding:6px 0' }, 'Nikogo więcej na tej mapie.'));
       list.append(fr);
     }
@@ -5274,9 +5273,9 @@
     }
     setInterval(() => { try { tick(); } catch (e) { /* */ } }, 700);
     const cb = (k, t) => { const c = isolate(el('input', { type: 'checkbox', checked: cfg[k] !== false })); c.addEventListener('change', () => { cfg[k] = c.checked; sig = ''; save(); }); return el('label', { style: 'display:inline-block;margin:2px 8px 2px 0' }, c, ' ' + t); };
-    const sel = isolate(el('select', {}, ...[['rel', 'wg relacji, potem odległość'], ['dist', 'wg odległości'], ['lvl', 'wg poziomu'], ['nick', 'alfabetycznie']].map(([v, t]) => el('option', { value: v, textContent: t, selected: cfg.sort === v }))));
+    const sel = isolate(el('select', {}, ...[['rel', 'wg relacji, potem alfabetycznie'], ['lvl', 'wg poziomu'], ['nick', 'alfabetycznie']].map(([v, t]) => el('option', { value: v, textContent: t, selected: cfg.sort === v }))));
     sel.addEventListener('change', () => { cfg.sort = sel.value; sig = ''; save(); });
-    root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' }, el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Lista graczy na twojej mapie z kolorem relacji, poziomem, profesją i odległością. Tylko odczyt – to, co gra i tak pokazuje.'),
+    root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' }, el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Lista graczy na twojej mapie z kolorem relacji, poziomem i profesją. Tylko odczyt – to, co gra i tak pokazuje.'),
       el('div', {}, cb('enemy', 'Wrogowie'), cb('group', 'Grupa'), cb('clan', 'Klan'), cb('friend', 'Przyjaciele'), cb('neutral', 'Pozostali')), el('div', { style: 'margin-top:6px' }, 'Sortowanie: ', sel), playerDiagButton());
     return root;
   }
@@ -7709,7 +7708,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.185.1' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.185.2' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
