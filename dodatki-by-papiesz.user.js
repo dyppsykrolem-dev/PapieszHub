@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.139.0
+// @version      2.141.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -2191,6 +2191,9 @@
     }
     let fP = [], fB = [], fRaf = 0, fEmit = false, fKey = 'blue', fLast = 0, fT = 0, fBoltT = 0;
     const FMAX = 2200;
+    let fFwT = 0;
+    const GLY = { snow: [['❄', '❅', '❆'], ['✦', '✧', '⭐']], coins: [['💎', '🔷', '💠'], ['🪙', '💰', '🟡']], hearts: [['💙', '🩵', '💎'], ['💛', '🧡', '⭐']], leaves: [['🍃', '🌿'], ['🍂', '🍁']], sakura: [['🌸', '❄'], ['🌸', '🌼']], stars: [['⭐', '✨', '💫'], ['⭐', '✨', '🌟']] };
+    function mkLaser(W, H) { const per = 2 * (W + H), a = fEdge(Math.random() * per, W, H), b = fEdge(Math.random() * per, W, H); return { pts: [[a.x, a.y], [b.x, b.y]], forks: [], age: 0, life: .26 }; }
     const FCOL = { blue: { main: '#4fc3f7', hot: '#e8fbff', conf: ['#4fc3f7', '#1e6bff', '#e8fbff', '#9575ff', '#80d8ff', '#ffffff'] }, yellow: { main: '#ffb300', hot: '#fff6c8', conf: ['#ffd54f', '#ff9800', '#fff3b0', '#ffffff', '#ff7043', '#ffe082'] } };
     function fResize() { const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight); if (fcv.width !== w || fcv.height !== h) { fcv.width = w; fcv.height = h; } }
     function fEdge(u, W, H) {
@@ -2225,6 +2228,28 @@
       } else if (st === 'dust') {
         const n = Math.min(per * .05 * dt, FMAX - fP.length);
         for (let i = 0; i < n; i++) { const e = fEdge(Math.random() * per, W, H); fP.push({ t: 'd', x: e.x, y: e.y, nx: e.nx, ny: e.ny, sp: 14 + Math.random() * 34, life: 2.2 + Math.random() * 1.8, age: 0, sz: 5 + Math.random() * 9, ph: Math.random() * 6.28, fr: 1.5 + Math.random() * 3 }); }
+      } else if (GLY[st]) {
+        const g = GLY[st][fKey === 'yellow' ? 1 : 0], rise = st === 'hearts', twk = st === 'stars';
+        const n = Math.min(W * (twk ? .06 : .045) * dt + Math.random(), FMAX - fP.length);
+        for (let i = 0; i < n; i++) {
+          const vy = (rise ? -1 : 1) * (60 + Math.random() * 110);
+          fP.push(twk ? { t: 'e', x: Math.random() * W, y: Math.random() * H, vx: 0, vy: 0, life: 1.4 + Math.random() * 1.4, age: 0, sz: 14 + Math.random() * 18, rot: 0, vr: 0, ph: Math.random() * 6.28, gl: g[(Math.random() * g.length) | 0], tw: 1 }
+            : { t: 'e', x: Math.random() * W, y: rise ? H + 20 : -20, vx: (Math.random() - .5) * 40, vy, life: (H + 60) / Math.abs(vy), age: 0, sz: 14 + Math.random() * 16, rot: Math.random() * 6.28, vr: (Math.random() - .5) * 3, ph: Math.random() * 6.28, gl: g[(Math.random() * g.length) | 0], spin: st === 'coins' ? 1 : 0 });
+        }
+      } else if (st === 'bubbles') {
+        const n = Math.min(W * .03 * dt + Math.random() * .5, FMAX - fP.length);
+        for (let i = 0; i < n; i++) { const vy = -(40 + Math.random() * 90); fP.push({ t: 'b', x: Math.random() * W, y: H + 20, vx: 0, vy, life: (H + 40) / Math.abs(vy), age: 0, r: 6 + Math.random() * 18, ph: Math.random() * 6.28 }); }
+      } else if (st === 'rain') {
+        const n = Math.min(W * .35 * dt + Math.random(), FMAX - fP.length);
+        for (let i = 0; i < n; i++) { const vy = 700 + Math.random() * 400; fP.push({ t: 'r', x: Math.random() * (W + H * .25), y: -30, vx: -180, vy, life: (H + 60) / vy, age: 0 }); }
+      } else if (st === 'meteors') {
+        const n = Math.min(4.5 * dt + Math.random() * .08, FMAX - fP.length);
+        for (let i = 0; i < n; i++) { const vy = 520 + Math.random() * 360; fP.push({ t: 'm', x: Math.random() * W * 1.2, y: -30, vx: -(360 + Math.random() * 320), vy, life: (H + 90) / vy, age: 0 }); }
+      } else if (st === 'fireworks') {
+        fFwT -= dt;
+        if (fFwT <= 0) { fFwT = .22 + Math.random() * .5; const cx = W * (.1 + Math.random() * .8), cy = H * (.1 + Math.random() * .55), N = 44; for (let i = 0; i < N && fP.length < FMAX; i++) { const a = i / N * 6.283 + Math.random() * .2, sp = 110 + Math.random() * 230; fP.push({ t: 's', x: cx, y: cy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: .9 + Math.random() * .8, age: 0, w: 1.6 + Math.random() * 1.6 }); } }
+      } else if (st === 'lasers') {
+        fBoltT -= dt; if (fBoltT <= 0) { fBoltT = .1 + Math.random() * .3; fB.push(mkLaser(W, H)); if (Math.random() < .5) fB.push(mkLaser(W, H)); }
       } else if (st === 'lightning') {
         fBoltT -= dt; if (fBoltT <= 0) { fBoltT = .1 + Math.random() * .4; fB.push(mkBolt(W, H)); if (Math.random() < .4) fB.push(mkBolt(W, H)); }
       }
@@ -2255,6 +2280,22 @@
           p.x += (p.vx + Math.sin(p.age * 2 + p.ph) * 40) * dt; p.y += p.vy * dt; p.r += p.vr * dt;
           fctx.globalCompositeOperation = 'source-over'; fctx.globalAlpha = k > .85 ? (1 - k) / .15 : 1; fctx.fillStyle = p.col;
           fctx.save(); fctx.translate(p.x, p.y); fctx.rotate(p.r); fctx.scale(1, Math.abs(Math.cos(p.age * 5 + p.ph)) * .8 + .2); fctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h); fctx.restore(); fctx.globalCompositeOperation = 'lighter';
+        } else if (p.t === 'e') {
+          p.x += (p.vx + Math.sin(p.age * 1.7 + p.ph) * 30) * dt; p.y += p.vy * dt; p.rot += p.vr * dt;
+          fctx.globalCompositeOperation = 'source-over'; fctx.globalAlpha = p.tw ? Math.sin(Math.PI * k) * (.6 + .4 * Math.sin(p.age * 9 + p.ph)) : (k < .08 ? k / .08 : k > .9 ? (1 - k) / .1 : 1);
+          fctx.save(); fctx.translate(p.x, p.y); if (p.spin) fctx.scale(Math.cos(p.age * 6 + p.ph), 1); else fctx.rotate(p.rot); fctx.font = Math.round(p.sz * (p.tw ? .6 + .6 * Math.sin(Math.PI * k) : 1)) + 'px serif'; fctx.textAlign = 'center'; fctx.textBaseline = 'middle'; fctx.fillStyle = fKey === 'yellow' ? '#fff2a8' : '#dff4ff'; fctx.fillText(p.gl, 0, 0); fctx.restore();
+          fctx.globalCompositeOperation = 'lighter';
+        } else if (p.t === 'b') {
+          p.x += Math.sin(p.age * 2 + p.ph) * 22 * dt; p.y += p.vy * dt; fctx.globalAlpha = .8 * (k > .9 ? (1 - k) / .1 : 1);
+          fctx.strokeStyle = fCol(fKey, .25, 1); fctx.lineWidth = 1.6; fctx.beginPath(); fctx.arc(p.x, p.y, p.r, 0, 6.283); fctx.stroke();
+          fctx.strokeStyle = fCol(fKey, 0, .9); fctx.beginPath(); fctx.arc(p.x, p.y, p.r * .65, 3.6, 4.6); fctx.stroke();
+        } else if (p.t === 'r') {
+          p.x += p.vx * dt; p.y += p.vy * dt; fctx.globalAlpha = .55; fctx.strokeStyle = fCol(fKey, .12, 1); fctx.lineWidth = 1.4;
+          fctx.beginPath(); fctx.moveTo(p.x, p.y); fctx.lineTo(p.x - p.vx * .035, p.y - p.vy * .035); fctx.stroke();
+        } else if (p.t === 'm') {
+          p.x += p.vx * dt; p.y += p.vy * dt; const gr = fctx.createLinearGradient(p.x, p.y, p.x - p.vx * .2, p.y - p.vy * .2);
+          gr.addColorStop(0, fCol(fKey, 0, 1)); gr.addColorStop(1, fCol(fKey, .7, 0)); fctx.globalAlpha = 1; fctx.strokeStyle = gr; fctx.lineWidth = 3; fctx.lineCap = 'round';
+          fctx.beginPath(); fctx.moveTo(p.x, p.y); fctx.lineTo(p.x - p.vx * .2, p.y - p.vy * .2); fctx.stroke(); fctx.drawImage(spr[3], p.x - 11, p.y - 11, 22, 22);
         } else if (p.t === 'd') {
           const sway = Math.sin(p.age * p.fr + p.ph) * 14; p.x += (p.nx * p.sp + -p.ny * sway) * dt; p.y += (p.ny * p.sp + p.nx * sway) * dt;
           const tw = .55 + .45 * Math.sin(p.age * 7 + p.ph); fctx.globalAlpha = Math.sin(Math.PI * k) * tw * .9; const s2 = p.sz * (1.2 - k * .4);
@@ -2324,11 +2365,11 @@
     testBtn2.style.cssText = 'padding:4px 14px;font-weight:bold';
     testBtn2.addEventListener('click', () => show(cfg.sec, 'yellow'));
     const styleSel = isolate(el('select', {}));
-    [['fire', '🔥 Ogień (realistyczny)'], ['sparks', '✨ Fontanna iskier'], ['lightning', '⚡ Błyskawice'], ['glow', '💡 Pulsująca poświata'], ['confetti', '🎉 Konfetti'], ['dust', '🌟 Magiczny pył']].forEach(([v, l]) => styleSel.append(el('option', { value: v, textContent: l, selected: cfg.style === v })));
+    [['fire', '🔥 Ogień (realistyczny)'], ['sparks', '✨ Fontanna iskier'], ['lightning', '⚡ Błyskawice'], ['glow', '💡 Pulsująca poświata'], ['confetti', '🎉 Konfetti'], ['dust', '🌟 Magiczny pył'], ['snow', '❄ Śnieg / konfetti gwiazdek'], ['coins', '🪙 Deszcz monet / klejnotów'], ['hearts', '💙 Unoszące się serca'], ['leaves', '🍃 Spadające liście'], ['sakura', '🌸 Płatki kwiatów'], ['stars', '⭐ Migoczące gwiazdy'], ['bubbles', '🫧 Bąbelki'], ['rain', '🌧 Deszcz'], ['meteors', '☄ Meteory'], ['fireworks', '🎆 Fajerwerki'], ['lasers', '🔦 Lasery']].forEach(([v, l]) => styleSel.append(el('option', { value: v, textContent: l, selected: cfg.style === v })));
     styleSel.addEventListener('change', () => { cfg.style = styleSel.value; save(); show(Math.min(cfg.sec, 4), lastColor); });
     const root = el('div');
     root.settingsBox = setTabs([
-      ['Wizualne', [el('div', { style: 'font-weight:bold;margin-bottom:2px' }, 'Styl efektu'), tileify(styleSel, v => ({ fire: 'background:linear-gradient(160deg,#7a1608,#ff6d00,#ffd54f)', sparks: 'background:radial-gradient(circle at 50% 100%,#ffd54f,#4a2a05 70%)', lightning: 'background:linear-gradient(160deg,#1a1040,#7a5cff 60%,#ffe94d)', glow: 'background:radial-gradient(circle,#7fe9ff,#0b2a3a 75%)', confetti: 'background:linear-gradient(135deg,#ff6fa8,#ffd54f,#69f0ae,#4fc3f7)', dust: 'background:radial-gradient(circle at 30% 30%,#d2a8ff,#2a1450 75%)' }[v] || 'background:#222'), 3), el('div', { style: 'margin:6px 0' }, testBtn, testBtn2), el('div', { textContent: 'Gdy w oknie łupów pojawi się przedmiot o wybranej rzadkości, dookoła ekranu uruchamia się wybrany efekt (niebieski dla heroików, żółty dla unikatów).', style: 'color:#888;margin-bottom:4px' }), el('div', {}, 'Czas trwania (s): ', secIn)]],
+      ['Wizualne', [el('div', { style: 'font-weight:bold;margin-bottom:2px' }, 'Styl efektu'), tileify(styleSel, v => ({ fire: 'background:linear-gradient(160deg,#7a1608,#ff6d00,#ffd54f)', sparks: 'background:radial-gradient(circle at 50% 100%,#ffd54f,#4a2a05 70%)', lightning: 'background:linear-gradient(160deg,#1a1040,#7a5cff 60%,#ffe94d)', glow: 'background:radial-gradient(circle,#7fe9ff,#0b2a3a 75%)', confetti: 'background:linear-gradient(135deg,#ff6fa8,#ffd54f,#69f0ae,#4fc3f7)', dust: 'background:radial-gradient(circle at 30% 30%,#d2a8ff,#2a1450 75%)', snow: 'background:linear-gradient(#0a2038,#7fb7e0)', coins: 'background:linear-gradient(160deg,#3a2c05,#ffd54f)', hearts: 'background:linear-gradient(160deg,#4a0f2a,#ff5c8a)', leaves: 'background:linear-gradient(160deg,#10300f,#8bc34a)', sakura: 'background:linear-gradient(160deg,#3a1020,#f8bbd0)', stars: 'background:linear-gradient(#050818,#2a3a8a)', bubbles: 'background:linear-gradient(#062a3a,#26c6da)', rain: 'background:linear-gradient(160deg,#101820,#4a6a8a)', meteors: 'background:linear-gradient(135deg,#0a0618,#ff7043)', fireworks: 'background:radial-gradient(circle,#ffeb3b,#1a0a40 70%)', lasers: 'background:linear-gradient(135deg,#1a0a30,#00e5ff 60%,#ff1744)' }[v] || 'background:#222'), 3), el('div', { style: 'margin:6px 0' }, testBtn, testBtn2), el('div', { textContent: 'Gdy w oknie łupów pojawi się przedmiot o wybranej rzadkości, dookoła ekranu uruchamia się wybrany efekt (niebieski dla heroików, żółty dla unikatów).', style: 'color:#888;margin-bottom:4px' }), el('div', {}, 'Czas trwania (s): ', secIn)]],
       ['Funkcje', [mkChk('her', 'Heroiki – niebieski efekt'), mkChk('uni', 'Unikaty – żółty efekt (gdy razem z unikatem wypadnie heroik, zawsze jest niebieski)')]]
     ]);
     root.test = () => show(Math.min(cfg.sec, 5), 'blue');
@@ -4028,6 +4069,122 @@
     ['cyber', 'Cyber neon', '🕹', 'linear-gradient(135deg,#00202a,#00e5ff,#ff00e5)', { fx: ['lightning', 'fireworks', 'rays', 'banner'], pal: 'neon', dur: 6, snd: 'fanfare', sound: true }],
     ['sakura', 'Sakura', '🌸', 'linear-gradient(160deg,#4a0a2a,#ff80ab,#ffd1dc)', { fx: ['confetti', 'stars', 'sparks', 'banner'], pal: 'rose', dur: 6, snd: 'chime', sound: true }]
   ];
+  const KS_ON_KEY = 'gi_ks_on_v1', KS_CFG_KEY = 'gi_ks_cfg_v1', KS_RANK_KEY = 'gi_ks_rank_v1';
+  let ksEnabled = (() => { try { return localStorage.getItem(KS_ON_KEY) === '1'; } catch (e) { return false; } })();
+  // Statystyki ubić: kopiuje dane z okna gry „Świat → Twoje statystyki” i pokazuje je w ładniejszej formie z grafikami potworów, rangami i filtrami
+  function buildKillStatsView() {
+    const cfg = Object.assign({ mw: true, sort: 'lvl', rank: 'all', onlyDrop: false, shown: 60 }, readLS(KS_CFG_KEY, {}));
+    const saveCfg = () => writeLS(KS_CFG_KEY, cfg);
+    const RK = { n: ['Zwykły', '#b0bec5'], E: ['Elita', '#8bc34a'], E2: ['E2', '#ff9800'], E3: ['E3', '#ba68c8'], H: ['Heros', '#c39bff'], T: ['Tytan', '#ef5350'], K: ['Kolos', '#4fc3f7'], x: ['?', '#78909c'] };
+    const PROF = { w: 'Wojownik', m: 'Mag', p: 'Paladyn', t: 'Tropiciel', h: 'Łowca', b: 'Tancerz ostrzy' };
+    const ICON_KEY = 'gi_npcicon_v1';
+    let hid = 0, D = { t: 0, rows: {} }, ranks = readLS(KS_RANK_KEY, {}), icons = readLS(ICON_KEY, {}), diag = '';
+    const keyFor = id => 'gi_ks_v1_' + id;
+    const saveD = () => { if (hid) writeLS(keyFor(hid), D); };
+    const pair = x => { const m = /^(\d+)\s*\((\d+)\)$/.exec(x); return m ? [Number(m[1]), Number(m[2])] : null; };
+    const isRow = r => {
+      const ch = r.children; if (ch.length < 6 || ch.length > 9) return null;
+      const t = [...ch].map(c => (c.textContent || '').replace(/\s+/g, ' ').trim());
+      if (!t[0] || !/^\d{1,3}[a-z]?$/i.test(t[1])) return null;
+      const u = pair(t[3]), h = pair(t[4]), l = pair(t[5]); if (!u || !h || !l) return null;
+      return { name: t[0], lvl: parseInt(t[1], 10), prof: /[a-z]$/i.test(t[1]) ? t[1].slice(-1).toLowerCase() : '', wins: /^\d+$/.test(t[2].replace(/\s/g, '')) ? parseInt(t[2].replace(/\s/g, ''), 10) : null, uni: u, her: h, leg: l };
+    };
+    function scrape() {
+      let hdr = null; try { hdr = document.evaluate("//*[normalize-space(text())='Nazwa potwora']", document, null, 9, null).singleNodeValue; } catch (e) { /* */ }
+      if (!hdr || hdr.closest('.gi-float,#gi-panel') || hdr.offsetParent === null) { diag = 'okno „Twoje statystyki” niewidoczne (otwórz Świat → Twoje statystyki)'; return false; }
+      let rows = [], a = hdr;
+      for (let i = 0; i < 9 && a.parentElement; i++) { a = a.parentElement; rows = [...a.querySelectorAll('*')].map(isRow).filter(Boolean); if (rows.length) break; }
+      diag = 'nagłówek znaleziony, wierszy: ' + rows.length; if (!rows.length) return false;
+      let ch = 0;
+      rows.forEach(r => { const k = normName(r.name) + '|' + r.lvl, old = D.rows[k]; const nr = Object.assign({}, old || {}, r, { wins: r.wins != null ? r.wins : (old ? old.wins : 0) }); if (!old || JSON.stringify([old.wins, old.uni, old.her, old.leg]) !== JSON.stringify([nr.wins, nr.uni, nr.her, nr.leg])) ch++; D.rows[k] = nr; });
+      D.t = Date.now(); if (ch) saveD(); return true;
+    }
+    const walkIcon = name => {
+      const want = normName(name), roots = ['npcTplManager', 'npcIconManager', 'npcs', 'fakeNpcs'].map(k => safe(() => W.Engine[k], null)).filter(Boolean), seen = new Set(); let budget = 5000;
+      const walk = (o, d) => { if (!o || typeof o !== 'object' || seen.has(o) || budget-- <= 0 || d > 4) return ''; seen.add(o); const nm = o.nick || o.name, ic = o.icon || o.img; if (typeof nm === 'string' && typeof ic === 'string' && ic && /\.(gif|png)$/i.test(ic) && normName(nm) === want) return ic; for (const k of Object.keys(o)) { let v; try { v = o[k]; } catch (e) { continue; } if (v && typeof v === 'object') { const r = walk(v, d + 1); if (r) return r; } } return ''; };
+      for (const r of roots) { const f = walk(r, 0); if (f) return f; } return '';
+    };
+    const learnIcons = () => { const raw = safe(() => W.Engine.npcs.check(), null); if (!raw) return; let ch = false; Object.values(raw).forEach(n => { const d = (n && n.d) ? n.d : n; if (d && d.nick && d.icon && !icons[normName(d.nick)]) { icons[normName(d.nick)] = d.icon; ch = true; } }); if (ch) writeLS(ICON_KEY, icons); };
+    const iconOf = name => { const k = normName(name); if (icons[k]) return icons[k]; const f = walkIcon(name); if (f) { icons[k] = f; writeLS(ICON_KEY, icons); } return f; };
+    const RMAP = [[/tytan/, 'T'], [/kolos/, 'K'], [/heros/, 'H'], [/elita iii/, 'E3'], [/elita ii/, 'E2'], [/elita/, 'E'], [/zwykł/, 'n']];
+    let rqBusy = false;
+    async function rankStep() {
+      if (rqBusy || !cfg.mw || !ksEnabled) return;
+      const r = Object.values(D.rows).filter(x => !ranks[normName(x.name) + '|' + x.lvl]).sort((a, b) => b.lvl - a.lvl)[0]; if (!r) return;
+      rqBusy = true; const k = normName(r.name) + '|' + r.lvl;
+      try { const res = await mwSearch(r.name, r.lvl); const m = res.matches[0]; const rk = m && m.rank ? (RMAP.find(([re]) => re.test(m.rank)) || [0, 'x'])[1] : 'x'; ranks[k] = rk; writeLS(KS_RANK_KEY, ranks); }
+      catch (e) { ranks[k] = ranks[k] || null; if (!ranks[k]) delete ranks[k]; diag = 'MargoWorld: ' + (e && e.message || e); }
+      rqBusy = false;
+    }
+    setInterval(() => { try { if (ksEnabled) rankStep(); } catch (e) { /* */ } }, 1700);
+    setInterval(() => {
+      try {
+        if (!ksEnabled) return;
+        const id = safe(() => W.Engine.hero.d.id, 0); if (!id) return;
+        if (id !== hid) { hid = id; const v = readLS(keyFor(id), null); D = v && v.rows ? v : { t: 0, rows: {} }; }
+        learnIcons(); scrape();
+      } catch (e) { diag = 'błąd: ' + e.message; }
+    }, 1500);
+
+    if (!document.getElementById('gi-ks-css')) { const st = document.createElement('style'); st.id = 'gi-ks-css'; st.textContent = `
+.gi-ks{font:12px/1.35 Arial,sans-serif;color:#dfe9ef;padding:8px;min-width:520px;max-width:760px}
+.gi-ks .ks-sum{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.gi-ks .ks-t{border:1px solid #2b6c8a;border-radius:7px;background:linear-gradient(160deg,#10293a,#0a1822);padding:5px 3px;text-align:center}
+.gi-ks .ks-t b{display:block;font-size:17px;color:var(--c,#fff);font-variant-numeric:tabular-nums}.gi-ks .ks-t span{font-size:10px;color:#9fc3d6}
+.gi-ks .ks-bar{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin:8px 0 4px}
+.gi-ks .ks-chip{border:1px solid var(--c,#546e7a);color:var(--c,#cfd8dc);border-radius:11px;padding:1px 8px;cursor:pointer;font-size:11px;background:#0b1620;user-select:none}
+.gi-ks .ks-chip.on{background:var(--c,#546e7a);color:#101820;font-weight:bold}
+.gi-ks .ks-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:6px;margin-top:6px}
+.gi-ks .ks-c{display:flex;gap:7px;border:1px solid var(--c);border-radius:7px;background:linear-gradient(160deg,color-mix(in srgb,var(--c) 18%,#0b141c),#0b141c);padding:6px;min-width:0}
+.gi-ks .ks-c .nm{font-weight:bold;color:var(--c);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gi-ks .ks-c .sb{font-size:10px;color:#9fb4c0}
+.gi-ks .ks-d{display:flex;gap:4px;margin-top:3px}.gi-ks .ks-d span{flex:1;text-align:center;border-radius:4px;padding:1px 0;font-size:11px;font-variant-numeric:tabular-nums;background:#0a1117;border:1px solid var(--q);color:var(--q)}
+.gi-ks .ks-d span.z{opacity:.35}
+.gi-ks .ks-st{color:#78909c;font-size:10px;margin:2px 0}
+`; document.head.append(st); }
+    const root = el('div', { className: 'gi-ks' });
+    const num = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+    function render() {
+      if (!ksEnabled) return;
+      const all = Object.values(D.rows); const q = normName(search.value);
+      const tagOf = r => ranks[normName(r.name) + '|' + r.lvl] || 'x';
+      let list = all.filter(r => (!q || normName(r.name).includes(q)) && (cfg.rank === 'all' || tagOf(r) === cfg.rank) && (!cfg.onlyDrop || r.uni[0] + r.her[0] + r.leg[0] > 0));
+      const sorters = { lvl: (a, b) => b.lvl - a.lvl, wins: (a, b) => b.wins - a.wins, uni: (a, b) => b.uni[0] - a.uni[0], her: (a, b) => b.her[0] - a.her[0], leg: (a, b) => b.leg[0] - a.leg[0], name: (a, b) => a.name.localeCompare(b.name, 'pl') };
+      list.sort(sorters[cfg.sort] || sorters.lvl);
+      const sum = f => all.reduce((s, r) => s + f(r), 0);
+      const tile = (v, l, c) => el('div', { className: 'ks-t', style: c ? '--c:' + c : '' }, el('b', { textContent: num(v) }), el('span', { textContent: l }));
+      const top = el('div', { className: 'ks-sum' }, tile(all.length, 'Potwory'), tile(sum(r => r.wins), 'Zwycięstwa'), tile(sum(r => r.uni[0]), 'Unikatowe', '#ffd54f'), tile(sum(r => r.her[0]), 'Heroiczne', '#4fc3f7'), tile(sum(r => r.leg[0]), 'Legendarne', '#ff7a1a'));
+      const chip = (k, l, c) => { const e = el('span', { className: 'ks-chip' + (cfg.rank === k ? ' on' : ''), textContent: l, style: c ? '--c:' + c : '' }); e.addEventListener('click', () => { cfg.rank = k; saveCfg(); render(); }); return e; };
+      const bar = el('div', { className: 'ks-bar' }, chip('all', 'Wszystkie'), ...['n', 'E', 'E2', 'E3', 'H', 'T', 'K', 'x'].map(k => chip(k, RK[k][0], RK[k][1])));
+      const sortSel = isolate(el('select', {})); [['lvl', 'Poziom'], ['wins', 'Zwycięstwa'], ['uni', 'Unikaty'], ['her', 'Heroiki'], ['leg', 'Legendy'], ['name', 'Nazwa']].forEach(([v, l]) => sortSel.append(el('option', { value: v, textContent: 'Sortuj: ' + l, selected: cfg.sort === v }))); sortSel.addEventListener('change', () => { cfg.sort = sortSel.value; saveCfg(); render(); });
+      const od = isolate(el('input', { type: 'checkbox', checked: !!cfg.onlyDrop })); od.addEventListener('change', () => { cfg.onlyDrop = od.checked; saveCfg(); render(); });
+      const ctl = el('div', { className: 'ks-bar' }, search, sortSel, el('label', {}, od, ' tylko z dropem'));
+      const unk = Object.values(D.rows).filter(r => !ranks[normName(r.name) + '|' + r.lvl]).length;
+      const st = el('div', { className: 'ks-st', textContent: D.t ? 'Dane z gry: ' + new Date(D.t).toLocaleString() + ' · pokazuję ' + Math.min(list.length, cfg.shown) + ' z ' + list.length + (unk && cfg.mw ? ' · ustalam rangi (' + unk + ' pozostało)…' : '') : 'Brak danych – otwórz w grze okno Świat → Twoje statystyki, a dodatek skopiuje tabelę.' });
+      const cards = list.slice(0, cfg.shown).map(r => {
+        const tg = tagOf(r), c = RK[tg][1], ic = iconOf(r.name);
+        const pic = makeNpcPic(ic ? [ic] : [], (PROF[r.prof] || '?')[0], 48, 48);
+        const q2 = (v, col, l) => el('span', { className: v[0] ? '' : 'z', style: '--q:' + col, title: l + ': ' + v[0] + ' (łącznie ' + v[1] + ')', textContent: v[0] + ' (' + v[1] + ')' });
+        return el('div', { className: 'ks-c', style: '--c:' + c }, pic, el('div', { style: 'flex:1;min-width:0' }, el('div', { className: 'nm', textContent: r.name, title: r.name }), el('div', { className: 'sb', textContent: r.lvl + (r.prof ? ' ' + r.prof : '') + ' · ' + RK[tg][0] + ' · zwycięstw: ' + num(r.wins || 0) }), el('div', { className: 'ks-d' }, q2(r.uni, '#ffd54f', 'Unikatowe'), q2(r.her, '#4fc3f7', 'Heroiczne'), q2(r.leg, '#ff7a1a', 'Legendarne'))));
+      });
+      const parts = [top, bar, ctl, st, el('div', { className: 'ks-grid' }, ...cards)];
+      if (list.length > cfg.shown) parts.push(el('div', { style: 'text-align:center;margin-top:6px' }, el('button', { textContent: 'Pokaż więcej', onclick: () => { cfg.shown += 60; saveCfg(); render(); } })));
+      const focus = document.activeElement === search; const pos = search.selectionStart;
+      root.replaceChildren(...parts); if (focus) { search.focus(); try { search.setSelectionRange(pos, pos); } catch (e) { /* */ } }
+    }
+    const search = isolate(el('input', { type: 'text', placeholder: 'Szukaj potwora…', style: 'flex:1;min-width:120px' })); search.addEventListener('input', () => { cfg.shown = 60; render(); });
+    let lastSig = ''; setInterval(() => { try { if (!ksEnabled || !root.isConnected) return; const sig = D.t + '|' + Object.keys(ranks).length + '|' + Object.keys(D.rows).length; if (sig !== lastSig) { lastSig = sig; render(); } } catch (e) { /* */ } }, 1200);
+    const mw = isolate(el('input', { type: 'checkbox', checked: !!cfg.mw })); mw.addEventListener('change', () => { cfg.mw = mw.checked; saveCfg(); });
+    const out = isolate(el('textarea', { readOnly: true, rows: 3, style: 'width:100%;box-sizing:border-box;font-size:10px;display:none' }));
+    root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' },
+      el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Kopiuje tabelę z gry (Świat → Twoje statystyki) i pokazuje ją z grafikami potworów, rangami i filtrami. Dane są pamiętane osobno dla każdej postaci; aby je odświeżyć, otwórz okno statystyk w grze.'),
+      el('label', { style: 'display:block;margin:3px 0' }, mw, ' Ustalaj rangi potworów (E, E2, heros, tytan…) z MargoWorld'),
+      el('button', { textContent: '↺ Zapomnij rangi', style: 'margin-top:6px', onclick: () => { ranks = {}; writeLS(KS_RANK_KEY, ranks); render(); } }),
+      el('button', { textContent: '🔍 Diagnoza', style: 'margin:6px 0 0 6px', onclick: () => { out.value = diag + '\nwierszy zapisanych: ' + Object.keys(D.rows).length + ', ikon w pamięci: ' + Object.keys(icons).length + ', rang: ' + Object.keys(ranks).length; out.style.display = 'block'; out.select(); } }), out);
+    root.apply = () => { if (ksEnabled) render(); };
+    render();
+    return root;
+  }
   const KC_ON_KEY = 'gi_kc_on_v1', KC_CFG_KEY = 'gi_kc_cfg_v1';
   let kcEnabled = (() => { try { return localStorage.getItem(KC_ON_KEY) === '1'; } catch (e) { return false; } })();
   // Licznik zabić i lootu: zlicza pokonanych przeciwników, łupy według rzadkości, złoto i doświadczenie (sesja, tempo na godzinę, top potworów, wykres)
@@ -5618,6 +5775,9 @@
     const chSetWin = mkSetWin('gi-ch-set', 'Ustawienia – Zmieniacz czatu', 'gi_win_chset_v1', chView.settingsBox || el('div'), 340);
     const pcView = safeView('Postacie gracza', buildPlayerCharsView);
     const pcSetWin = mkSetWin('gi-pc-set', 'Ustawienia – Postacie gracza', 'gi_win_pcset_v1', pcView.settingsBox || el('div'), 330);
+    const ksView = safeView('Statystyki ubić', buildKillStatsView);
+    const ksWin = (() => { try { return makeFloatWindow({ id: 'gi-ks-win', title: 'Statystyki ubić', key: 'gi_win_ks_v1', content: ksView, width: 640, top: 70, mini: true, autoSize: true }); } catch (err) { log('błąd okna statystyk', err); return { el: el('div'), toggle() {}, restore() {}, setOpen() {} }; } })();
+    const ksSetWin = mkSetWin('gi-ks-set', 'Ustawienia – Statystyki ubić', 'gi_win_ksset_v1', ksView.settingsBox || el('div'), 330);
     const kcView = safeView('Licznik zabić i lootu', buildKillCounterView);
     const kcWin = (() => { try { return makeFloatWindow({ id: 'gi-kc-win', title: 'Licznik zabić i lootu', key: 'gi_win_kc_v1', content: kcView, width: 440, top: 80, mini: true, autoSize: true }); } catch (err) { log('błąd okna licznika', err); return { el: el('div'), toggle() {}, restore() {}, setOpen() {} }; } })();
     const kcSetWin = mkSetWin('gi-kc-set', 'Ustawienia – Licznik zabić i lootu', 'gi_win_kcset_v1', kcView.settingsBox || el('div'), 330);
@@ -5665,6 +5825,10 @@
         settings: () => lgSetWin.toggle(),
         isOn: () => lgEnabled,
         setOn: v => { lgEnabled = v; try { localStorage.setItem(LG_ON_KEY, v ? '1' : '0'); } catch (e) {} if (!v) lgSetWin.setOpen(false); } },
+      { id: 'kstat', icon: '🏆', title: 'Statystyki ubić', desc: 'Przenosi tabelę z okna gry „Świat → Twoje statystyki” (ubici E, E2, herosi, tytani, unikaty, heroiki, legendy) do wygodnego okna z grafikami potworów, rangami, wyszukiwarką, filtrami i sortowaniem.', view: el('div'), action: () => { if (ksEnabled) ksWin.toggle(); },
+        settings: () => ksSetWin.toggle(),
+        isOn: () => ksEnabled,
+        setOn: v => { ksEnabled = v; try { localStorage.setItem(KS_ON_KEY, v ? '1' : '0'); } catch (e) {} if (v) { ksWin.restore(); ksView.apply && ksView.apply(); } else { ksWin.setOpen(false); ksSetWin.setOpen(false); } } },
       { id: 'kcnt', icon: '⚔', title: 'Licznik zabić i lootu', desc: 'Zlicza zabitych przeciwników (zwykli, E, E2, E3, herosi, tytani), łupy według rzadkości, złoto i doświadczenie. Pokazuje tempo na godzinę, ostatnie dropy, najczęściej zabijanych i wykres zabić na minutę.', view: el('div'), action: () => { if (kcEnabled) kcWin.toggle(); },
         settings: () => kcSetWin.toggle(),
         isOn: () => kcEnabled,
@@ -5907,7 +6071,7 @@
       if (panel.style.display === 'block' && typeof win.x === 'number') placePanel(win.x, win.y);
     });
 
-    document.body.append(btn, panel, imgSetWin.el, respWin.el, dropsWin.el, relogWin.el, respSetWin.el, dropsSetWin.el, relogSetWin.el, auraSetWin.el, haSetWin.el, chSetWin.el, lgSetWin.el, upSetWin.el, nkSetWin.el, kcWin.el, kcSetWin.el, pcSetWin.el, ifSetWin.el, bgSetWin.el, dmSetWin.el, flameSetWin.el, gtSetWin.el);
+    document.body.append(btn, panel, imgSetWin.el, respWin.el, dropsWin.el, relogWin.el, respSetWin.el, dropsSetWin.el, relogSetWin.el, auraSetWin.el, haSetWin.el, chSetWin.el, lgSetWin.el, upSetWin.el, nkSetWin.el, kcWin.el, kcSetWin.el, ksWin.el, ksSetWin.el, pcSetWin.el, ifSetWin.el, bgSetWin.el, dmSetWin.el, flameSetWin.el, gtSetWin.el);
     respWin.restore();
     applyResp();
     dropsWin.restore();
@@ -5943,7 +6107,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.139.0');
+    log('Załadowano v2.141.0');
   }
 
   let tries = 0;
