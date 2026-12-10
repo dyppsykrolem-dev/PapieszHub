@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.153.0
+// @version      2.154.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -726,7 +726,7 @@
       if (hp !== undefined && hp <= 0) dead = true;
       let sec = 0, gameRow = null;
       try {
-        const hn = normName(h.nick || ''), rws = hn ? readGameTimerRows() : null;
+        const hn = normName(h.nick || ''), rws = (hn && (dead || E.dead === true || (hp !== undefined && hp <= 1))) ? readGameTimerRows() : null;
         gameRow = rws && rws.find(r => normName(r.name) === hn && r.sec > 0) || null;
         if (gameRow) { sec = gameRow.sec; if (E.dead === true || (hp !== undefined && hp <= 1)) dead = true; }
       } catch (e0) { /* */ }
@@ -795,7 +795,12 @@
     }
     const TAG_RANK = { E: 'Elita', E2: 'Elita II', E3: 'Elita III', H: 'Heros', T: 'Tytan', K: 'Kolos' };
     const TAG_WT = { E: 5, E2: 25, E3: 35, H: 85, T: 100, K: 120 };
+    let _gtrC = { t: -1e9, v: null };
     function readGameTimerRows() {
+      const nw = performance.now(); if (nw - _gtrC.t < 350) return _gtrC.v;
+      const v = readGameTimerRows0(); _gtrC = { t: performance.now(), v }; return v;
+    }
+    function readGameTimerRows0() {
       const wnd = document.querySelector('.elite-timer-wnd');
       if (!wnd) return null;
       const rowRe = /^(?:\[([A-Z0-9]{1,3})\]\s*)?(.+?)\s+(?:(\d{1,3}):)?(\d{1,2}):(\d{2})$/;
@@ -2953,7 +2958,7 @@
     }
     function thinSync() {
       clearInterval(thinTimer); thinTimer = 0;
-      if (gtEnabled && (cfg.hideThin || cfg.theme !== 'none')) { thinScan(); thinTimer = setInterval(() => { if (!inBattle() && mutGate('thin', 6000)) thinScan(); }, 2500); }
+      if (gtEnabled && (cfg.hideThin || cfg.theme !== 'none')) { thinScan(); thinTimer = setInterval(() => { if (!document.hidden && !inBattle() && mutGate('thin', 8000)) thinScan(); }, 2500); }
       else document.querySelectorAll('[data-gi-thin],[data-gi-bd],[data-gi-gi],[data-gi-gc]').forEach(n => { n.removeAttribute('data-gi-thin'); n.removeAttribute('data-gi-bd'); n.removeAttribute('data-gi-gw'); n.removeAttribute('data-gi-gi'); n.removeAttribute('data-gi-gc'); });
     }
     const chg = () => { save(); apply(); thinSync(); };
@@ -6262,7 +6267,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.153.0');
+    log('Załadowano v2.154.0');
   }
 
   let tries = 0;
