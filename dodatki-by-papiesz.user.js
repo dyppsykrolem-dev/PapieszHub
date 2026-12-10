@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.161.0
+// @version      2.162.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -67,7 +67,7 @@
     wr.__giDW = true; try { o.draw = wr; return true; } catch (e) { return false; }
   }
   const HERO_SEEN = { b: null, t: 0 };
-  function hookHero() { try { const hh = W.Engine && W.Engine.hero; if (hh && typeof hh.draw === 'function' && !hh.draw.__giDW) hookDraw(hh, b => { HERO_SEEN.b = b; HERO_SEEN.t = performance.now(); }); } catch (e) { /* */ } }
+  function hookHero() { try { const hh = W.Engine && W.Engine.hero; if (hh && typeof hh.draw === 'function' && !hh.draw.__giDW) hookDraw(hh, b => { HERO_SEEN.b = b; HERO_SEEN.t = performance.now(); if (HERO_SEEN.cb) { try { HERO_SEEN.cb(); } catch (e) { /* */ } } }); } catch (e) { /* */ } }
   let _mut = 0;
   try { new MutationObserver(() => { _mut++; }).observe(document.documentElement, { childList: true, subtree: true }); } catch (e) { /* */ }
   const _gate = {};
@@ -4281,11 +4281,12 @@
       const raw = safe(() => W.Engine.npcs.check(), null), h = safe(() => W.Engine.hero.d, null);
       if (!raw || !h || typeof h.x !== 'number') return null;
       const out = []; dbg = { npc: 0, zWt: 0, wtPrzyklad: [] };
-      Object.values(raw).map(n => (n && n.d) ? n.d : n).forEach(n => {
+      Object.values(raw).forEach(wo => {
+        const n = (wo && wo.d) ? wo.d : wo;
         if (n && n.nick) { dbg.npc++; if (n.wt >= 1) dbg.zWt++; if (dbg.wtPrzyklad.length < 4) dbg.wtPrzyklad.push(n.nick + ':' + n.wt); }
         if (!n || !n.nick || typeof n.x !== 'number' || !(n.wt >= 1)) return;
         const tag = TAG_BY_CAT[catByWt(n.wt)] || (n.wt >= 120 ? 'K' : ''); if (!tag || cfg[tag] === false) return;
-        out.push({ k: n.nick + '|' + (n.id != null ? n.id : n.x + ',' + n.y), nick: n.nick, lvl: n.lvl || 0, tag, x: n.x, y: n.y, live: n, icon: n.icon || n.img || '', wt: n.wt });
+        out.push({ k: n.nick + '|' + (n.id != null ? n.id : n.x + ',' + n.y), nick: n.nick, lvl: n.lvl || 0, tag, x: n.x, y: n.y, live: n, w: (wo && typeof wo.draw === 'function') ? wo : null, icon: n.icon || n.img || '', wt: n.wt });
       });
       return { h, out };
     }
@@ -4324,43 +4325,55 @@
       const z = parseInt(getComputedStyle(g).zIndex, 10), zs = isNaN(z) ? 'auto' : String(z);
       if (lay.previousElementSibling !== g || lay.dataset.z !== zs) { g.after(lay); lay.dataset.z = zs; lay.style.zIndex = zs; }
     };
-    let dom = { t: 0, gc: null, box: null };
-    let lastA = 0, domT = 0, plT = 0;
-    function arrows(ts) {
-      requestAnimationFrame(arrows);
-      if (ts - lastA < 32) return; lastA = ts;
-      if (!rdEnabled || !cfg.arrows || !last || inBattle() || document.hidden) { lay.style.display = 'none'; return; }
-      const nowT = performance.now(); if (nowT - dom.t > 500 || !dom.box || !dom.box.isConnected) { const ly = document.querySelector('.game-layer'), gc = document.querySelector('#GAME_CANVAS') || (ly && ly.querySelector('canvas')); dom = { t: nowT, gc, box: gc || ly }; }
-      const box = dom.box, h = safe(() => W.Engine.hero.d, null); hookHero();
-      if (!box || !h) { lay.style.display = 'none'; return; }
-      const r = box.getBoundingClientRect(); if (r.width < 50) { lay.style.display = 'none'; return; }
-      if (nowT - plT > 800) { plT = nowT; place(); applyCols(); } lay.style.display = '';
-      let px = r.left + r.width / 2, py = r.top + r.height / 2;
-      if (HERO_SEEN.b && nowT - HERO_SEEN.t < 600) { const b = HERO_SEEN.b, sc = r.width / (b.cw || (dom.gc && dom.gc.width) || r.width); px = r.left + b.x * sc; py = r.top + (b.top + b.bot) / 2 * sc; }
-      const want = last.filter(o => { const dx = o.live.x - h.x, dy = o.live.y - h.y; o.dd = Math.hypot(dx, dy); o.ang = Math.atan2(dy, dx); return o.dd >= 2; }).slice(0, cfg.arrowMax), keep = new Set();
-      const R0 = cfg.arrowR;
-      want.forEach((o, ix) => {
-        const R = R0 + ix * 24;
-        keep.add(o.k); let f = pool.get(o.k);
+    // Płynność: pozycje strzałek są liczone w momencie, gdy gra rysuje Twoją postać (ta sama klatka, zero opóźnienia),
+    // a kierunek bierze się z faktycznych pozycji na ekranie (postać i potwór), nie z kafelków – dzięki temu bez skoków.
+    const NPCB = new Map(); let dom = { t: 0, gc: null, box: null }, rc = null, wantL = [], setT = 0, plT = 0;
+    function setup() {
+      const nowT = performance.now();
+      if (!rdEnabled || !cfg.arrows || !last || inBattle() || document.hidden) { lay.style.display = 'none'; wantL = []; return; }
+      if (nowT - dom.t > 500 || !dom.box || !dom.box.isConnected) { const ly = document.querySelector('.game-layer'), gc = document.querySelector('#GAME_CANVAS') || (ly && ly.querySelector('canvas')); dom = { t: nowT, gc, box: gc || ly }; }
+      const h = safe(() => W.Engine.hero.d, null); hookHero();
+      if (!dom.box || !h) { lay.style.display = 'none'; wantL = []; return; }
+      rc = dom.box.getBoundingClientRect(); if (rc.width < 50) { lay.style.display = 'none'; wantL = []; return; }
+      if (nowT - plT > 800) { plT = nowT; place(); applyCols(); }
+      lay.style.display = '';
+      wantL = last.filter(o => { o.dd = Math.hypot(o.live.x - h.x, o.live.y - h.y); o.tang = Math.atan2(o.live.y - h.y, o.live.x - h.x); return o.dd >= 2; }).slice(0, cfg.arrowMax);
+      const keep = new Set();
+      wantL.forEach((o, ix) => {
+        keep.add(o.k); o.ix = ix;
+        if (o.w && !o.w.draw.__giDW) hookDraw(o.w, b => { NPCB.set(o.k, { b, t: performance.now() }); });
+        let f = pool.get(o.k);
         if (!f) {
-          const col = TC[o.tag] || '#ffd54f';
           const arrow = el('div', { className: 'gi-rd-t', textContent: '➤', style: 'position:absolute;left:0;top:0;font-size:28px;line-height:28px;color:var(--rd-acc,#d9b13a)' });
           const pic = makeNpcPic(o.icon, o.tag, 34, 34); pic.classList.add('gi-rd-p'); pic.style.borderRadius = '50%';
           const lab = el('div', { className: 'gi-rd-t', style: 'position:absolute;left:0;top:0;font:bold 11px Arial,sans-serif;white-space:nowrap' });
           const pw = el('div', { style: 'position:absolute;left:0;top:0' }, pic);
           const wrap = el('div', { className: 'gi-rd-w', style: 'position:absolute;left:0;top:0' }, arrow, pw, lab); lay.append(wrap);
-          f = { wrap, arrow, pw, lab }; pool.set(o.k, f);
+          f = { wrap, arrow, pw, lab, ang: o.tang }; pool.set(o.k, f);
         }
-        const c = Math.cos(o.ang), s2 = Math.sin(o.ang);
-        const key = Math.round(px) + ',' + Math.round(py) + ',' + o.ang.toFixed(2) + ',' + R + ',' + Math.round(o.dd); if (f.key === key) return; f.key = key;
-        f.wrap.style.transform = `translate(${px.toFixed(1)}px,${py.toFixed(1)}px)`;
-        f.arrow.style.transform = `translate(${(c * R * .6 - 14).toFixed(1)}px,${(s2 * R * .6 - 14).toFixed(1)}px) rotate(${o.ang}rad)`;
-        f.pw.style.transform = `translate(${(c * R - 17).toFixed(1)}px,${(s2 * R - 17).toFixed(1)}px)`;
-        f.lab.textContent = Math.round(o.dd) + ' kr.'; f.lab.style.transform = `translate(${(c * R - 16).toFixed(1)}px,${(s2 * R + 20).toFixed(1)}px)`;
+        f.o = o;
       });
-      pool.forEach((f, k) => { if (!keep.has(k)) { f.wrap.remove(); pool.delete(k); } });
+      pool.forEach((f, k) => { if (!keep.has(k)) { f.wrap.remove(); pool.delete(k); NPCB.delete(k); } });
     }
-    requestAnimationFrame(arrows);
+    function paint() {
+      if (!wantL.length || !rc) return;
+      const nowT = performance.now(), hb = (HERO_SEEN.b && nowT - HERO_SEEN.t < 600) ? HERO_SEEN.b : null;
+      const sc = rc.width / ((hb && hb.cw) || (dom.gc && dom.gc.width) || rc.width), hx = hb ? rc.left + hb.x * sc : rc.left + rc.width / 2, hy = hb ? rc.top + (hb.top + hb.bot) / 2 * sc : rc.top + rc.height / 2, R0 = cfg.arrowR;
+      wantL.forEach(o => {
+        const f = pool.get(o.k); if (!f) return;
+        const nb = NPCB.get(o.k); let ang = o.tang, dist = o.dd;
+        if (nb && nowT - nb.t < 200) { const nx = rc.left + nb.b.x * sc, ny = rc.top + (nb.b.top + nb.b.bot) / 2 * sc, ddx = nx - hx, ddy = ny - hy; if (Math.hypot(ddx, ddy) > 8) { ang = Math.atan2(ddy, ddx); } }
+        const R = R0 + o.ix * 24, c = Math.cos(ang), s2 = Math.sin(ang);
+        f.wrap.style.transform = `translate(${hx.toFixed(1)}px,${hy.toFixed(1)}px)`;
+        f.arrow.style.transform = `translate(${(c * R * .6 - 14).toFixed(1)}px,${(s2 * R * .6 - 14).toFixed(1)}px) rotate(${ang.toFixed(3)}rad)`;
+        f.pw.style.transform = `translate(${(c * R - 17).toFixed(1)}px,${(s2 * R - 17).toFixed(1)}px)`;
+        const t = Math.round(dist) + ' kr.'; if (f.lt !== t) { f.lt = t; f.lab.textContent = t; }
+        f.lab.style.transform = `translate(${(c * R - 16).toFixed(1)}px,${(s2 * R + 20).toFixed(1)}px)`;
+      });
+    }
+    HERO_SEEN.cb = paint;
+    setInterval(() => { try { setup(); } catch (e) { /* */ } }, 120);
+    (function fb(ts) { requestAnimationFrame(fb); if (performance.now() - HERO_SEEN.t > 120) { try { paint(); } catch (e) { /* */ } } })();
     const mk = (k, label) => { const c = isolate(el('input', { type: 'checkbox', checked: cfg[k] !== false })); c.addEventListener('change', () => { cfg[k] = c.checked; save(); sig = ''; }); return el('label', { style: 'display:inline-block;margin:2px 8px 2px 0' }, c, ' ' + label); };
     const mkB = (k, label) => { const c = isolate(el('input', { type: 'checkbox', checked: !!cfg[k] })); c.addEventListener('change', () => { cfg[k] = c.checked; save(); sig = ''; }); return el('label', { style: 'display:block;margin:3px 0' }, c, ' ' + label); };
     const num = (k, min, max, step, label) => { const v = el('span', { textContent: String(cfg[k]), style: 'color:#90a4ae;margin-left:6px' }), i = isolate(el('input', { type: 'range', min, max, step, value: cfg[k] })); i.addEventListener('input', () => { cfg[k] = Number(i.value); v.textContent = i.value; save(); sig = ''; }); return el('div', { style: 'margin:4px 0' }, el('div', {}, label, v), i); };
@@ -6337,7 +6350,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.161.0');
+    log('Załadowano v2.162.0');
   }
 
   let tries = 0;
