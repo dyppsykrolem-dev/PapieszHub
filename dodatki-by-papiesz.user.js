@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.185.0
+// @version      2.185.1
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -5265,6 +5265,9 @@
       const item = (t, fn) => el('div', { textContent: t, style: 'padding:5px 12px;cursor:pointer;white-space:nowrap', onmouseenter: ev => { ev.target.style.background = 'rgba(255,255,255,.12)'; }, onmouseleave: ev => { ev.target.style.background = ''; }, onclick: () => { closeMenu(); fn(); } });
       menu = el('div', { style: 'position:fixed;z-index:100030;background:#16201a;border:1px solid #d9b13a;border-radius:5px;color:#eee;font-size:12px;box-shadow:0 4px 14px #000;padding:3px 0;left:' + Math.min(e.clientX, innerWidth - 190) + 'px;top:' + Math.min(e.clientY, innerHeight - 100) + 'px' },
         el('div', { style: 'padding:3px 12px;color:#ffd54f;font-weight:bold;border-bottom:1px solid #444' }, a.nick),
+        el('div', { style: 'padding:3px 12px;color:#90a4ae;font-size:11px;border-top:1px solid #444;margin-top:2px' }, 'Kod relacji gry: ' + (a.relN != null ? a.relN : '–') + (REL_USER[a.relN] ? ' (ustawiony: ' + RL[REL_USER[a.relN]][0] + ')' : '')),
+        ...(a.relN != null ? [['enemy', '⚔ Ten kod = Wróg'], ['friend', '★ Ten kod = Przyjaciel'], ['clan', '🛡 Ten kod = Klan'], ['neutral', '○ Ten kod = Gracz (neutralny)']].map(([k, t]) => item(t, () => { relUserSet(a.relN, k); sig = ''; flash('Kod relacji ' + a.relN + ' → ' + RL[k][0]); })) : []),
+        ...(a.relN != null && REL_USER[a.relN] ? [item('↺ Przywróć domyślne dla kodu ' + a.relN, () => { relUserSet(a.relN, null); sig = ''; flash('Przywrócono domyślne'); })] : []),
         item('➕ Zaproś do grupy', () => { flash(invitePlayer(a.id) ? 'Wysłano zaproszenie do grupy: ' + a.nick : 'Nie udało się wysłać zaproszenia (brak funkcji gry).'); }),
         item('📋 Kopiuj nick', () => { try { navigator.clipboard.writeText(a.nick); flash('Skopiowano: ' + a.nick); } catch (er) { /* */ } }));
       document.body.append(menu);
@@ -5745,6 +5748,8 @@
   // Nicki nad głowami: etykiety z nickiem (i poziomem) nad innymi graczami na mapie – czysto informacyjne, rysowane na własnej nakładce
   // Relacja gracza wobec bohatera. Dane z gry: d.relation (liczba), d.clan = {id,name}, Engine.party.getMembers(). Liczbowe kody relacji: 2 potwierdzone (klan), pozostałe to założenie.
   const REL_NUM = { 1: 'friend', 2: 'clan', 3: 'friend', 4: 'enemy', 5: 'enemy' };
+  let REL_USER = readLS('gi_relmap_v1', {}) || {};   // własne przypisania kodów relacji (ustawiane w menu PPM w „Kto jest na mapie”)
+  const relUserSet = (code, cls) => { if (cls) REL_USER[code] = cls; else delete REL_USER[code]; writeLS('gi_relmap_v1', REL_USER); };
   function playerRel(o, d, hd) {
     const id = String(d.id != null ? d.id : (o && o.id != null ? o.id : ''));
     const pm = safe(() => W.Engine.party.getMembers(), null) || safe(() => W.Engine.party.members, null);
@@ -5752,7 +5757,7 @@
     const hc = hd && hd.clan, dc = d.clan;
     if (dc && hc) { const a = typeof dc === 'object' ? dc.id : dc, b = typeof hc === 'object' ? hc.id : hc; if (a != null && b != null && String(a) === String(b)) return 'clan'; }
     const raw = d.relation != null ? d.relation : (d.rel != null ? d.rel : (o && o.relation));
-    if (raw != null && raw !== '' && !isNaN(Number(raw))) return REL_NUM[Number(raw)] || 'neutral';
+    if (raw != null && raw !== '' && !isNaN(Number(raw))) return REL_USER[Number(raw)] || REL_NUM[Number(raw)] || 'neutral';
     const rel = String(raw || '').toLowerCase();
     if (/(^|-)en($|-)|enemy|wrog/.test(rel)) return 'enemy';
     if (rel === 'cl' || /^cl(?!-)/.test(rel)) return 'clan';
@@ -7704,7 +7709,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.185.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.185.1' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
