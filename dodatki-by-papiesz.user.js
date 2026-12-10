@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.182.0
+// @version      2.184.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -64,14 +64,18 @@
       nd.__giDW = true; CP.drawImage = nd;
     }
   } catch (e) {  }
-  function hookDraw(o, cb) {
-    if (!o || typeof o.draw !== 'function' || o.draw.__giDW) return false;
-    const orig = o.draw;
-    const wr = function () { DRW.on = true; DRW.box = null; try { return orig.apply(this, arguments); } finally { DRW.on = false; if (DRW.box) cb(DRW.box); } };
-    wr.__giDW = true; try { o.draw = wr; return true; } catch (e) { return false; }
+  // Wiele dodatków może podpiąć się pod rysowanie tego samego obiektu: każdy ma własny klucz, wszystkie wywołania dostają ten sam obrys sprite'a.
+  const hasHk = (o, k) => !!(o && typeof o.draw === 'function' && o.draw.__cbs && o.draw.__cbs.has(k));
+  function hookDraw(o, cb, key) {
+    key = key || '_'; if (!o || typeof o.draw !== 'function') return false;
+    if (o.draw.__cbs) { o.draw.__cbs.set(key, cb); return true; }
+    if (o.draw.__giDW) return false;
+    const orig = o.draw, cbs = new Map([[key, cb]]);
+    const wr = function () { DRW.on = true; DRW.box = null; try { return orig.apply(this, arguments); } finally { DRW.on = false; const bx = DRW.box; if (bx) cbs.forEach(f => { try { f(bx); } catch (e) { /* */ } }); } };
+    wr.__giDW = true; wr.__cbs = cbs; try { o.draw = wr; return true; } catch (e) { return false; }
   }
   const HERO_SEEN = { b: null, t: 0, cbs: [] };
-  function hookHero() { try { const hh = W.Engine && W.Engine.hero; if (hh && typeof hh.draw === 'function' && !hh.draw.__giDW) hookDraw(hh, b => { HERO_SEEN.b = b; HERO_SEEN.t = performance.now(); if (HERO_SEEN.cbs) HERO_SEEN.cbs.forEach(f => { try { f(); } catch (e) { /* */ } }); }); } catch (e) { /* */ } }
+  function hookHero() { try { const hh = W.Engine && W.Engine.hero; if (hh && typeof hh.draw === 'function' && !hasHk(hh, 'hero')) hookDraw(hh, b => { HERO_SEEN.b = b; HERO_SEEN.t = performance.now(); if (HERO_SEEN.cbs) HERO_SEEN.cbs.forEach(f => { try { f(); } catch (e) { /* */ } }); }, 'hero'); } catch (e) { /* */ } }
   // Stabilny punkt odniesienia (stopy bohatera w jednostkach płótna gry): mediana z ostatnich klatek różnicy
   // (pozycja sprite'a − pozycja bohatera na mapie). Eliminuje drgania wynikające z różnej wielkości klatek animacji chodzenia.
   const HANC = { ax: [], ay: [], t: -1 };
@@ -90,7 +94,7 @@
     if (now - CAM.t > 500) {
       CAM.t = now; const raw = safe(() => W.Engine.npcs.check(), null) || {}, hd = safe(() => W.Engine.hero.d, null); if (!hd) return CAM.j;
       const arr = Object.values(raw).map(wo => ({ wo, n: wo && wo.d })).filter(q => q.n && typeof q.n.x === 'number' && q.wo && typeof q.wo.draw === 'function').sort((a, b) => Math.hypot(a.n.x - hd.x, a.n.y - hd.y) - Math.hypot(b.n.x - hd.x, b.n.y - hd.y)).slice(0, 4);
-      const keep = new Set(); arr.forEach(q => { const id = String(q.n.id != null ? q.n.id : q.n.x + ',' + q.n.y); keep.add(id); let r = CAM.refs.get(id); if (!r) { r = { n: q.n, b: null, t: 0, cs: null }; CAM.refs.set(id, r); } r.n = q.n; if (!q.wo.draw.__giDW) hookDraw(q.wo, b => { r.b = b; r.t = performance.now(); }); });
+      const keep = new Set(); arr.forEach(q => { const id = String(q.n.id != null ? q.n.id : q.n.x + ',' + q.n.y); keep.add(id); let r = CAM.refs.get(id); if (!r) { r = { n: q.n, b: null, t: 0, cs: null }; CAM.refs.set(id, r); } r.n = q.n; if (!hasHk(q.wo, 'cam')) hookDraw(q.wo, b => { r.b = b; r.t = performance.now(); }, 'cam'); });
       CAM.refs.forEach((r, k) => { if (!keep.has(k) && now - r.t > 2000) CAM.refs.delete(k); });
     }
     if (CAM.fT === HERO_SEEN.t) return CAM.j; CAM.fT = HERO_SEEN.t;
@@ -4396,7 +4400,7 @@
       const keep = new Set();
       wantL.forEach((o, ix) => {
         keep.add(o.k); o.ix = ix;
-        if (o.w && !o.w.draw.__giDW) hookDraw(o.w, b => { NPCB.set(o.k, { b, t: performance.now() }); });
+        if (o.w && !hasHk(o.w, 'lt0')) hookDraw(o.w, b => { NPCB.set(o.k, { b, t: performance.now() }); }, 'lt0');
         let f = pool.get(o.k);
         if (!f) {
           const arrow = el('div', { className: 'gi-rd-t', textContent: '➤', style: 'position:absolute;left:0;top:0;font-size:28px;line-height:28px;color:var(--rd-acc,#d9b13a)' });
@@ -4852,7 +4856,7 @@
       if (nowT - plT > 800) { plT = nowT; placeLay(); }
       lay.style.display = ''; scan();
       const all = live.concat(ghosts), keep = new Set();
-      live.forEach(o => { if (o.w && !o.w.draw.__giDW) hookDraw(o.w, b => { NPCB.set(o.k, { b, t: performance.now() }); }); });
+      live.forEach(o => { if (o.w && !hasHk(o.w, 'lt')) hookDraw(o.w, b => { NPCB.set(o.k, { b, t: performance.now() }); }, 'lt'); });
       all.forEach(o => { keep.add(o.k); const f = ensureMk(o); const sz = cfg.size; const S = Math.round(sz * 1.35); f.b.style.width = S + 'px'; f.b.style.height = S + 'px'; f.b.style.fontSize = Math.max(8, Math.round(S * .3)) + 'px'; f.b.style.lineHeight = (S - 4) + 'px'; });
       wraps.forEach((f, k) => { if (!keep.has(k)) { f.b.remove(); if (f.s) f.s.remove(); wraps.delete(k); NPCB.delete(k); if (popKey === k) closePop(); } });
     }
@@ -4869,7 +4873,7 @@
         const o = f.o; let x, y, vis = true;
         if (o.ghost && co) { x = rc.left + Math.round(o.x * 32 + 16 - co[0]) * sc; y = rc.top + (Math.round((o.y + 1) * 32 - co[1]) - 16) * sc - 10; }
         else if (o.ghost) { const gu = (an ? an.x : (hx - rc.left) / sc) + jt.dx, gv = (an ? an.y : (hfy - rc.top) / sc) + jt.dy; x = rc.left + Math.round(gu + (o.x - rx) * 32) * sc; y = rc.top + Math.round(gv + (o.y - ry - 0.5) * 32) * sc - 10; }
-        else { const nb = NPCB.get(o.k); if (!nb || nowT - nb.t > 300) { x = hx + (o.x - rx) * 32 * sc; y = hfy + (o.y - ry - 0.5) * 32 * sc - 28 * sc; } else { x = rc.left + nb.b.x * sc; y = rc.top + nb.b.top * sc - 8; } }
+        else { const nb = NPCB.get(o.k); if (!nb || nowT - nb.t > 300) { if (co) { x = rc.left + Math.round(o.x * 32 + 16 - co[0]) * sc; y = rc.top + (Math.round((o.y + 1) * 32 - co[1]) - 16) * sc - 28 * sc; } else { x = hx + (o.x - rx) * 32 * sc; y = hfy + (o.y - ry - 0.5) * 32 * sc - 28 * sc; } } else { x = rc.left + nb.b.x * sc; y = rc.top + nb.b.top * sc - 8; } }
         if (vis && (x < rc.left || x > rc.right || y < rc.top || y > rc.bottom)) vis = false;
         if (!vis) { if (f.hid !== 1) { f.hid = 1; f.b.style.display = 'none'; if (f.s) f.s.style.display = 'none'; } return; }
         if (f.hid) { f.hid = 0; f.b.style.display = ''; }
@@ -4942,6 +4946,109 @@
   // ===== Wyszukiwarka MargoWorld (potwory i przedmioty) =====
   const SR_ON_KEY = 'gi_sr_on_v1';
   let srEnabled = (() => { try { return localStorage.getItem(SR_ON_KEY) === '1'; } catch (e) { return false; } })();
+  // ===== Możliwość bicia potworów (ustawienie per postać: przesunięcie poziomu −50…+50) =====
+  const HIT_KEY = 'gi_hit_off_v1';
+  const hitCharKey = () => { const hd = safe(() => W.Engine.hero.d, null); return location.host + '|' + (hd ? (hd.id || hd.nick) : ''); };
+  const hitGet = () => { const m = readLS(HIT_KEY, {}), v = m[hitCharKey()]; return typeof v === 'number' ? v : null; };
+  const hitSet = v => { const m = readLS(HIT_KEY, {}); if (v == null) delete m[hitCharKey()]; else m[hitCharKey()] = v; writeLS(HIT_KEY, m); };
+  const hitMin = () => { const o = hitGet(), l = Number(safe(() => W.Engine.hero.d.lvl, 0)); return (o == null || !l) ? null : Math.max(1, l + o); };
+  function hitControl(onChange) {
+    const on = isolate(el('input', { type: 'checkbox' })), r = isolate(el('input', { type: 'range', min: -50, max: 50, step: 1, style: 'width:170px;vertical-align:middle' })), num = el('b', { style: 'display:inline-block;min-width:34px;text-align:right' }), info = el('div', { style: 'color:#90a4ae;margin-top:3px' });
+    const box = el('div', { style: 'margin:6px 0' }, el('label', {}, on, ' Możliwość bicia potworów (ustawienie tej postaci)'), el('div', { style: 'margin-top:4px' }, 'Poziom względem mojego: ', r, ' ', num), info);
+    function paint() { const v = hitGet(); on.checked = v != null; r.disabled = v == null; r.value = v == null ? -27 : v; num.textContent = (v == null ? '–' : (v > 0 ? '+' + v : String(v))); const l = safe(() => W.Engine.hero.d.lvl, 0), m = hitMin(); info.textContent = m ? ('Twój poziom: ' + l + ' → bijesz potwory od ' + m + ' lvl w górę.') : 'Wyłączone – zaznacz i ustaw, ile poziomów poniżej siebie możesz bić (np. −27).'; }
+    on.addEventListener('change', () => { if (on.checked) hitSet(Number(r.value) || -27); else hitSet(null); paint(); if (onChange) onChange(); });
+    r.addEventListener('input', () => { hitSet(Number(r.value)); paint(); if (onChange) onChange(); });
+    paint(); box.refresh = paint; return box;
+  }
+  async function mwHeroIndex() {
+    let idx = readLS('gi_lt_heroes_v2', null);
+    if (idx && idx.list && Date.now() - idx.t < DROP_TTL) return idx.list;
+    const doc = new DOMParser().parseFromString(await httpGet(MW + '/npc/heros'), 'text/html'), list = [], seen = new Set();
+    doc.querySelectorAll('a[href*="/npc/view/"]').forEach(a => {
+      const m = /\/npc\/view\/(\d+)\/?([^\/?#]*)/.exec(a.getAttribute('href') || ''), t = (a.textContent || '').replace(/\s+/g, ' ').trim(), lm = /^(.*?)\s*\((\d+)\s*lvl\)/i.exec(t);
+      if (!m || !lm || seen.has(m[1])) return; seen.add(m[1]); let im = ''; try { const rw = a.closest('tr') || a.parentElement, ie = rw && rw.querySelector('img'), sr = ie && (ie.getAttribute('data-src') || ie.getAttribute('src') || ''); if (sr) im = new URL(sr, MW + '/').href; } catch (e) { /* */ }
+      list.push({ id: m[1], name: lm[1].trim(), lvl: Number(lm[2]), url: MW + '/npc/view/' + m[1] + '/' + m[2], img: im });
+    });
+    if (list.length) writeLS('gi_lt_heroes_v2', { t: Date.now(), list });
+    return list;
+  }
+
+  // ===== Poszukiwacz herosów: lista respawnów wybranego herosa z odznaczaniem sprawdzonych =====
+  const HH_ON_KEY = 'gi_hh_on_v1', HH_ST_KEY = 'gi_hh_state_v1', HH_CFG_KEY = 'gi_hh_cfg_v1';
+  let hhEnabled = (() => { try { return localStorage.getItem(HH_ON_KEY) === '1'; } catch (e) { return false; } })();
+  function buildHeroHuntView() {
+    const cfg = Object.assign({ margin: 2, onlyHit: false, onlyMap: false }, readLS(HH_CFG_KEY, {})), saveC = () => writeLS(HH_CFG_KEY, cfg);
+    let st = readLS(HH_ST_KEY, null); if (!st || typeof st !== 'object') st = { hero: '', checked: {} }; if (!st.checked) st.checked = {};
+    const saveS = () => writeLS(HH_ST_KEY, st);
+    let heroes = [], spots = null, spotsFor = '', loading = '', found = false;
+    const sk = z => normName(z.map) + '|' + z.x + '|' + z.y;
+    const flt = isolate(el('input', { type: 'text', placeholder: 'Szukaj herosa…', style: 'width:100%;box-sizing:border-box;padding:4px 6px;border-radius:4px;border:1px solid #555;background:#111;color:#eee;font-size:12px' }));
+    const sel = isolate(el('select', { style: 'width:100%;margin-top:4px;padding:3px;background:#111;color:#eee;border:1px solid #555;border-radius:4px;font-size:12px' }));
+    const info = el('div', { style: 'margin:6px 0 4px;color:#90a4ae;font-size:11px;min-height:14px' }), listBox = el('div', { style: 'max-height:42vh;overflow:auto' });
+    const bar = el('div', { style: 'display:flex;gap:6px;margin-top:6px;flex-wrap:wrap' });
+    const root = el('div', { style: 'padding:8px;min-width:250px;font-size:12px;color:#e8e8e8' }, flt, sel, info, listBox, bar);
+    const curHero = () => heroes.find(h => h.id === st.hero) || null;
+    function fillSel() {
+      const q = normName(flt.value), hm = cfg.onlyHit ? hitMin() : null;
+      const arr = heroes.filter(h => (!q || normName(h.name).includes(q)) && (!hm || h.lvl >= hm)).sort((a, b) => a.lvl - b.lvl);
+      sel.replaceChildren(el('option', { value: '', textContent: arr.length ? '— wybierz herosa —' : 'Brak herosów' }), ...arr.map(h => el('option', { value: h.id, textContent: h.name + ' (' + h.lvl + ')', selected: h.id === st.hero })));
+    }
+    async function loadSpots() {
+      const h = curHero(); if (!h) { spots = null; spotsFor = ''; return; }
+      if (spotsFor === h.id && spots) return; loading = h.id; spots = null; render();
+      try { const d = await mwNpc(h); if (loading !== h.id) return; spots = (d.spots || []).filter(z => z.map); spotsFor = h.id; } catch (e) { spots = []; spotsFor = h.id; info.textContent = 'Błąd pobierania respawnów: ' + String(e && e.message || e); }
+      loading = ''; render();
+    }
+    sel.addEventListener('change', () => { st.hero = sel.value; saveS(); found = false; spots = null; spotsFor = ''; loadSpots(); render(); });
+    flt.addEventListener('input', fillSel);
+    const chk = () => (st.checked[st.hero] = st.checked[st.hero] || {});
+    function tick() {
+      if (!hhEnabled || !root.isConnected || !spots || !spots.length || inBattle()) return;
+      const md = safe(() => W.Engine.map.d, null), hd = safe(() => W.Engine.hero.d, null), h = curHero(); if (!md || !hd || !h) return;
+      const mine = spots.filter(z => normName(z.map) === normName(md.name)); if (!mine.length) { found = false; return; }
+      const npcs = safe(() => W.Engine.npcs.check(), null) || {}; found = Object.values(npcs).some(wo => { const n = wo && wo.d; return n && normName(n.nick || '') === normName(h.name); });
+      if (found) return;
+      const co = camOff(), gc = document.querySelector('#GAME_CANVAS'), cw = gc ? gc.width : 0, ch = gc ? gc.height : 0, m = Number(cfg.margin) || 0; let ch0 = false; const c = chk();
+      mine.forEach(z => {
+        let vis; if (co && cw) { const sx = z.x * 32 + 16 - co[0], sy = (z.y + 1) * 32 - co[1]; vis = sx >= m * 32 && sx <= cw - m * 32 && sy >= m * 32 && sy <= ch - m * 32; } else { vis = Math.abs(z.x - hd.x) <= 10 - m && Math.abs(z.y - hd.y) <= 7 - m; }
+        if (vis && !c[sk(z)]) { c[sk(z)] = Date.now(); ch0 = true; }
+      });
+      if (ch0) { saveS(); render(); }
+    }
+    function render() {
+      const h = curHero(); listBox.replaceChildren(); bar.replaceChildren();
+      if (!h) { info.textContent = heroes.length ? 'Wybierz herosa z listy.' : 'Wczytuję listę herosów…'; return; }
+      if (!spots) { info.textContent = 'Wczytuję respawny…'; return; }
+      if (!spots.length) { info.textContent = 'MargoWorld nie podaje miejsc respawnu tego herosa.'; return; }
+      const c = chk(), md = safe(() => W.Engine.map.d, null), hd = safe(() => W.Engine.hero.d, null), done = spots.filter(z => c[sk(z)]).length;
+      info.textContent = h.name + ' (' + h.lvl + ') – sprawdzone ' + done + '/' + spots.length + (found ? ' · 🟢 HEROS JEST NA TEJ MAPIE!' : '');
+      const byMap = new Map(); spots.forEach(z => { if (!byMap.has(z.map)) byMap.set(z.map, []); byMap.get(z.map).push(z); });
+      const curN = md ? normName(md.name) : '', maps = [...byMap.keys()].sort((a, b) => (normName(b) === curN) - (normName(a) === curN));
+      let nearest = null; if (md && hd) { let bd = 1e9; (byMap.get(maps.find(m => normName(m) === curN)) || []).forEach(z => { if (c[sk(z)]) return; const d = Math.hypot(z.x - hd.x, z.y - hd.y); if (d < bd) { bd = d; nearest = z; } }); }
+      maps.forEach(mn => {
+        const arr = byMap.get(mn), isCur = normName(mn) === curN; if (cfg.onlyMap && !isCur) return;
+        const n = arr.filter(z => c[sk(z)]).length;
+        listBox.append(el('div', { style: 'margin:6px 0 2px;font-weight:bold;color:' + (isCur ? '#ffd54f' : n === arr.length ? '#66bb6a' : '#cfd8dc') }, (isCur ? '📍 ' : '') + mn + ' (' + n + '/' + arr.length + ')'));
+        arr.forEach(z => {
+          const ok = !!c[sk(z)], dist = isCur && hd ? Math.round(Math.hypot(z.x - hd.x, z.y - hd.y)) : null, isN = z === nearest;
+          const row = el('div', { style: 'display:flex;gap:6px;align-items:center;padding:2px 6px;cursor:pointer;border-radius:3px;' + (isN ? 'background:rgba(255,213,79,.15);' : '') + (ok ? 'color:#66bb6a;text-decoration:line-through;opacity:.8' : '') },
+            el('span', { style: 'width:14px' }, ok ? '✔' : '○'), el('span', { style: 'flex:1' }, '(' + z.x + ', ' + z.y + ')' + (isN ? '  ← najbliższy' : '')), dist != null ? el('span', { style: 'color:#90a4ae;font-size:11px' }, dist + ' kr.') : '');
+          row.title = 'Kliknij, aby ręcznie odznaczyć / zaznaczyć'; row.addEventListener('click', () => { if (c[sk(z)]) delete c[sk(z)]; else c[sk(z)] = Date.now(); saveS(); render(); });
+          listBox.append(row);
+        });
+      });
+      bar.append(el('button', { textContent: 'Wyczyść postęp', onclick: () => { st.checked[st.hero] = {}; saveS(); render(); } }), el('button', { textContent: cfg.onlyMap ? 'Pokaż wszystkie mapy' : 'Tylko bieżąca mapa', onclick: () => { cfg.onlyMap = !cfg.onlyMap; saveC(); render(); } }));
+    }
+    setInterval(() => { try { tick(); } catch (e) { /* */ } }, 400);
+    setInterval(() => { try { if (hhEnabled && root.isConnected && spots) render(); } catch (e) { /* */ } }, 1500);
+    mwHeroIndex().then(l => { heroes = l || []; fillSel(); loadSpots(); render(); }).catch(() => { info.textContent = 'Nie udało się pobrać listy herosów z MargoWorld.'; });
+    root.refreshList = () => { fillSel(); };
+    const hc = hitControl(() => { fillSel(); });
+    root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' }, el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Wybierz herosa, a okno pokaże jego respawny z MargoWorld. Gdy podczas chodzenia respawn znajdzie się na twoim ekranie, a herosa tam nie ma, zostanie odznaczony. Postęp jest zapamiętywany.'),
+      uiRng(cfg, 'margin', 'Margines od krawędzi ekranu (kafle)', 0, 8, 1, saveC), uiChk(cfg, 'onlyHit', 'Pokaż tylko herosów, których mogę bić', saveC, fillSel), hc);
+    return root;
+  }
+
   // typy potworów wprost z formularza MargoWorld (select „wt”) – etykiety i wartości zawsze zgodne z serwisem
   let MW_WT_P = null;
   function mwWtOptions() {
@@ -4972,9 +5079,10 @@
   function buildSearchView() {
     const RK = [['', 'Wszystko', '#cfd8dc'], ['elita', 'Elity', '#8bc34a'], ['heros', 'Herosi', '#c39bff'], ['tytan', 'Tytani', '#ef5350'], ['kolos', 'Kolosy', '#ff5252']];
     const rankOf = r => /tytan/.test(r) ? 'tytan' : /kolos/.test(r) ? 'kolos' : /heros/.test(r) ? 'heros' : /elit/.test(r) ? 'elita' : '';
-    const filtersOn = () => tab === 'npc' && !!(wtOpts && wtOpts.length && rank || lvMin || lvMax);
+    const effMin = () => { const h = hitOnly ? hitMin() : null; return String(Math.max(Number(lvMin) || 0, h || 0) || ''); };
+    const filtersOn = () => tab === 'npc' && !!(wtOpts && wtOpts.length && rank || effMin() || lvMax);
     const rankCol = r => (RK.find(x => x[0] === rankOf(r)) || [])[2] || '#cfd8dc';
-    let tab = 'npc', rank = '', wtOpts = null, lvMin = '', lvMax = '', seq = 0, timer = 0, serverTok = '', serverList = [], serverFull = false, shown = [];
+    let tab = 'npc', rank = '', wtOpts = null, lvMin = '', lvMax = '', hitOnly = !!readLS('gi_sr_hit_v1', false), seq = 0, timer = 0, serverTok = '', serverList = [], serverFull = false, shown = [];
     const sCache = new Map();
     const inp = el('input', { type: 'text', placeholder: 'Szukaj: nazwa lub fraza (np. „pan nico”, „205”)…', style: 'width:100%;box-sizing:border-box;padding:6px 8px;border-radius:5px;border:1px solid #555;background:#111;color:#eee;font-size:13px', autocomplete: 'off', spellcheck: 'false' });
     isolate(inp);
@@ -4983,12 +5091,17 @@
     const chips = el('div', { style: 'display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px' });
     const mkLv = (ph, set) => { const i = isolate(el('input', { type: 'number', min: 1, max: 600, placeholder: ph, style: 'width:64px;padding:3px 5px;border-radius:4px;border:1px solid #555;background:#111;color:#eee;font-size:12px' })); let tm = 0; i.addEventListener('input', () => { set(i.value.replace(/\D/g, '')); clearTimeout(tm); tm = setTimeout(() => run(true), 350); }); return i; };
     const lvRow = el('div', { style: 'display:flex;align-items:center;gap:6px;margin-bottom:6px;color:#90a4ae;font-size:11px' }, 'Poziom od', mkLv('min', v => { lvMin = v; }), 'do', mkLv('max', v => { lvMax = v; }));
+    const hitChk = isolate(el('input', { type: 'checkbox', checked: hitOnly })), hitLbl = el('span');
+    const hitRow = el('label', { style: 'display:block;margin-bottom:6px;font-size:11px;color:#b0bec5' }, hitChk, ' ', hitLbl);
+    const paintHit = () => { const m = hitMin(); hitLbl.textContent = m ? 'Tylko potwory, które mogę bić (od ' + m + ' lvl)' : 'Tylko potwory, które mogę bić (ustaw w ustawieniach okna)'; hitRow.style.display = tab === 'npc' ? '' : 'none'; };
+    hitChk.addEventListener('change', () => { hitOnly = hitChk.checked; writeLS('gi_sr_hit_v1', hitOnly); run(true); });
     const status = el('div', { style: 'color:#90a4ae;font-size:11px;min-height:14px;margin-bottom:4px' });
     const list = el('div', { style: 'max-height:46vh;overflow:auto' });
-    const root = el('div', { style: 'padding:8px;min-width:300px;font-size:12px;color:#e8e8e8' }, inp, tabs, chips, lvRow, status, list);
+    const root = el('div', { style: 'padding:8px;min-width:300px;font-size:12px;color:#e8e8e8' }, inp, tabs, chips, lvRow, hitRow, status, list);
+    root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' }, el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Ustaw, ile poziomów poniżej siebie możesz bić na swoim świecie. Potem w oknie wyszukiwarki zaznacz „Tylko potwory, które mogę bić”.'), hitControl(() => { paintHit(); if (hitOnly) run(true); }));
     function paintTabs() {
       tabs.querySelectorAll('button').forEach(b => { const on = b.dataset.k === tab; b.style.background = on ? '#3a3a1a' : '#1b1b1b'; b.style.borderColor = on ? '#d9b13a' : '#555'; });
-      lvRow.style.display = tab === 'npc' ? 'flex' : 'none'; chips.replaceChildren(); if (tab !== 'npc') return;
+      paintHit(); lvRow.style.display = tab === 'npc' ? 'flex' : 'none'; chips.replaceChildren(); if (tab !== 'npc') return;
       const CH = (wtOpts && wtOpts.length) ? [['', 'Wszystko', '#cfd8dc']].concat(wtOpts.map(o => [o.v, o.t, (RK.find(x => x[0] === rankOf(o.t.toLowerCase())) || [])[2] || '#cfd8dc'])) : RK;
       CH.forEach(([k, t, c]) => { const b = el('button', { textContent: t, style: 'padding:2px 8px;cursor:pointer;border-radius:10px;font-size:11px;border:1px solid ' + c + ';background:' + (rank === k ? c : 'transparent') + ';color:' + (rank === k ? '#111' : c) }); b.addEventListener('click', () => { rank = k; paintTabs(); if (wtOpts && wtOpts.length) run(true); else render(); }); chips.append(b); });
     }
@@ -5013,7 +5126,7 @@
     function render() {
       const t = toks(inp.value); list.replaceChildren();
       if (!t.length && !filtersOn()) { status.textContent = 'Wpisz fragment nazwy albo wybierz typ / przedział poziomów.'; return; }
-      let arr = serverList.filter(r => matches(r, t)); if (tab === 'npc' && rank && !(wtOpts && wtOpts.length)) arr = arr.filter(r => rankOf(r.rank) === rank);
+      let arr = serverList.filter(r => matches(r, t)); if (tab === 'npc' && effMin()) arr = arr.filter(r => (r.lvl || 0) >= Number(effMin())); if (tab === 'npc' && rank && !(wtOpts && wtOpts.length)) arr = arr.filter(r => rankOf(r.rank) === rank);
       arr.sort((a, b) => { const an = normName(a.name), bn = normName(b.name), q = t.join(' '); return (an.startsWith(q) ? 0 : 1) - (bn.startsWith(q) ? 0 : 1) || (b.lvl || 0) - (a.lvl || 0); });
       shown = arr.slice(0, 80);
       status.textContent = arr.length ? ('Wyniki: ' + arr.length + (serverFull ? ' (lista z serwisu jest ucięta – doprecyzuj frazę)' : '')) : (serverTok === '…' ? 'Szukam…' : 'Brak wyników.');
@@ -5055,11 +5168,11 @@
     async function run(force) {
       const t = toks(inp.value); const my = ++seq;
       if (filtersOn()) {
-        const tk = t.length ? longest(t) : '', fk = 'npcf|' + [tk, wtOpts && wtOpts.length ? rank : '', lvMin, lvMax].join('\u0001'), cc = sCache.get(fk);
+        const tk = t.length ? longest(t) : '', fk = 'npcf|' + [tk, wtOpts && wtOpts.length ? rank : '', effMin(), lvMax].join('\u0001'), cc = sCache.get(fk);
         if (!force && fk === serverTok) { render(); return; }
         if (cc) { serverTok = fk; serverList = cc.list; serverFull = cc.full; render(); return; }
         status.textContent = 'Szukam…';
-        try { const r = await fetchServer([tk, wtOpts && wtOpts.length ? rank : '', lvMin, lvMax].join('\u0001'), 'npcf'); if (my !== seq) return; sCache.set(fk, r); serverTok = fk; serverList = r.list; serverFull = r.full; render(); }
+        try { const r = await fetchServer([tk, wtOpts && wtOpts.length ? rank : '', effMin(), lvMax].join('\u0001'), 'npcf'); if (my !== seq) return; sCache.set(fk, r); serverTok = fk; serverList = r.list; serverFull = r.full; render(); }
         catch (e) { if (my !== seq) return; status.textContent = 'Błąd wyszukiwania: ' + String(e && e.message || e); }
         return;
       }
@@ -5165,7 +5278,7 @@
       const raw = safe(() => W.Engine.npcs.check(), null) || {}, out = [];
       Object.values(raw).forEach(wo => { const n = (wo && wo.d) ? wo.d : wo; if (!n || typeof n.x !== 'number' || typeof n.y !== 'number') return; out.push({ id: n.id != null ? n.id : n.x + ',' + n.y, nick: n.nick || '', x: n.x, y: n.y, wt: n.wt || 0, grp: Number(n.grp) || 0, lvl: n.lvl || 0, w: (wo && typeof wo.draw === 'function') ? wo : null }); });
       list = out;
-      out.forEach(o => { if (o.w && !o.w.draw.__giDW) { let need = false; hookPreds.forEach(fn => { if (!need && fn(o)) need = true; }); if (need) hookDraw(o.w, b => { const h = safe(() => W.Engine.hero, null); let rx = Number(h && h.rx), ry = Number(h && h.ry); const hd = h && h.d; if (hd && (!(rx > 0 && ry > 0) || Math.abs(rx - hd.x) > 2)) { if (rx > 0 && Math.abs(rx / 32 - hd.x) <= 2) { rx /= 32; ry /= 32; } else { rx = hd.x; ry = hd.y; } } boxes.set(String(o.id), { b, t: performance.now(), rx, ry }); sched(); }); } });
+      out.forEach(o => { if (o.w && !hasHk(o.w, 'mo')) { let need = false; hookPreds.forEach(fn => { if (!need && fn(o)) need = true; }); if (need) hookDraw(o.w, b => { const h = safe(() => W.Engine.hero, null); let rx = Number(h && h.rx), ry = Number(h && h.ry); const hd = h && h.d; if (hd && (!(rx > 0 && ry > 0) || Math.abs(rx - hd.x) > 2)) { if (rx > 0 && Math.abs(rx / 32 - hd.x) <= 2) { rx /= 32; ry /= 32; } else { rx = hd.x; ry = hd.y; } } boxes.set(String(o.id), { b, t: performance.now(), rx, ry }); sched(); }, 'mo'); } });
       boxes.forEach((v, k) => { if (now - v.t > 5000) { boxes.delete(k); rels.delete(k); } });
     }
     function paint() {
@@ -5600,8 +5713,9 @@
   const NK_ON_KEY = 'gi_nk_on_v1', NK_CFG_KEY = 'gi_nk_cfg_v1';
   let nkEnabled = (() => { try { return localStorage.getItem(NK_ON_KEY) === '1'; } catch (e) { return false; } })();
   // Nicki nad głowami: etykiety z nickiem (i poziomem) nad innymi graczami na mapie – czysto informacyjne, rysowane na własnej nakładce
+  const NK_PROF = { w: ['Woj', 'Wojownik', '#ff8a65'], m: ['Mag', 'Mag', '#82b1ff'], p: ['Pal', 'Paladyn', '#fff176'], t: ['Tro', 'Tropiciel', '#a5d6a7'], h: ['Łow', 'Łowca', '#80deea'], b: ['Tan', 'Tancerz ostrzy', '#ce93d8'] };
   function buildNicksView() {
-    const cfg = Object.assign({ size: 13, lvl: true, own: false, offY: 0, col: '#ffffff', lvlCol: '#ffd54f', bg: true, top: false, cClan: '#69f0ae', cEnemy: '#ff5252', cGroup: '#40c4ff', cFriend: '#ffd740', cOwn: '#80d8ff' }, readLS(NK_CFG_KEY, {}));
+    const cfg = Object.assign({ prof: true, profStyle: 'short', profCol: true, size: 13, lvl: true, own: false, offY: 0, col: '#ffffff', lvlCol: '#ffd54f', bg: true, top: false, cClan: '#69f0ae', cEnemy: '#ff5252', cGroup: '#40c4ff', cFriend: '#ffd740', cOwn: '#80d8ff' }, readLS(NK_CFG_KEY, {}));
     const save = () => writeLS(NK_CFG_KEY, cfg);
     let cv = null, ctx = null, raf = 0, last = 0, info = '', relSeen = {}, sample = null; const dom = {};
     const relOf = (o, d, hd) => {
@@ -5624,7 +5738,7 @@
     };
     const seen = new Map(); let hooked = 0;
     const hookAll = (list, E) => {
-      list.forEach(o => { try { const id = String((o.d && o.d.id) != null ? o.d.id : o.id); if (!o || typeof o.draw !== 'function' || o.draw.__giDW) return; if (hookDraw(o, b => { seen.set(id, { b, t: performance.now() }); })) hooked++; } catch (e) { /* */ } });
+      list.forEach(o => { try { const id = String((o.d && o.d.id) != null ? o.d.id : o.id); if (!o || typeof o.draw !== 'function' || hasHk(o, 'nk')) return; if (hookDraw(o, b => { seen.set(id, { b, t: performance.now() }); }, 'nk')) hooked++; } catch (e) { /* */ } });
       if (cfg.own) hookHero();
     };
     setInterval(() => { try { if (!nkEnabled) return; const E = W.Engine; hookAll(Object.values(safe(() => E.others.check(), null) || safe(() => E.others.list, null) || {}), E); const nw = performance.now(); seen.forEach((v, k) => { if (nw - v.t > 5000) seen.delete(k); }); } catch (e) { /* */ } }, 500);
@@ -5659,12 +5773,13 @@
         const sn = o.own ? (HERO_SEEN.b ? { b: HERO_SEEN.b, t: HERO_SEEN.t } : null) : seen.get(String(d.id != null ? d.id : o.id)); if (!sn || performance.now() - sn.t > 450) return;
         const bx = sn.b, scb = r.width / (bx.cw || gw), px = r.left + bx.x * scb, py = r.top + bx.top * scb + 50 * sc;
         if (px < r.left - 40 || px > r.right + 40 || py < r.top - 10 || py > r.bottom + 60) return;
-        const name = String(d.nick), lv = cfg.lvl && d.lvl ? ' ' + d.lvl + 'lv' : '';
-        const y = py - 50 * sc - 4 + (Number(cfg.offY) || 0), w1 = ctx.measureText(name).width, w2 = lv ? ctx.measureText(lv).width : 0, tw = w1 + w2, x0 = px - tw / 2;
+        const name = String(d.nick), lv = cfg.lvl && d.lvl ? ' ' + d.lvl + 'lv' : '', pk = String(d.prof || '').toLowerCase(), pn = NK_PROF[pk], pt = (cfg.prof && pn) ? ' ' + (cfg.profStyle === 'letter' ? '[' + pk.toUpperCase() + ']' : cfg.profStyle === 'full' ? '[' + pn[1] + ']' : '[' + pn[0] + ']') : '';
+        const y = py - 50 * sc - 4 + (Number(cfg.offY) || 0), w1 = ctx.measureText(name).width, wp = pt ? ctx.measureText(pt).width : 0, w2 = lv ? ctx.measureText(lv).width : 0, tw = w1 + wp + w2, x0 = px - tw / 2;
         if (cfg.bg) { ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(x0 - 4, y - fs, tw + 8, fs + 4); }
         ctx.textAlign = 'left'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.lineJoin = 'round';
         ctx.strokeText(name, x0, y); const rl = o.own ? 'own' : relOf(o, d, hd); relSeen[rl] = (relSeen[rl] || 0) + 1; ctx.fillStyle = rl === 'own' ? cfg.cOwn : rl === 'enemy' ? cfg.cEnemy : rl === 'clan' ? cfg.cClan : rl === 'group' ? cfg.cGroup : rl === 'friend' ? cfg.cFriend : cfg.col; ctx.fillText(name, x0, y);
-        if (lv) { ctx.strokeText(lv, x0 + w1, y); ctx.fillStyle = cfg.lvlCol; ctx.fillText(lv, x0 + w1, y); }
+        if (pt) { ctx.strokeText(pt, x0 + w1, y); ctx.fillStyle = cfg.profCol ? pn[2] : cfg.lvlCol; ctx.fillText(pt, x0 + w1, y); }
+        if (lv) { ctx.strokeText(lv, x0 + w1 + wp, y); ctx.fillStyle = cfg.lvlCol; ctx.fillText(lv, x0 + w1 + wp, y); }
         n++;
       });
       ctx.restore(); info = 'graczy: ' + n + ', podpięte rysowanie: ' + hooked + ', widziane: ' + seen.size + ', relacje ' + JSON.stringify(relSeen) + ', mapa ' + mx + 'x' + my + ', bohater ' + htx + ',' + hty;
@@ -5679,7 +5794,7 @@
     root.apply = () => { if (!nkEnabled && cv) cv.style.display = 'none'; };
     root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' },
       el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Pokazuje nicki innych graczy nad ich postaciami na mapie. Czysto informacyjne – nic nie klika ani nie wysyła.'),
-      mkC('lvl', 'Pokazuj poziom'), mkC('top', 'Rysuj nad wszystkim (jeśli nicków nie widać)'), mkC('own', 'Pokazuj też mój nick'), mkC('bg', 'Ciemne tło pod napisem'),
+      mkC('lvl', 'Pokazuj poziom'), mkC('prof', 'Pokazuj skrót profesji'), mkC('profCol', 'Koloruj profesję'), uiSel(cfg, 'profStyle', 'Zapis profesji', [['short', 'trzy litery (Woj, Mag…)'], ['letter', 'jedna litera (W, M…)'], ['full', 'pełna nazwa']], save), mkC('top', 'Rysuj nad wszystkim (jeśli nicków nie widać)'), mkC('own', 'Pokazuj też mój nick'), mkC('bg', 'Ciemne tło pod napisem'),
       el('div', { style: 'margin-top:6px' }, 'Rozmiar: ', sz), el('div', { style: 'margin-top:6px' }, 'Wysokość (przesunięcie): ', oy), el('div', { style: 'margin-top:8px;font-weight:bold' }, 'Kolory nicków'), colRow('Neutralny', 'col'), colRow('Klanowicz', 'cClan'), colRow('Wrogi (klan/gracz)', 'cEnemy'), colRow('Grupa', 'cGroup'), colRow('Sojusznik / znajomy', 'cFriend'), colRow('Mój nick', 'cOwn'),
       el('button', { textContent: '🔍 Diagnoza', style: 'margin-top:8px', onclick: () => { out.value = 'Nicki: ' + (nkEnabled ? 'włączone' : 'wyłączone') + '\n' + info + (sample ? '\npola gracza: ' + Object.keys(sample.d || sample).join(',') + '\nrelation=' + String((sample.d || sample).relation) + ' clan=' + String((sample.d || sample).clan) : ''); out.style.display = 'block'; out.select(); } }), out);
     return root;
@@ -7124,6 +7239,7 @@
     const qtView = safeView('Podgląd questów', buildQuestView);
     const qtWin = (() => { try { return makeFloatWindow({ id: 'gi-qt-win', title: 'Podgląd questów', key: 'gi_win_qt_v1', content: qtView, width: 320, top: 160, mini: true, autoSize: true }); } catch (err) { log('błąd okna questów', err); return { el: el('div'), toggle() {}, restore() {}, setOpen() {} }; } })();
     const srView = safeView('Wyszukiwarka MargoWorld', buildSearchView);
+    const srSetWin = mkSetWin('gi-sr-set', 'Ustawienia – Wyszukiwarka MargoWorld', 'gi_win_srset_v1', srView.settingsBox || el('div'), 140);
     const srWin = (() => { try { return makeFloatWindow({ id: 'gi-sr-win', title: 'Wyszukiwarka MargoWorld', key: 'gi_win_sr_v1', content: srView, width: 360, top: 120, mini: true, autoSize: true }); } catch (err) { log('błąd okna wyszukiwarki', err); return { el: el('div'), toggle() {}, restore() {}, setOpen() {} }; } })();
     const waView = safeView('Kto jest na mapie', buildWhoView);
     const waWin = (() => { try { return makeFloatWindow({ id: 'gi-wa-win', title: 'Kto jest na mapie', key: 'gi_win_wa_v1', content: waView, width: 280, top: 200, mini: true, autoSize: true }); } catch (err) { log('błąd okna listy graczy', err); return { el: el('div'), toggle() {}, restore() {}, setOpen() {} }; } })();
@@ -7138,6 +7254,9 @@
     const xpView = safeView('Tempo expienia', buildExpPaceView);
     const xpWin = (() => { try { return makeFloatWindow({ id: 'gi-xp-win', title: 'Tempo expienia', key: 'gi_win_xp_v1', content: xpView, width: 250, top: 200, mini: true, autoSize: true }); } catch (err) { log('błąd okna expa', err); return { el: el('div'), toggle() {}, restore() {}, setOpen() {} }; } })();
     const xpSetWin = mkSetWin('gi-xp-set', 'Ustawienia – Tempo expienia', 'gi_win_xpset_v1', xpView.settingsBox || el('div'), 330);
+    const hhView = safeView('Poszukiwacz herosów', buildHeroHuntView);
+    const hhWin = (() => { try { return makeFloatWindow({ id: 'gi-hh-win', title: 'Poszukiwacz herosów', key: 'gi_win_hh_v1', content: hhView, width: 290, top: 150, mini: true, autoSize: true }); } catch (err) { log('błąd okna herosów', err); return { el: el('div'), toggle() {}, restore() {}, setOpen() {} }; } })();
+    const hhSetWin = mkSetWin('gi-hh-set', 'Ustawienia – Poszukiwacz herosów', 'gi_win_hhset_v1', hhView.settingsBox || el('div'), 330);
     const qtSetWin = mkSetWin('gi-qt-set', 'Ustawienia – Podgląd questów', 'gi_win_qtset_v1', qtView.settingsBox || el('div'), 330);
     const ltView = safeView('Łupy bossów na mapie', buildLootView);
     const ltSetWin = mkSetWin('gi-lt-set', 'Ustawienia – Łupy bossów na mapie', 'gi_win_ltset_v1', ltView.settingsBox || el('div'), 330);
@@ -7243,6 +7362,7 @@
         isOn: () => ltEnabled,
         setOn: v => { ltEnabled = v; try { localStorage.setItem(LT_ON_KEY, v ? '1' : '0'); } catch (e) {} if (ltView.apply) ltView.apply(); if (!v) ltSetWin.setOpen(false); } },
       { id: 'search', icon: '🔎', title: 'Wyszukiwarka MargoWorld', desc: 'Okno z wyszukiwarką potworów i przedmiotów po fragmentach nazw i frazach (np. „pan nico”). Pokazuje łupy z podglądem jak w grze, czasy i miejsca respawnu. Dane z MargoWorld, tylko informacja.', view: el('div'), action: () => { if (srEnabled) srWin.toggle(); },
+        settings: () => srSetWin.toggle(),
         isOn: () => srEnabled,
         setOn: v => { srEnabled = v; try { localStorage.setItem(SR_ON_KEY, v ? '1' : '0'); } catch (e) {} if (v) { srWin.setOpen(true); if (srView.focusInput) setTimeout(srView.focusInput, 150); } else srWin.setOpen(false); } },
       { id: 'whohere', icon: '👥', title: 'Kto jest na mapie', desc: 'Okno z listą graczy na twojej mapie: kolor relacji (wróg, grupa, klan, przyjaciel), poziom, profesja i odległość. Tylko odczyt danych z gry.', view: el('div'), action: () => { if (waEnabled) waWin.toggle(); },
@@ -7272,7 +7392,11 @@
       { id: 'exppace', icon: '📈', title: 'Tempo expienia', desc: 'Exp na godzinę z ruchomego okna (5–60 min), postęp poziomu, szacowany czas do następnego poziomu i podsumowanie sesji. Tylko odczyt danych z gry.', view: el('div'), action: () => { if (xpEnabled) xpWin.toggle(); },
         settings: () => xpSetWin.toggle(),
         isOn: () => xpEnabled,
-        setOn: v => { xpEnabled = v; try { localStorage.setItem(XP_ON_KEY, v ? '1' : '0'); } catch (e) {} if (v) xpWin.setOpen(true); else { xpWin.setOpen(false); xpSetWin.setOpen(false); } } }
+        setOn: v => { xpEnabled = v; try { localStorage.setItem(XP_ON_KEY, v ? '1' : '0'); } catch (e) {} if (v) xpWin.setOpen(true); else { xpWin.setOpen(false); xpSetWin.setOpen(false); } } },
+      { id: 'herohunt', icon: '🧭', title: 'Poszukiwacz herosów', desc: 'Wybierasz herosa z listy, a okienko pokazuje jego respawny z MargoWorld. Gdy podczas chodzenia respawn wejdzie na ekran, a herosa tam nie ma, zostaje odznaczony, więc żadnego nie ominiesz. Opcja filtra „mogę bić” według poziomu.', view: el('div'), action: () => { if (hhEnabled) hhWin.toggle(); },
+        settings: () => hhSetWin.toggle(),
+        isOn: () => hhEnabled,
+        setOn: v => { hhEnabled = v; try { localStorage.setItem(HH_ON_KEY, v ? '1' : '0'); } catch (e) {} if (v) hhWin.setOpen(true); else { hhWin.setOpen(false); hhSetWin.setOpen(false); } } }
     ];
 
     const WIN_KEY = 'gi_win_v1';
@@ -7475,13 +7599,14 @@
       if (panel.style.display === 'block' && typeof win.x === 'number') placePanel(win.x, win.y);
     });
 
-    document.body.append(btn, panel, imgSetWin.el, respWin.el, dropsWin.el, relogWin.el, respSetWin.el, dropsSetWin.el, relogSetWin.el, auraSetWin.el, haSetWin.el, chSetWin.el, lgSetWin.el, upSetWin.el, nkSetWin.el, kcWin.el, kcSetWin.el, rdWin.el, rdSetWin.el, qtWin.el, qtSetWin.el, ltSetWin.el, srWin.el, waWin.el, waSetWin.el, pmWin.el, pmSetWin.el, xpWin.el, xpSetWin.el, e2SetWin.el, ghSetWin.el, mbSetWin.el, boSetWin.el, ksWin.el, ksSetWin.el, pcSetWin.el, ifSetWin.el, bgSetWin.el, dmSetWin.el, flameSetWin.el, gtSetWin.el);
+    document.body.append(btn, panel, imgSetWin.el, respWin.el, dropsWin.el, relogWin.el, respSetWin.el, dropsSetWin.el, relogSetWin.el, auraSetWin.el, haSetWin.el, chSetWin.el, lgSetWin.el, upSetWin.el, nkSetWin.el, kcWin.el, kcSetWin.el, rdWin.el, rdSetWin.el, qtWin.el, qtSetWin.el, ltSetWin.el, srWin.el, waWin.el, waSetWin.el, pmWin.el, pmSetWin.el, hhWin.el, hhSetWin.el, srSetWin.el, xpWin.el, xpSetWin.el, e2SetWin.el, ghSetWin.el, mbSetWin.el, boSetWin.el, ksWin.el, ksSetWin.el, pcSetWin.el, ifSetWin.el, bgSetWin.el, dmSetWin.el, flameSetWin.el, gtSetWin.el);
     respWin.restore();
     if (rdEnabled) rdWin.restore();
     if (qtEnabled) qtWin.restore();
     if (srEnabled) srWin.restore();
     if (waEnabled) waWin.restore();
     if (pmEnabled) pmWin.restore();
+    if (hhEnabled) hhWin.restore();
     if (xpEnabled) xpWin.restore();
     [e2View, ghView, mbView, boView].forEach(v => { try { if (v.apply) v.apply(); } catch (e) { /* */ } });
     applyResp();
@@ -7518,7 +7643,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.182.0');
+    log('Załadowano v2.184.0');
   }
 
   let tries = 0;
