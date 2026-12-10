@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.157.0
+// @version      2.158.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -4260,12 +4260,13 @@
     const head = el('div', { style: 'font-size:11px;color:#90a4ae;padding:2px 4px' });
     const list = el('div', { style: 'min-width:230px' });
     const root = el('div', { style: 'padding:4px;font-size:12px' }, head, list);
-    let sig = '', refs = [];
+    let sig = '', refs = [], dbg = {};
     function scan() {
       const raw = safe(() => W.Engine.npcs.check(), null), h = safe(() => W.Engine.hero.d, null);
       if (!raw || !h || typeof h.x !== 'number') return null;
-      const out = [];
+      const out = []; dbg = { npc: 0, zWt: 0, wtPrzyklad: [] };
       Object.values(raw).map(n => (n && n.d) ? n.d : n).forEach(n => {
+        if (n && n.nick) { dbg.npc++; if (n.wt >= 1) dbg.zWt++; if (dbg.wtPrzyklad.length < 4) dbg.wtPrzyklad.push(n.nick + ':' + n.wt); }
         if (!n || !n.nick || typeof n.x !== 'number' || !(n.wt >= 1)) return;
         const tag = TAG_BY_CAT[catByWt(n.wt)] || (n.wt >= 120 ? 'K' : ''); if (!tag || cfg[tag] === false) return;
         out.push({ k: n.nick + '|' + n.x + '|' + n.y, nick: n.nick, lvl: n.lvl || 0, tag, x: n.x, y: n.y, icon: n.icon || n.img || '', wt: n.wt });
@@ -4280,7 +4281,7 @@
       const rk = { K: 6, T: 5, H: 4, E3: 3, E2: 2, E: 1 };
       out.sort((a, b) => cfg.sort === 'rank' ? (rk[b.tag] - rk[a.tag]) || a.d - b.d : a.d - b.d);
       const shown = out.slice(0, cfg.max);
-      head.textContent = (map ? map + ' · ' : '') + (out.length ? out.length + ' na mapie' : 'brak elit i herosów na mapie');
+      head.textContent = (map ? map + ' · ' : '') + (out.length ? out.length + ' na mapie' : 'brak elit i herosów na mapie') + (out.length ? '' : ' (npc: ' + dbg.npc + ', z rangą: ' + dbg.zWt + (dbg.npc && !dbg.zWt ? '; wt: ' + dbg.wtPrzyklad.join(', ') : '') + ')');
       const ns = shown.map(o => o.k).join(',');
       if (ns !== sig) {
         sig = ns; refs = []; list.replaceChildren();
@@ -6269,7 +6270,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.157.0');
+    log('Załadowano v2.158.0');
   }
 
   let tries = 0;
