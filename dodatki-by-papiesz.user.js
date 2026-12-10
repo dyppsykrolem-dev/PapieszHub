@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.180.1
+// @version      2.180.2
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -5119,7 +5119,7 @@
       const tile = 32 * sc, ux = an ? an.x : rc.width / 2 / sc, uy = an ? an.y : (rc.height / 2 + 24 * sc) / sc;
       const tx = n => Math.round(ux + (n.x - rx) * 32) * sc, tb = n => Math.round(uy + (n.y - ry) * 32) * sc;
       const g = { sc, tile, now, w: wpx, h: hpx,
-        tileRect: n => ({ x: tx(n) - tile / 2, y: tb(n) - tile, w: tile, h: tile }),
+        tileRect: n => { const bx = boxes.get(String(n.id)); if (bx && bx.b.img && now - bx.t < 90) { const b = bx.b; return { x: Math.round(b.l) * sc + b.w * sc / 2 - tile / 2, y: Math.round(b.t) * sc + b.h * sc - tile + 4 * sc, w: tile, h: tile }; } return { x: tx(n) - tile / 2, y: tb(n) - tile, w: tile, h: tile }; },
         rectOf: n => { const bx = boxes.get(String(n.id)); if (bx && bx.b.img && now - bx.t < 90) return { x: Math.round(bx.b.l) * sc, y: Math.round(bx.b.t) * sc, w: bx.b.w * sc, h: bx.b.h * sc }; if (bx && now - bx.t < 600) { const h = Math.max(tile, (bx.b.bot - bx.b.top) * sc), w = Math.max(tile, h * 0.7), bot = tb(n) + 4 * sc; return { x: tx(n) - w / 2, y: bot - h, w, h }; } return { x: tx(n) - tile / 2, y: tb(n) - tile, w: tile, h: tile }; } };
       g.sprite = n => {
         const bx = boxes.get(String(n.id)); if (!bx || !bx.b.img || now - bx.t > 90) return null; const b = bx.b;
@@ -5221,7 +5221,7 @@
           if (cfg.ring) moFrame(ctx, r, { shape: 'ellipse', line: cfg.glow ? 'glow' : 'solid', color: col, width: cfg.width, pad: 0, alpha: cfg.alpha });
           if (cfg.box || cfg.fill) moFrame(ctx, r, { shape: cfg.shape, line: cfg.glow ? 'glow' : 'solid', color: col, width: cfg.box ? cfg.width : 0, pad: 0, alpha: cfg.alpha, fill: cfg.fill ? cfg.fillA / Math.max(0.01, cfg.alpha) : 0 });
         });
-        if (cfg.label) { const r = rs.slice().sort((a, b) => a.y - b.y)[0]; ctx.save(); ctx.font = 'bold 11px Arial'; ctx.textAlign = 'center'; ctx.fillStyle = col; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.lineWidth = 3; const t = '×' + m.length; ctx.strokeText(t, r.x + r.w / 2, r.y - 3); ctx.fillText(t, r.x + r.w / 2, r.y - 3); ctx.restore(); }
+        if (cfg.label) { const r0 = m.map(n => { const sp = g.sprite(n); const t = g.tileRect(n); return sp ? { x: sp.x + sp.w / 2 - t.w / 2, y: sp.y, w: t.w, h: t.h } : t; }).sort((a, b) => a.y - b.y)[0], r = r0; ctx.save(); ctx.font = 'bold 11px Arial'; ctx.textAlign = 'center'; ctx.fillStyle = col; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.lineWidth = 3; const t = '×' + m.length; ctx.strokeText(t, r.x + r.w / 2, r.y - 3); ctx.fillText(t, r.x + r.w / 2, r.y - 3); ctx.restore(); }
       });
     }
     const root = el('div');
@@ -7451,7 +7451,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.180.1');
+    log('Załadowano v2.180.2');
   }
 
   let tries = 0;
