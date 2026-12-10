@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.154.0
+// @version      2.155.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -2404,6 +2404,7 @@
     const PRE = [['lod', 'Lodowy', 205, 55], ['szkarlat', 'Szkarłat', 2, 60], ['las', 'Leśny', 130, 45], ['fiolet', 'Fiolet', 272, 45], ['zloto', 'Złoty', 42, 70], ['roz', 'Różowy', 330, 50], ['mrok', 'Mroczny (szary)', 0, 0], ['morze', 'Morski', 190, 60], ['turkus', 'Turkusowy', 170, 55], ['limonka', 'Limonkowy', 80, 60], ['pomarancz', 'Pomarańczowy', 25, 75], ['bordo', 'Bordowy', 345, 55], ['lawenda', 'Lawendowy', 255, 35], ['mietowy', 'Miętowy', 150, 35], ['granat', 'Granatowy', 225, 60], ['purpura', 'Purpurowy', 290, 55], ['rdza', 'Rdzawy', 15, 45], ['piasek', 'Piaskowy', 38, 30], ['grafit', 'Grafitowy', 215, 10]];
     const cfg = Object.assign({ theme: 'lod', h: 205, s: 55, l: 1, frame: true, panels: true, btns: true, fst: 'none', fw: 8, fcol: 'theme', fT: { chat: true, right: true, grid: false, stats: false, game: true, top: false, bottom: false, map: false, addons: true, gwins: true, other: true }, fpal: 'theme', fc1: '#ffe9a8', fc2: '#ffb300', fc3: '#8a4b00', fspd: 1, fglow: 0.8, hideOrig: false, fsync: false, hideIn: false, hideBars: false, hideSel: [], fgrad: false, fgf: 34, keepTempo: false, keepColors: false, themeOther: true, lootState: false, addonTheme: true, hideThin: true, fclip: true, fstatic: false, fout: 0, gAvoid: true, gcut: 6, fgap: 5, sync: false, fpt: {}, fpd: 1, fUrl: '', fSlice: 30, bgChat: '', bgRight: '', bgTop: '' }, readLS(GT_CFG_KEY, {}));
     cfg.fT = Object.assign({ chat: true, right: true, grid: false, stats: false, game: true, top: false, bottom: false, map: false, addons: true, gwins: true, other: true }, cfg.fT);
+    cfg.fT.top = false; // górna belka usunięta z motywu
     if (cfg.fst === 'ripple') cfg.fst = 'ring';
     if (cfg.fpal === 'win') { cfg.fsync = true; cfg.fpal = 'theme'; }
     if (cfg.gcut === 16) cfg.gcut = 6;
@@ -3035,28 +3036,28 @@
     const TG = (...k) => { const o = { chat: false, right: false, grid: false, stats: false, game: false, top: false, bottom: false, map: false }; k.forEach(x => { o[x] = true; }); return o; };
     const PT0 = (...k) => { const o = {}; k.forEach(x => { o[x] = true; }); return o; };
     const PRESETS = [
-      { n: 'Ognista forteca', d: 'Ogień, iskry i żar', theme: 'szkarlat', h: 2, s: 60, fst: 'fire', fpal: 'fire', t: TG('game', 'top', 'bottom', 'chat', 'right'), pt: PT0('sparks', 'embers', 'smoke'), fw: 6, fspd: 1.2, fglow: 0.9, fout: 6, fpd: 1 },
-      { n: 'Lodowe królestwo', d: 'Szron, śnieg i gwiazdki', theme: 'lod', h: 205, s: 55, fst: 'frost', fpal: 'ice', t: TG('game', 'top', 'bottom', 'chat', 'right'), pt: PT0('snow', 'stars', 'orbit'), fw: 5, fspd: 0.9, fglow: 0.85, fout: 4, fpd: 1 },
-      { n: 'Burza', d: 'Błyskawice i deszcz', theme: 'custom', h: 255, s: 35, fst: 'energy', fpal: 'storm', t: TG('game', 'map', 'top', 'bottom'), pt: PT0('lightning', 'rain'), fw: 4, fspd: 1.3, fglow: 0.9, fout: 8, fpd: 1.2 },
-      { n: 'Magiczny las', d: 'Zorza, świetliki i liście', theme: 'las', h: 130, s: 45, fst: 'aurora', fpal: 'green', t: TG('game', 'top', 'bottom', 'chat', 'right'), pt: PT0('fireflies', 'leaves', 'magic'), fw: 5, fspd: 0.8, fglow: 0.9, fout: 4, fpd: 1 },
-      { n: 'Królewski dwór', d: 'Złoto, runy i gwiazdki', theme: 'zloto', h: 42, s: 70, fst: 'sweep', fpal: 'gold', t: TG('game', 'top', 'bottom', 'chat', 'right'), pt: PT0('stars', 'runes'), fw: 5, fspd: 0.8, fglow: 0.7, fout: 2, fpd: 0.8 },
-      { n: 'Neonowe miasto', d: 'Migający neon i spadające gwiazdy', theme: 'fiolet', h: 300, s: 60, fst: 'flicker', fpal: 'custom', fc1: '#ffb3f6', fc2: '#ff2bd6', fc3: '#5a00ff', t: TG('game', 'top', 'bottom', 'chat', 'right'), pt: PT0('meteors', 'stars'), fw: 4, fspd: 1, fglow: 1, fout: 4, fpd: 1 },
-      { n: 'Smocza krew', d: 'Wir, żar i runy', theme: 'szkarlat', h: 355, s: 70, fst: 'vortex', fpal: 'blood', t: TG('game', 'top', 'bottom', 'chat', 'right'), pt: PT0('embers', 'sparks', 'runes'), fw: 5, fspd: 1, fglow: 0.9, fout: 5, fpd: 1 },
-      { n: 'Toksyczny', d: 'Bicie serca, bąbelki i dym', theme: 'las', h: 105, s: 65, fst: 'heartbeat', fpal: 'green', t: TG('game', 'top', 'bottom', 'chat', 'right'), pt: PT0('bubbles', 'smoke'), fw: 5, fspd: 1, fglow: 1, fout: 4, fpd: 1 },
-      { n: 'Tęczowa impreza', d: 'Pryzmat i konfetti', theme: 'roz', h: 330, s: 50, fst: 'prism', fpal: 'theme', t: TG('game', 'top', 'bottom', 'chat', 'right'), pt: PT0('confetti', 'stars'), fw: 5, fspd: 1.3, fglow: 0.9, fout: 5, fpd: 1 },
-      { n: 'Cyber (obwody)', d: 'Obwody, glitch i iskry', theme: 'lod', h: 175, s: 70, fst: 'circuit', fpal: 'custom', fc1: '#b9fff0', fc2: '#00e5c0', fc3: '#006b5a', t: TG('game', 'top', 'bottom', 'chat', 'right'), pt: PT0('sparks', 'orbit'), fw: 4, fspd: 1.2, fglow: 0.8, fout: 3, fpd: 1 },
-      { n: 'Pustynna burza', d: 'Piasek, żar i dym', theme: 'piasek', h: 38, s: 30, fst: 'sweep', fpal: 'gold', t: TG('game', 'top', 'bottom', 'chat', 'right'), pt: PT0('embers', 'smoke'), fw: 5, fspd: 0.9, fglow: 0.8, fout: 3, fpd: 1 },
-      { n: 'Głębiny oceanu', d: 'Zorza i bąbelki', theme: 'morze', h: 190, s: 60, fst: 'aurora', fpal: 'ice', t: TG('game', 'top', 'bottom', 'chat', 'right'), pt: PT0('bubbles'), fw: 5, fspd: 0.8, fglow: 0.9, fout: 4, fpd: 1 },
-      { n: 'Wampirzy zamek', d: 'Bicie serca, dym i runy', theme: 'bordo', h: 345, s: 55, fst: 'heartbeat', fpal: 'blood', t: TG('game', 'top', 'bottom', 'chat', 'right'), pt: PT0('smoke', 'runes'), fw: 5, fspd: 0.9, fglow: 0.9, fout: 4, fpd: 1 },
-      { n: 'Złota godzina', d: 'Kometa i iskry', theme: 'pomarancz', h: 25, s: 75, fst: 'comet', fpal: 'gold', t: TG('game', 'top', 'bottom', 'chat', 'right'), pt: PT0('sparks'), fw: 5, fspd: 1, fglow: 0.9, fout: 4, fpd: 1 },
-      { n: 'Zimowa noc', d: 'Śnieg i gwiazdy', theme: 'granat', h: 225, s: 60, fst: 'twin', fpal: 'ice', t: TG('game', 'top', 'bottom', 'chat', 'right'), pt: PT0('snow', 'stars'), fw: 4, fspd: 0.8, fglow: 0.85, fout: 3, fpd: 1 },
-      { n: 'Mglisty cmentarz', d: 'Dym i deszcz, ciemny szary', theme: 'grafit', h: 215, s: 10, fst: 'pulse', fpal: 'storm', t: TG('game', 'top', 'bottom', 'chat', 'right'), pt: PT0('smoke', 'rain'), fw: 4, fspd: 0.7, fglow: 0.6, fout: 2, fpd: 1 },
-      { n: 'Czarodziejska wieża', d: 'Narożniki, magia i orbity', theme: 'purpura', h: 290, s: 55, fst: 'corners', fpal: 'magic', t: TG('game', 'top', 'bottom', 'chat', 'right'), pt: PT0('magic', 'stars', 'orbit'), fw: 5, fspd: 1, fglow: 0.9, fout: 4, fpd: 1 },
-      { n: 'Wiosenna łąka', d: 'Pościg światła, liście i świetliki', theme: 'limonka', h: 80, s: 60, fst: 'chase', fpal: 'green', t: TG('game', 'top', 'bottom', 'chat', 'right'), pt: PT0('leaves', 'fireflies'), fw: 5, fspd: 0.9, fglow: 0.8, fout: 3, fpd: 1 },
-      { n: 'Piekielny rozbłysk', d: 'Ogień, żar i iskry', theme: 'pomarancz', h: 18, s: 80, fst: 'fire', fpal: 'fire', t: TG('game', 'top', 'bottom', 'chat', 'right'), pt: PT0('embers', 'sparks'), fw: 6, fspd: 1.3, fglow: 1, fout: 6, fpd: 1.1 },
-      { n: 'Morska bryza', d: 'Fale światła i bąbelki', theme: 'turkus', h: 170, s: 55, fst: 'ring', fpal: 'ice', t: TG('game', 'top', 'bottom', 'chat', 'right'), pt: PT0('bubbles', 'orbit'), fw: 4, fspd: 0.9, fglow: 0.8, fout: 3, fpd: 1 },
+      { n: 'Ognista forteca', d: 'Ogień, iskry i żar', theme: 'szkarlat', h: 2, s: 60, fst: 'fire', fpal: 'fire', t: TG('game', 'bottom', 'chat', 'right'), pt: PT0('sparks', 'embers', 'smoke'), fw: 6, fspd: 1.2, fglow: 0.9, fout: 6, fpd: 1 },
+      { n: 'Lodowe królestwo', d: 'Szron, śnieg i gwiazdki', theme: 'lod', h: 205, s: 55, fst: 'frost', fpal: 'ice', t: TG('game', 'bottom', 'chat', 'right'), pt: PT0('snow', 'stars', 'orbit'), fw: 5, fspd: 0.9, fglow: 0.85, fout: 4, fpd: 1 },
+      { n: 'Burza', d: 'Błyskawice i deszcz', theme: 'custom', h: 255, s: 35, fst: 'energy', fpal: 'storm', t: TG('game', 'map', 'bottom'), pt: PT0('lightning', 'rain'), fw: 4, fspd: 1.3, fglow: 0.9, fout: 8, fpd: 1.2 },
+      { n: 'Magiczny las', d: 'Zorza, świetliki i liście', theme: 'las', h: 130, s: 45, fst: 'aurora', fpal: 'green', t: TG('game', 'bottom', 'chat', 'right'), pt: PT0('fireflies', 'leaves', 'magic'), fw: 5, fspd: 0.8, fglow: 0.9, fout: 4, fpd: 1 },
+      { n: 'Królewski dwór', d: 'Złoto, runy i gwiazdki', theme: 'zloto', h: 42, s: 70, fst: 'sweep', fpal: 'gold', t: TG('game', 'bottom', 'chat', 'right'), pt: PT0('stars', 'runes'), fw: 5, fspd: 0.8, fglow: 0.7, fout: 2, fpd: 0.8 },
+      { n: 'Neonowe miasto', d: 'Migający neon i spadające gwiazdy', theme: 'fiolet', h: 300, s: 60, fst: 'flicker', fpal: 'custom', fc1: '#ffb3f6', fc2: '#ff2bd6', fc3: '#5a00ff', t: TG('game', 'bottom', 'chat', 'right'), pt: PT0('meteors', 'stars'), fw: 4, fspd: 1, fglow: 1, fout: 4, fpd: 1 },
+      { n: 'Smocza krew', d: 'Wir, żar i runy', theme: 'szkarlat', h: 355, s: 70, fst: 'vortex', fpal: 'blood', t: TG('game', 'bottom', 'chat', 'right'), pt: PT0('embers', 'sparks', 'runes'), fw: 5, fspd: 1, fglow: 0.9, fout: 5, fpd: 1 },
+      { n: 'Toksyczny', d: 'Bicie serca, bąbelki i dym', theme: 'las', h: 105, s: 65, fst: 'heartbeat', fpal: 'green', t: TG('game', 'bottom', 'chat', 'right'), pt: PT0('bubbles', 'smoke'), fw: 5, fspd: 1, fglow: 1, fout: 4, fpd: 1 },
+      { n: 'Tęczowa impreza', d: 'Pryzmat i konfetti', theme: 'roz', h: 330, s: 50, fst: 'prism', fpal: 'theme', t: TG('game', 'bottom', 'chat', 'right'), pt: PT0('confetti', 'stars'), fw: 5, fspd: 1.3, fglow: 0.9, fout: 5, fpd: 1 },
+      { n: 'Cyber (obwody)', d: 'Obwody, glitch i iskry', theme: 'lod', h: 175, s: 70, fst: 'circuit', fpal: 'custom', fc1: '#b9fff0', fc2: '#00e5c0', fc3: '#006b5a', t: TG('game', 'bottom', 'chat', 'right'), pt: PT0('sparks', 'orbit'), fw: 4, fspd: 1.2, fglow: 0.8, fout: 3, fpd: 1 },
+      { n: 'Pustynna burza', d: 'Piasek, żar i dym', theme: 'piasek', h: 38, s: 30, fst: 'sweep', fpal: 'gold', t: TG('game', 'bottom', 'chat', 'right'), pt: PT0('embers', 'smoke'), fw: 5, fspd: 0.9, fglow: 0.8, fout: 3, fpd: 1 },
+      { n: 'Głębiny oceanu', d: 'Zorza i bąbelki', theme: 'morze', h: 190, s: 60, fst: 'aurora', fpal: 'ice', t: TG('game', 'bottom', 'chat', 'right'), pt: PT0('bubbles'), fw: 5, fspd: 0.8, fglow: 0.9, fout: 4, fpd: 1 },
+      { n: 'Wampirzy zamek', d: 'Bicie serca, dym i runy', theme: 'bordo', h: 345, s: 55, fst: 'heartbeat', fpal: 'blood', t: TG('game', 'bottom', 'chat', 'right'), pt: PT0('smoke', 'runes'), fw: 5, fspd: 0.9, fglow: 0.9, fout: 4, fpd: 1 },
+      { n: 'Złota godzina', d: 'Kometa i iskry', theme: 'pomarancz', h: 25, s: 75, fst: 'comet', fpal: 'gold', t: TG('game', 'bottom', 'chat', 'right'), pt: PT0('sparks'), fw: 5, fspd: 1, fglow: 0.9, fout: 4, fpd: 1 },
+      { n: 'Zimowa noc', d: 'Śnieg i gwiazdy', theme: 'granat', h: 225, s: 60, fst: 'twin', fpal: 'ice', t: TG('game', 'bottom', 'chat', 'right'), pt: PT0('snow', 'stars'), fw: 4, fspd: 0.8, fglow: 0.85, fout: 3, fpd: 1 },
+      { n: 'Mglisty cmentarz', d: 'Dym i deszcz, ciemny szary', theme: 'grafit', h: 215, s: 10, fst: 'pulse', fpal: 'storm', t: TG('game', 'bottom', 'chat', 'right'), pt: PT0('smoke', 'rain'), fw: 4, fspd: 0.7, fglow: 0.6, fout: 2, fpd: 1 },
+      { n: 'Czarodziejska wieża', d: 'Narożniki, magia i orbity', theme: 'purpura', h: 290, s: 55, fst: 'corners', fpal: 'magic', t: TG('game', 'bottom', 'chat', 'right'), pt: PT0('magic', 'stars', 'orbit'), fw: 5, fspd: 1, fglow: 0.9, fout: 4, fpd: 1 },
+      { n: 'Wiosenna łąka', d: 'Pościg światła, liście i świetliki', theme: 'limonka', h: 80, s: 60, fst: 'chase', fpal: 'green', t: TG('game', 'bottom', 'chat', 'right'), pt: PT0('leaves', 'fireflies'), fw: 5, fspd: 0.9, fglow: 0.8, fout: 3, fpd: 1 },
+      { n: 'Piekielny rozbłysk', d: 'Ogień, żar i iskry', theme: 'pomarancz', h: 18, s: 80, fst: 'fire', fpal: 'fire', t: TG('game', 'bottom', 'chat', 'right'), pt: PT0('embers', 'sparks'), fw: 6, fspd: 1.3, fglow: 1, fout: 6, fpd: 1.1 },
+      { n: 'Morska bryza', d: 'Fale światła i bąbelki', theme: 'turkus', h: 170, s: 55, fst: 'ring', fpal: 'ice', t: TG('game', 'bottom', 'chat', 'right'), pt: PT0('bubbles', 'orbit'), fw: 4, fspd: 0.9, fglow: 0.8, fout: 3, fpd: 1 },
       { n: 'Elegancki minimalizm', d: 'Jedna cienka ramka, bez cząsteczek', theme: 'mrok', h: 0, s: 0, fst: 'royal', fpal: 'theme', fsync: true, t: TG('game'), pt: {}, fw: 3, fspd: 0.8, fglow: 0.5, fout: 0, fpd: 1 },
-      { n: 'Zgodny z motywem głównym', d: 'Ramka w kolorach motywu okien, bez zmian w grze', theme: 'none', fsync: true, fst: 'ring', fpal: 'theme', t: TG('game', 'top', 'bottom'), pt: {}, fw: 4, fspd: 1, fglow: 0.8, fout: 2, fpd: 1 },
+      { n: 'Zgodny z motywem głównym', d: 'Ramka w kolorach motywu okien, bez zmian w grze', theme: 'none', fsync: true, fst: 'ring', fpal: 'theme', t: TG('game', 'bottom'), pt: {}, fw: 4, fspd: 1, fglow: 0.8, fout: 2, fpd: 1 },
       { n: 'Wyłącz wszystko', d: 'Oryginalny wygląd gry', theme: 'none', fst: 'none', t: TG(), pt: {} }
     ];
     function applyPreset(pr) {
@@ -3190,7 +3191,7 @@
     const fSl = slide('Własna ramka: obszar rogów (slice)', 5, 120, 1, 'fSlice', x => x + ' px');
     const grid2 = 'display:grid;grid-template-columns:1fr 1fr;gap:0 8px;margin:4px 0';
     const note = t => el('div', { style: 'font-size:11px;color:#90a4ae;margin:4px 0' }, t);
-    const tgtBox = el('div', { style: grid2 }, tgt('Cały ekran gry', 'game'), tgt('Mapa', 'map'), tgt('Górny pasek', 'top'), tgt('Dolny pasek', 'bottom'), tgt('Czat', 'chat'), tgt('Prawa kolumna', 'right'), tgt('Siatka torby', 'grid'), tgt('Statystyki', 'stats'), tgt('Okna dodatków (minutnik, dropy…)', 'addons'), tgt('Okno łupów', 'gwins'), tgt('Okna innych dodatków (Lootlog…)', 'other'));
+    const tgtBox = el('div', { style: grid2 }, tgt('Cały ekran gry', 'game'), tgt('Mapa', 'map'), tgt('Dolny pasek', 'bottom'), tgt('Czat', 'chat'), tgt('Prawa kolumna', 'right'), tgt('Siatka torby', 'grid'), tgt('Statystyki', 'stats'), tgt('Okna dodatków (minutnik, dropy…)', 'addons'), tgt('Okno łupów', 'gwins'), tgt('Okna innych dodatków (Lootlog…)', 'other'));
     const setAllT = v => { Object.keys(cfg.fT).forEach(k => { cfg.fT[k] = v; }); tgtBox.querySelectorAll('input').forEach(i => { i.checked = v; }); chg(); updWarn(); };
     const mkBtn = (t, f) => { const b = el('button', { textContent: t }); b.style.cssText = 'margin:2px 4px 2px 0;padding:1px 8px;font-size:11px'; b.addEventListener('click', f); return b; };
     const hidList = el('div', { style: 'margin:4px 0' });
@@ -3235,7 +3236,7 @@
     fSel.addEventListener('change', updWarn); tgtBox.addEventListener('change', updWarn); ptBox.addEventListener('change', updWarn);
     updWarn();
     const imgBox = el('div', {}, el('div', { style: 'font-size:11px;color:#90a4ae;margin:2px 0' }, 'Wklej linki do własnych obrazków (puste = oryginał). Muszą być dostępne publicznie.'),
-      el('div', {}, 'Tło czatu'), urlIn2('bgChat', 'https://…/tlo-czatu.jpg'), el('div', {}, 'Tło prawej kolumny'), urlIn2('bgRight', 'https://…/tlo-prawej.jpg'), el('div', {}, 'Górny pasek'), urlIn2('bgTop', 'https://…/gorny-pasek.png'));
+      el('div', {}, 'Tło czatu'), urlIn2('bgChat', 'https://…/tlo-czatu.jpg'), el('div', {}, 'Tło prawej kolumny'), urlIn2('bgRight', 'https://…/tlo-prawej.jpg'));
     const h5 = t => el('div', { style: 'font-weight:bold;margin:8px 0 2px' }, t);
     const syncNote = cfg.sync ? [el('div', { style: 'color:#ffd54f;font-size:11px;margin:2px 0' }, 'Kolor interfejsu gry podąża teraz za motywem okien dodatków (ustawienie w menu głównym panelu).')] : [];
     const hideAllChk = (() => { const c = isolate(el('input', { type: 'checkbox', checked: !!(cfg.hideOrig && cfg.hideIn && cfg.hideThin) })); c.addEventListener('change', () => { cfg.hideOrig = c.checked; cfg.hideIn = c.checked; cfg.hideThin = c.checked; chg(); }); return el('label', { style: 'display:block;margin:2px 0;cursor:pointer' }, c, ' Ukryj oryginalne ramki gry (zewnętrzną, wewnętrzne i cienkie linie)'); })();
@@ -6267,7 +6268,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.154.0');
+    log('Załadowano v2.155.0');
   }
 
   let tries = 0;
