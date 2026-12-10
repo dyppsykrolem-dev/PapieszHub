@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.177.0
+// @version      2.177.1
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -5040,49 +5040,6 @@
       el('div', {}, cb('enemy', 'Wrogowie'), cb('group', 'Grupa'), cb('clan', 'Klan'), cb('friend', 'Przyjaciele'), cb('neutral', 'Pozostali')), el('div', { style: 'margin-top:6px' }, 'Sortowanie: ', sel));
     return root;
   }
-
-  // ===== Rozszerzony opis przedmiotu: porównanie z założonym przedmiotem w tooltipie gry =====
-  const XT_ON_KEY = 'gi_xt_on_v1', XT_CFG_KEY = 'gi_xt_cfg_v1';
-  let xtEnabled = (() => { try { return localStorage.getItem(XT_ON_KEY) === '1'; } catch (e) { return false; } })();
-  function buildExtTipView() {
-    const cfg = Object.assign({ cmp: true, flat: true }, readLS(XT_CFG_KEY, {}));
-    const save = () => writeLS(XT_CFG_KEY, cfg);
-    const LBL = { ac: ['Pancerz', 0], hp: ['Życie', 0], mana: ['Mana', 0], manabon: ['Mana', 0], energybon: ['Energia', 0], dmg: ['Obrażenia', 0], ds: ['Siła', 0], da: ['Zręczność', 0], di: ['Intelekt', 0], ad: ['Wszystkie cechy', 0], str: ['Siła', 0], agi: ['Zręczność', 0], int: ['Intelekt', 0],
-      resfire: ['Odp. na ogień', 1], reslight: ['Odp. na błyskawice', 1], resfrost: ['Odp. na zimno', 1], resmanaburn: ['Odp. na spalanie many', 1], crit: ['Cios krytyczny', 1], critval: ['Moc kryt. fizycznego', 1], critmval: ['Moc kryt. magicznego', 1], critm: ['Kryt. magiczny', 1], pierce: ['Przebicie', 1],
-      absorb: ['Absorpcja fiz.', 0], absorbm: ['Absorpcja mag.', 0], heal: ['Leczenie w walce', 0], sa: ['Szybkość ataku', 2], slow: ['Obniżenie szyb. ataku wroga', 2], evade: ['Unik', 0], blok: ['Blok', 0] };
-    const num = v => { const n = Number(String(v).replace(',', '.')); return isFinite(n) ? n : null; };
-    const allItems = () => { const it = safe(() => W.Engine.items, null); if (!it) return []; const all = safe(() => it.getAllItems && it.getAllItems(), null) || it.items || it.allItems || it.itemsData || it.fetchedItems || {}; return (Array.isArray(all) ? all : Object.values(all)).map(x => (x && x.d) ? x.d : x).filter(Boolean); };
-    const fmt = (v, kind) => { const a = Math.abs(v), sg = v > 0 ? '+' : '−'; if (kind === 2) return sg + (a / 100).toFixed(2); if (kind === 1) return sg + (Math.round(a * 10) / 10) + '%'; return sg + String(Math.round(a)).replace(/\B(?=(\d{3})+(?!\d))/g, ' '); };
-    function decorate(w) {
-      const itn = w.querySelector('[class*="item-id-"]'), id = itn && idOf(itn); if (!id) return;
-      const d = itemData(id); if (!d || typeof d.stat !== 'string') return;
-      const st = Number(d.st) || 0; if (st > 0) return;                              // założony – nie ma z czym porównywać
-      const mine = mwStat(d.stat), cl = d.cl;
-      const eq = allItems().filter(x => x && String(x.id) !== String(id) && Number(x.st) > 0 && String(x.cl) === String(cl) && typeof x.stat === 'string').slice(0, 2);
-      if (!eq.length) return;
-      const content = w.querySelector('.content') || w;
-      eq.forEach(e => {
-        const old = mwStat(e.stat), keys = Object.keys(LBL).filter(k => (mine[k] !== undefined || old[k] !== undefined)), rows = [];
-        keys.forEach(k => { let a = num(mine[k] === true ? 0 : mine[k]) || 0, b = num(old[k] === true ? 0 : old[k]) || 0; const dv = a - b; if (!dv) return; const bad = k === 'slow' ? dv < 0 : dv < 0; rows.push([LBL[k][0], fmt(dv, LBL[k][1]), (k === 'slow' ? dv > 0 : dv > 0) ? '#87f187' : '#ff6b6b']); });
-        const sec = el('div', { className: 'item-tip-section gi-xt', style: 'border-top:1px solid rgba(255,255,255,.18);margin-top:4px;padding-top:4px;text-align:left;font-size:11px;line-height:14px' });
-        sec.append(el('div', { style: 'color:#999;margin-bottom:2px;white-space:normal' }, 'Względem założonego: ' + (e.name || 'przedmiot')));
-        if (!rows.length) sec.append(el('div', { style: 'color:#bbb' }, 'Bez różnic w statystykach.'));
-        rows.forEach(r => sec.append(el('div', { style: 'white-space:nowrap' }, r[0] + ' ', el('span', { style: 'color:' + r[2] }, r[1]))));
-        content.append(sec);
-      });
-      // jeśli tooltip urósł poza ekran – podsuń go w górę
-      requestAnimationFrame(() => { try { const r = w.getBoundingClientRect(), over = r.bottom - (innerHeight - 4); if (over > 0) { const t = parseFloat(w.style.top) || 0; w.style.top = Math.max(4, t - over) + 'px'; } } catch (e) { /* */ } });
-    }
-    setInterval(() => {
-      if (!xtEnabled || !cfg.cmp || document.hidden) return;
-      try { document.querySelectorAll('.tip-wrapper[data-type="t_item"]:not([data-gi-xt])').forEach(w => { if (w.parentNode && w.parentNode.style && w.parentNode.style.zIndex === '100010') return; w.dataset.giXt = '1'; decorate(w); }); } catch (e) { /* */ }
-    }, 200);
-    const c1 = isolate(el('input', { type: 'checkbox', checked: !!cfg.cmp })); c1.addEventListener('change', () => { cfg.cmp = c1.checked; save(); });
-    const root = el('div');
-    root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' }, el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Do opisu przedmiotu z plecaka dodaje sekcję „Względem założonego”: różnice statystyk (zielone = lepiej, czerwone = gorzej) względem przedmiotu tego samego typu, który masz na sobie. Dla pierścieni porównuje z obydwoma. Tylko wyświetlanie.'),
-      el('label', {}, c1, ' Porównuj z założonym przedmiotem'));
-    return root;
-  }
   function buildKillCounterView() {
     const cfg = Object.assign({ gold: true, exp: true, drops: true, mobs: true, chart: true, radius: 7 }, readLS(KC_CFG_KEY, {}));
     const saveCfg = () => writeLS(KC_CFG_KEY, cfg);
@@ -6725,8 +6682,6 @@
     const waView = safeView('Kto jest na mapie', buildWhoView);
     const waWin = (() => { try { return makeFloatWindow({ id: 'gi-wa-win', title: 'Kto jest na mapie', key: 'gi_win_wa_v1', content: waView, width: 280, top: 200, mini: true, autoSize: true }); } catch (err) { log('błąd okna listy graczy', err); return { el: el('div'), toggle() {}, restore() {}, setOpen() {} }; } })();
     const waSetWin = mkSetWin('gi-wa-set', 'Ustawienia – Kto jest na mapie', 'gi_win_waset_v1', waView.settingsBox || el('div'), 330);
-    const xtView = safeView('Rozszerzony opis przedmiotu', buildExtTipView);
-    const xtSetWin = mkSetWin('gi-xt-set', 'Ustawienia – Rozszerzony opis przedmiotu', 'gi_win_xtset_v1', xtView.settingsBox || el('div'), 330);
     const qtSetWin = mkSetWin('gi-qt-set', 'Ustawienia – Podgląd questów', 'gi_win_qtset_v1', qtView.settingsBox || el('div'), 330);
     const ltView = safeView('Łupy bossów na mapie', buildLootView);
     const ltSetWin = mkSetWin('gi-lt-set', 'Ustawienia – Łupy bossów na mapie', 'gi_win_ltset_v1', ltView.settingsBox || el('div'), 330);
@@ -6837,11 +6792,7 @@
       { id: 'whohere', icon: '👥', title: 'Kto jest na mapie', desc: 'Okno z listą graczy na twojej mapie: kolor relacji (wróg, grupa, klan, przyjaciel), poziom, profesja i odległość. Tylko odczyt danych z gry.', view: el('div'), action: () => { if (waEnabled) waWin.toggle(); },
         settings: () => waSetWin.toggle(),
         isOn: () => waEnabled,
-        setOn: v => { waEnabled = v; try { localStorage.setItem(WA_ON_KEY, v ? '1' : '0'); } catch (e) {} if (v) waWin.setOpen(true); else { waWin.setOpen(false); waSetWin.setOpen(false); } } },
-      { id: 'xtip', icon: '⚖️', title: 'Rozszerzony opis przedmiotu', desc: 'W opisie przedmiotu z plecaka pokazuje, o ile jest lepszy lub gorszy od tego, który masz założony (zielone i czerwone różnice statystyk). Tylko wyświetlanie.', view: el('div'), action: () => { xtSetWin.toggle(); },
-        settings: () => xtSetWin.toggle(),
-        isOn: () => xtEnabled,
-        setOn: v => { xtEnabled = v; try { localStorage.setItem(XT_ON_KEY, v ? '1' : '0'); } catch (e) {} if (!v) xtSetWin.setOpen(false); } }
+        setOn: v => { waEnabled = v; try { localStorage.setItem(WA_ON_KEY, v ? '1' : '0'); } catch (e) {} if (v) waWin.setOpen(true); else { waWin.setOpen(false); waSetWin.setOpen(false); } } }
     ];
 
     const WIN_KEY = 'gi_win_v1';
@@ -7044,7 +6995,7 @@
       if (panel.style.display === 'block' && typeof win.x === 'number') placePanel(win.x, win.y);
     });
 
-    document.body.append(btn, panel, imgSetWin.el, respWin.el, dropsWin.el, relogWin.el, respSetWin.el, dropsSetWin.el, relogSetWin.el, auraSetWin.el, haSetWin.el, chSetWin.el, lgSetWin.el, upSetWin.el, nkSetWin.el, kcWin.el, kcSetWin.el, rdWin.el, rdSetWin.el, qtWin.el, qtSetWin.el, ltSetWin.el, srWin.el, waWin.el, waSetWin.el, xtSetWin.el, ksWin.el, ksSetWin.el, pcSetWin.el, ifSetWin.el, bgSetWin.el, dmSetWin.el, flameSetWin.el, gtSetWin.el);
+    document.body.append(btn, panel, imgSetWin.el, respWin.el, dropsWin.el, relogWin.el, respSetWin.el, dropsSetWin.el, relogSetWin.el, auraSetWin.el, haSetWin.el, chSetWin.el, lgSetWin.el, upSetWin.el, nkSetWin.el, kcWin.el, kcSetWin.el, rdWin.el, rdSetWin.el, qtWin.el, qtSetWin.el, ltSetWin.el, srWin.el, waWin.el, waSetWin.el, ksWin.el, ksSetWin.el, pcSetWin.el, ifSetWin.el, bgSetWin.el, dmSetWin.el, flameSetWin.el, gtSetWin.el);
     respWin.restore();
     if (rdEnabled) rdWin.restore();
     if (qtEnabled) qtWin.restore();
@@ -7084,7 +7035,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.177.0');
+    log('Załadowano v2.177.1');
   }
 
   let tries = 0;
