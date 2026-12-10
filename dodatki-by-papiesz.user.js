@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.170.0
+// @version      2.171.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -344,17 +344,19 @@
       const img = n.querySelector('img');
       let name = ((n.textContent || '').trim() || n.getAttribute('title') || (img && img.alt) || m[2].replace(/-/g, ' ')).replace(/\s+/g, ' ').trim();
       if (/^\/?item\/view\//i.test(name)) name = ((img && img.alt) || n.getAttribute('title') || m[2].replace(/-/g, ' ')).replace(/\s+/g, ' ').trim();
+      let tipJ = null; try { const te = n.querySelector('[data-itemtip]') || (n.hasAttribute('data-itemtip') ? n : null); if (te) { const tj = JSON.parse(te.getAttribute('data-itemtip')); if (tj && typeof tj === 'object') { tipJ = { name: tj.name, icon: tj.icon, stat: tj.stat, pr: tj.pr, cl: tj.cl }; if (tj.name) name = String(tj.name); } } } catch (e) { /* */ }
       if (!name) return;
       let iu = ''; try {
         let sr = img && (img.getAttribute('data-src') || img.getAttribute('src') || '');
         if (!sr) { const bgn = [n, ...n.querySelectorAll('*')].find(x => /url\(/i.test(x.getAttribute('style') || '')); const bm = bgn && /url\(["']?([^"')]+)["']?\)/i.exec(bgn.getAttribute('style') || ''); if (bm) sr = bm[1]; }
         if (!sr) { const dx = [n, ...n.querySelectorAll('[data-src],[data-img],[data-icon]')].map(x => x.getAttribute('data-src') || x.getAttribute('data-img') || x.getAttribute('data-icon')).find(Boolean); if (dx) sr = dx; }
+        if (!sr && tipJ && tipJ.icon) sr = 'https://micc.garmory-cdn.cloud/obrazki/itemy/' + tipJ.icon;
         if (sr) iu = new URL(sr, MW + '/').href;
       } catch (e) { /* */ }
       seen.add(m[1]);
       let g = groups.find(x => x.title === current);
       if (!g) { g = { title: current, items: [] }; groups.push(g); }
-      g.items.push({ id: m[1], slug: m[2], name, img: iu });
+      g.items.push({ id: m[1], slug: m[2], name, img: iu, tip: tipJ });
     });
     const spots = [], hs = [...doc.querySelectorAll('h1,h2,h3,h4,h5,h6')].find(h => /podobne/i.test(h.textContent || ''));
     doc.querySelectorAll('a[href*="/world/view/"]').forEach(a => {
@@ -364,12 +366,12 @@
     });
     const h1 = doc.querySelector('h1');
     const title = h1 ? (h1.textContent || '').replace(/\s*\(\d+\s*lvl\)\s*/i, ' ').replace(/\s+/g, ' ').trim() : '';
-    return { title, respawn: rm ? rm[1].trim() : '', groups, spots };
+    return { title, respawn: rm ? rm[1].trim() : '', groups, spots, v: 2 };
   }
 
   async function mwNpc(m) {
     const key = 'mw' + m.id, c = dropCache[key];
-    if (c && c.data && c.data.spots !== undefined && Date.now() - c.t < DROP_TTL) return c.data;
+    if (c && c.data && c.data.v === 2 && Date.now() - c.t < DROP_TTL) return c.data;
     const data = parseMwNpc(await httpGet(m.url));
     if (data.groups.some(g => g.items.length)) { dropCache[key] = { t: Date.now(), data }; saveDropCache(); }
     return data;
@@ -4526,6 +4528,13 @@
     root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' }, el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Pokazuje postęp wybranego questa w procentach i liczbach (np. 50/100 zabitych = 50%). Dane czyta z gry (tylko odczyt). Jeśli lista jest pusta albo postęp się nie zgadza, użyj diagnostyki i wklej wynik.'), mkB('onlyOpen', 'Ukryj ukończone questy'), (() => { const v = el('span', { textContent: Math.round(cfg.scale * 100) + '%', style: 'color:#90a4ae;margin-left:6px' }), i = isolate(el('input', { type: 'range', min: 0.5, max: 1.4, step: 0.05, value: cfg.scale, style: 'width:100%' })); i.addEventListener('input', () => { cfg.scale = Number(i.value); v.textContent = Math.round(cfg.scale * 100) + '%'; root.style.zoom = String(cfg.scale); save(); }); return el('div', { style: 'margin:6px 0' }, el('div', {}, 'Rozmiar okna', v), i); })(), el('div', { style: 'margin-top:8px' }, diag), out);
     return root;
   }
+  // Uproszczony opis przedmiotu z danych strony MargoWorld (pole data-itemtip: name, icon, stat, pr, cl)
+  const MW_STAT = { lvl: 'Wymagany poziom', dmg: 'Atak fizyczny', ac: 'Pancerz', hp: 'Życie', mana: 'Mana', resfire: 'Odp. na ogień', reslight: 'Odp. na błyskawice', resfrost: 'Odp. na zimno', resmanaburn: 'Odp. na spalenie many', absorb: 'Absorpcja fizyczna', absorbm: 'Absorpcja magiczna', crit: 'Cios krytyczny', critmval: 'Siła kryt. magicznego', critval: 'Siła ciosu kryt.', evade: 'Unik', blok: 'Blok', pierce: 'Przebicie', slow: 'Spowolnienie', sa: 'Szybkość ataku', heal: 'Leczenie', manabon: 'Mana', energybon: 'Energia', str: 'Siła', agi: 'Zwinność', int: 'Intelekt', acdmg: 'Pancerz/atak', legbon: 'Bonus legendy', reqp: 'Profesja' };
+  const MW_PROF = { w: 'Wojownik', m: 'Mag', p: 'Paladyn', t: 'Tropiciel', h: 'Łowca', b: 'Tancerz ostrzy' };
+  const MW_CL = { 1: 'Broń jednoręczna', 2: 'Broń dwuręczna', 3: 'Broń półtoraręczna', 4: 'Broń dystansowa', 5: 'Broń pomocnicza', 6: 'Różdżka', 7: 'Laska', 8: 'Zbroja', 9: 'Hełm', 10: 'Buty', 11: 'Rękawice', 12: 'Pierścień', 13: 'Naszyjnik', 14: 'Tarcza' };
+  const MW_RAR = { common: ['Zwykły', '#bdbdbd', 'normal'], unique: ['Unikatowy', '#ffd54f', 'uni'], heroic: ['Heroiczny', '#4fc3f7', 'her'], legendary: ['Legendarny', '#ff7a1a', 'leg'], upgraded: ['Ulepszony', '#26c6da', 'upgraded'] };
+  const mwStat = st => { const o = {}; String(st || '').split(';').filter(Boolean).forEach(kv => { const i = kv.indexOf('='); o[i < 0 ? kv : kv.slice(0, i)] = i < 0 ? true : kv.slice(i + 1); }); return o; };
+  const mwRar = tip => MW_RAR[mwStat(tip && tip.stat).rarity] || MW_RAR.common;
   const LT_ON_KEY = 'gi_lt_on_v1', LT_CFG_KEY = 'gi_lt_cfg_v1';
   let ltEnabled = (() => { try { return localStorage.getItem(LT_ON_KEY) === '1'; } catch (e) { return false; } })();
   // Łupy bossów na mapie: ikonka nad E2/E3/herosem/tytanem/kolosem; po kliknięciu lista zdobyczy z MargoWorld.
@@ -4609,7 +4618,10 @@
         const row = el('div', { style: 'display:flex;flex-wrap:wrap;gap:4px' });
         g.items.forEach(it => {
           const a = el('a', { href: MW + '/item/view/' + it.id + '/' + (it.slug || ''), target: '_blank', rel: 'noopener', title: it.img ? '' : it.name, style: 'display:flex;align-items:center;justify-content:center;width:40px;height:40px;box-sizing:border-box;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.3);border-radius:4px;color:inherit;text-decoration:none;overflow:hidden;font-size:9px;text-align:center;line-height:10px' });
-          if (it.img) a.append(el('img', { src: it.img, style: 'max-width:32px;max-height:32px;object-fit:contain;image-rendering:auto' })); else a.append(el('span', { textContent: it.name.slice(0, 22) }));
+          if (it.img) a.append(el('img', { src: it.img, style: 'max-width:32px;max-height:32px;object-fit:contain;image-rendering:pixelated' })); else a.append(el('span', { textContent: it.name.slice(0, 22) }));
+          a.style.position = 'relative'; { const rr = mwRar(it.tip), ifc = readLS(IF_CFG_KEY, {}) || {}, rc = (ifc.rar && ifc.rar[rr[2]]) || null; let ifOn = false; try { ifOn = localStorage.getItem(IF_ON_KEY) === '1'; } catch (e) { /* */ }
+            if (ifOn && rc && rc.on && rc.fs && rc.fs !== 'none') { const f = el('div', { className: 'gi-rar' }); f.dataset.fs = rc.fs; f.style.setProperty('--c', rc.c || rr[1]); f.style.setProperty('--w', (ifc.w || 2) + 'px'); f.style.setProperty('--d', (3.6 / Math.max(0.2, (Number(ifc.spd) || 50) / 50)).toFixed(2) + 's'); a.append(f); }
+            else if (rr[2] !== 'normal') a.style.borderColor = rr[1]; }
           a.addEventListener('mouseenter', ev => showItemTip(it, ev)); a.addEventListener('mousemove', moveItemTip); a.addEventListener('mouseleave', hideItemTip);
           row.append(a);
         });
@@ -4642,7 +4654,20 @@
       else if (!c.lines.length) t.append(el('div', { style: 'color:#90a4ae' }, 'Brak statystyk na stronie przedmiotu (kliknij, aby ją otworzyć).'));
       else c.lines.forEach(l => t.append(el('div', {}, l)));
     }
-    function showItemTip(it, ev) { itipFor = it.id; const c = itemCache.get(it.id); drawItemTip(it, c); const t = tipEl(); t.style.display = 'block'; moveItemTip(ev); if (!c) loadItem(it).then(cc => { if (itipFor === it.id) { drawItemTip(it, cc); moveItemTip(ev); } }); }
+    function drawItemTipFromData(it) {
+      const t = tipEl(), tp = it.tip, rr = mwRar(tp), S = mwStat(tp.stat); t.replaceChildren();
+      t.append(el('div', { style: 'font-weight:bold;color:' + rr[1] }, it.name));
+      t.append(el('div', { style: 'color:' + rr[1] + ';font-size:11px;margin-bottom:3px' }, [rr[0], MW_CL[tp.cl]].filter(Boolean).join(' · ')));
+      Object.keys(S).forEach(k => {
+        if (k === 'rarity' || !MW_STAT[k] || S[k] === '' || S[k] === true) return;
+        let v = String(S[k]); if (k === 'reqp') v = v.split('').map(ch => MW_PROF[ch] || ch).join(', '); else if (/^res/.test(k)) v = '+' + v + '%'; else if (/^\d+$/.test(v) && !/^(lvl|dmg|ac|hp|mana)$/.test(k)) v = '+' + v;
+        t.append(el('div', {}, MW_STAT[k] + ': ', el('span', { style: 'color:#9be15d' }, v)));
+      });
+      if (S.binds) t.append(el('div', { style: 'color:#ffb74d;font-size:11px' }, 'Wiąże się z właścicielem'));
+      if (tp.pr) t.append(el('div', { style: 'color:#9e9e9e;font-size:11px;margin-top:2px' }, 'Wartość: ' + tp.pr));
+      t.append(el('div', { style: 'color:#a58a3a;font-size:10px;margin-top:3px' }, 'Uproszczony opis z MargoWorld'));
+    }
+    function showItemTip(it, ev) { if (it.tip && it.tip.stat !== undefined) { itipFor = it.id; drawItemTipFromData(it); tipEl().style.display = 'block'; moveItemTip(ev); return; } itipFor = it.id; const c = itemCache.get(it.id); drawItemTip(it, c); const t = tipEl(); t.style.display = 'block'; moveItemTip(ev); if (!c) loadItem(it).then(cc => { if (itipFor === it.id) { drawItemTip(it, cc); moveItemTip(ev); } }); }
     function moveItemTip(ev) { const t = tipEl(); const w = t.offsetWidth, h = t.offsetHeight; let x = ev.clientX + 14, y = ev.clientY + 14; if (x + w > innerWidth - 4) x = ev.clientX - w - 14; if (y + h > innerHeight - 4) y = innerHeight - h - 4; t.style.left = Math.max(4, x) + 'px'; t.style.top = Math.max(4, y) + 'px'; }
     function hideItemTip() { itipFor = ''; if (itip) itip.style.display = 'none'; }
     function openPop(o, mk) {
@@ -6689,7 +6714,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.170.0');
+    log('Załadowano v2.171.0');
   }
 
   let tries = 0;
