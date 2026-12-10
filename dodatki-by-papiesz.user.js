@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.180.0
+// @version      2.180.1
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -5098,7 +5098,7 @@
       const raw = safe(() => W.Engine.npcs.check(), null) || {}, out = [];
       Object.values(raw).forEach(wo => { const n = (wo && wo.d) ? wo.d : wo; if (!n || typeof n.x !== 'number' || typeof n.y !== 'number') return; out.push({ id: n.id != null ? n.id : n.x + ',' + n.y, nick: n.nick || '', x: n.x, y: n.y, wt: n.wt || 0, grp: Number(n.grp) || 0, lvl: n.lvl || 0, w: (wo && typeof wo.draw === 'function') ? wo : null }); });
       list = out;
-      out.forEach(o => { if (o.w && !o.w.draw.__giDW) { let need = false; hookPreds.forEach(fn => { if (!need && fn(o)) need = true; }); if (need) hookDraw(o.w, b => { const h = safe(() => W.Engine.hero, null); let rx = Number(h && h.rx), ry = Number(h && h.ry); const hd = h && h.d; if (hd && (!(rx > 0 && ry > 0) || Math.abs(rx - hd.x) > 2)) { if (rx > 0 && Math.abs(rx / 32 - hd.x) <= 2) { rx /= 32; ry /= 32; } else { rx = hd.x; ry = hd.y; } } boxes.set(String(o.id), { b, t: performance.now(), rx, ry }); }); } });
+      out.forEach(o => { if (o.w && !o.w.draw.__giDW) { let need = false; hookPreds.forEach(fn => { if (!need && fn(o)) need = true; }); if (need) hookDraw(o.w, b => { const h = safe(() => W.Engine.hero, null); let rx = Number(h && h.rx), ry = Number(h && h.ry); const hd = h && h.d; if (hd && (!(rx > 0 && ry > 0) || Math.abs(rx - hd.x) > 2)) { if (rx > 0 && Math.abs(rx / 32 - hd.x) <= 2) { rx /= 32; ry /= 32; } else { rx = hd.x; ry = hd.y; } } boxes.set(String(o.id), { b, t: performance.now(), rx, ry }); sched(); }); } });
       boxes.forEach((v, k) => { if (now - v.t > 5000) { boxes.delete(k); rels.delete(k); } });
     }
     function paint() {
@@ -5120,18 +5120,16 @@
       const tx = n => Math.round(ux + (n.x - rx) * 32) * sc, tb = n => Math.round(uy + (n.y - ry) * 32) * sc;
       const g = { sc, tile, now, w: wpx, h: hpx,
         tileRect: n => ({ x: tx(n) - tile / 2, y: tb(n) - tile, w: tile, h: tile }),
-        rectOf: n => { const bx = boxes.get(String(n.id)); if (bx && now - bx.t < 600) { const h = Math.max(tile, (bx.b.bot - bx.b.top) * sc), w = Math.max(tile, h * 0.7), bot = tb(n) + 4 * sc; return { x: tx(n) - w / 2, y: bot - h, w, h }; } return { x: tx(n) - tile / 2, y: tb(n) - tile, w: tile, h: tile }; } };
+        rectOf: n => { const bx = boxes.get(String(n.id)); if (bx && bx.b.img && now - bx.t < 90) return { x: Math.round(bx.b.l) * sc, y: Math.round(bx.b.t) * sc, w: bx.b.w * sc, h: bx.b.h * sc }; if (bx && now - bx.t < 600) { const h = Math.max(tile, (bx.b.bot - bx.b.top) * sc), w = Math.max(tile, h * 0.7), bot = tb(n) + 4 * sc; return { x: tx(n) - w / 2, y: bot - h, w, h }; } return { x: tx(n) - tile / 2, y: tb(n) - tile, w: tile, h: tile }; } };
       g.sprite = n => {
-        const bx = boxes.get(String(n.id)); if (!bx || !bx.b.img || now - bx.t > 1500) return null; const b = bx.b, k = String(n.id);
-        let r = rels.get(k); if (!r) { r = { t: 0, dx: [], dy: [] }; rels.set(k, r); }
-        if (r.t !== bx.t) { r.t = bx.t; r.dx.push(b.l - (ux + (n.x - bx.rx) * 32)); r.dy.push(b.t - (uy + (n.y - bx.ry) * 32)); if (r.dx.length > 5) { r.dx.shift(); r.dy.shift(); } }
-        const med = a => { const c = a.slice().sort((p, q) => p - q); return c[c.length >> 1]; };
-        return { img: b.img, sx: b.sx, sy: b.sy, sw: b.sw, sh: b.sh, fl: b.fl, x: Math.round(ux + (n.x - rx) * 32 + med(r.dx)) * sc, y: Math.round(uy + (n.y - ry) * 32 + med(r.dy)) * sc, w: Math.max(1, Math.round(b.w * sc)), h: Math.max(1, Math.round(b.h * sc)) };
+        const bx = boxes.get(String(n.id)); if (!bx || !bx.b.img || now - bx.t > 90) return null; const b = bx.b;
+        return { img: b.img, sx: b.sx, sy: b.sy, sw: b.sw, sh: b.sh, fl: b.fl, x: Math.round(b.l) * sc, y: Math.round(b.t) * sc, w: Math.max(1, Math.round(b.w * sc)), h: Math.max(1, Math.round(b.h * sc)) };
       };
       ctx.clearRect(0, 0, wpx, hpx);
       painters.forEach(fn => { try { fn(ctx, g, list); } catch (e) { /* */ } });
     }
-    HERO_SEEN.cbs.push(paint);
+    let pend = false; const sched = () => { if (pend) return; pend = true; queueMicrotask(() => { pend = false; try { paint(); } catch (e) { /* */ } }); };
+    HERO_SEEN.cbs.push(sched);
     (function fb() { giRaf(fb); if (painters.size && performance.now() - HERO_SEEN.t > 120) { try { paint(); } catch (e) { /* */ } } })();
     return { register: (id, fn, hp) => { painters.set(id, fn); if (hp) hookPreds.set(id, hp); else hookPreds.delete(id); }, unregister: id => { painters.delete(id); hookPreds.delete(id); if (!painters.size && cv) cv.style.display = 'none'; } };
   })();
@@ -7453,7 +7451,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.180.0');
+    log('Załadowano v2.180.1');
   }
 
   let tries = 0;
