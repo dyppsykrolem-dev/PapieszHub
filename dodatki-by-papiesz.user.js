@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.163.0
+// @version      2.164.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -4477,6 +4477,9 @@
       info.engineKlucze.forEach(k => { try { const v = E[k]; const o = { typ: Array.isArray(v) ? 'array' : typeof v, klucze: v && typeof v === 'object' ? Object.keys(v).slice(0, 30) : undefined }; if (v && typeof v === 'object') { const first = Array.isArray(v) ? v[0] : v[Object.keys(v)[0]]; try { o.przyklad = JSON.stringify(first && first.d ? first.d : first).slice(0, 700); } catch (e) { o.przyklad = '(cykl)'; } } info.zrodla[k] = o; } catch (e) { info.zrodla[k] = String(e); } });
       info.rozpoznane = cache.slice(0, 6).map(q => ({ nazwa: q.name, proc: pctOf(q), cele: q.objs.slice(0, 4) }));
       info.dom = [...document.querySelectorAll('[class*="quest" i]')].filter(n => !n.closest('.gi-float,#gi-panel') && n.offsetParent !== null).slice(0, 12).map(n => String(n.className).slice(0, 60) + ' => ' + strip(n.innerText).slice(0, 140));
+      const wins = [...document.querySelectorAll('.border-window,[class*="window" i]')].filter(n => !n.closest('.gi-float,#gi-panel') && n.offsetParent !== null && /dziennik|zada[ńn]|quest|śledź|sledz/i.test((n.innerText || '').slice(0, 200)));
+      info.oknaDziennika = wins.slice(0, 3).map(n => ({ klasy: String(n.className).slice(0, 80), tekst: strip(n.innerText).slice(0, 500), html: n.outerHTML.replace(/\s+/g, ' ').slice(0, 2500) }));
+      info.globalne = Object.keys(W).filter(k => /quest|zadan|journal/i.test(k)).slice(0, 15);
       out.value = JSON.stringify(info, null, 1); out.style.display = 'block'; out.select(); try { navigator.clipboard.writeText(out.value); } catch (e) { /* */ }
     } });
     const mkB = (k, label) => { const c = isolate(el('input', { type: 'checkbox', checked: !!cfg[k] })); c.addEventListener('change', () => { cfg[k] = c.checked; save(); sigL = ''; }); return el('label', { style: 'display:block;margin:3px 0' }, c, ' ' + label); };
@@ -6458,7 +6461,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.163.0');
+    log('Załadowano v2.164.0');
   }
 
   let tries = 0;
