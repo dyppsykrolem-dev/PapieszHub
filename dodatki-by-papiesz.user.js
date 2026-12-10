@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.186.1
+// @version      2.186.2
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -4569,7 +4569,8 @@
       if (!show.length) { body.append(el('div', { style: 'color:#90a4ae;padding:4px' }, cache.length ? 'Wybierz questa z listy, aby śledzić jego postęp.' : 'Dodatek nie widzi questów – otwórz raz w grze Dziennik Zadań (lista zostanie zapamiętana).')); return; }
       show.forEach(q => {
         const p = pctOf(q), box = el('div', { style: 'margin:6px 0' }, el('div', { style: 'font-weight:bold' }, q.name), bar(p, p == null ? 'brak licznika' : p + '%', true));
-        q.objs.forEach(o => { const op = o.max ? Math.round(Math.min(o.cur || 0, o.max) / o.max * 100) : (o.done ? 100 : null); box.append(el('div', { style: 'font-size:11px;opacity:.9' }, (o.text || '') + (o.max ? '  ' + (o.cur || 0) + '/' + o.max : (o.done ? '  ✔' : '')), op == null ? '' : bar(op, op + '%', false))); });
+        const multi = q.objs.filter(o => o.max).length > 1;   // pasek przy celu tylko gdy jest ich kilka – przy jednym wystarczy ogólny pasek questa (bez dublowania %)
+        q.objs.forEach(o => { const op = (multi && o.max) ? Math.round(Math.min(o.cur || 0, o.max) / o.max * 100) : (multi && o.done ? 100 : null); box.append(el('div', { style: 'font-size:11px;opacity:.9' }, String(o.text || '').replace(/\s*[\(\[]?\s*\d+\s*%\s*[\)\]]?\s*$/, '') + (o.max ? '  ' + (o.cur || 0) + '/' + o.max : (o.done ? '  ✔' : '')), op == null ? '' : bar(op, op + '%', false))); });
         body.append(box);
       });
     }
@@ -7768,7 +7769,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.186.1' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.186.2' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
