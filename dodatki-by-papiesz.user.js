@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.166.0
+// @version      2.168.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -66,8 +66,8 @@
     const wr = function () { DRW.on = true; DRW.box = null; try { return orig.apply(this, arguments); } finally { DRW.on = false; if (DRW.box) cb(DRW.box); } };
     wr.__giDW = true; try { o.draw = wr; return true; } catch (e) { return false; }
   }
-  const HERO_SEEN = { b: null, t: 0 };
-  function hookHero() { try { const hh = W.Engine && W.Engine.hero; if (hh && typeof hh.draw === 'function' && !hh.draw.__giDW) hookDraw(hh, b => { HERO_SEEN.b = b; HERO_SEEN.t = performance.now(); if (HERO_SEEN.cb) { try { HERO_SEEN.cb(); } catch (e) { /* */ } } }); } catch (e) { /* */ } }
+  const HERO_SEEN = { b: null, t: 0, cbs: [] };
+  function hookHero() { try { const hh = W.Engine && W.Engine.hero; if (hh && typeof hh.draw === 'function' && !hh.draw.__giDW) hookDraw(hh, b => { HERO_SEEN.b = b; HERO_SEEN.t = performance.now(); if (HERO_SEEN.cbs) HERO_SEEN.cbs.forEach(f => { try { f(); } catch (e) { /* */ } }); }); } catch (e) { /* */ } }
   let _mut = 0;
   try { new MutationObserver(() => { _mut++; }).observe(document.documentElement, { childList: true, subtree: true }); } catch (e) { /* */ }
   const _gate = {};
@@ -342,21 +342,29 @@
       const m = /\/item\/view\/(\d+)\/?([^\/?#]*)/.exec(n.getAttribute('href') || '');
       if (!m || seen.has(m[1])) return;
       const img = n.querySelector('img');
-      const name = ((n.textContent || '').trim() || n.getAttribute('title') || (img && img.alt) || m[2].replace(/-/g, ' ')).replace(/\s+/g, ' ').trim();
+      let name = ((n.textContent || '').trim() || n.getAttribute('title') || (img && img.alt) || m[2].replace(/-/g, ' ')).replace(/\s+/g, ' ').trim();
+      if (/^\/?item\/view\//i.test(name)) name = ((img && img.alt) || n.getAttribute('title') || m[2].replace(/-/g, ' ')).replace(/\s+/g, ' ').trim();
       if (!name) return;
+      let iu = ''; try { const sr = img && (img.getAttribute('data-src') || img.getAttribute('src') || ''); if (sr) iu = new URL(sr, MW + '/').href; } catch (e) { /* */ }
       seen.add(m[1]);
       let g = groups.find(x => x.title === current);
       if (!g) { g = { title: current, items: [] }; groups.push(g); }
-      g.items.push({ id: m[1], slug: m[2], name });
+      g.items.push({ id: m[1], slug: m[2], name, img: iu });
+    });
+    const spots = [], hs = [...doc.querySelectorAll('h1,h2,h3,h4,h5,h6')].find(h => /podobne/i.test(h.textContent || ''));
+    doc.querySelectorAll('a[href*="/world/view/"]').forEach(a => {
+      if (hs && (hs.compareDocumentPosition(a) & 4)) return;
+      let c = a;
+      for (let i = 0; i < 3 && c; i++) { let nn = c.nextSibling, txt = ''; while (nn && txt.length < 14) { txt += nn.textContent || ''; nn = nn.nextSibling; } const mm = /^\s*:?\s*\((\d{1,3})\s*[,;]\s*(\d{1,3})\)/.exec(txt); if (mm) { spots.push({ map: (a.textContent || '').replace(/\s+/g, ' ').trim(), x: Number(mm[1]), y: Number(mm[2]) }); break; } c = c.parentElement; }
     });
     const h1 = doc.querySelector('h1');
     const title = h1 ? (h1.textContent || '').replace(/\s*\(\d+\s*lvl\)\s*/i, ' ').replace(/\s+/g, ' ').trim() : '';
-    return { title, respawn: rm ? rm[1].trim() : '', groups };
+    return { title, respawn: rm ? rm[1].trim() : '', groups, spots };
   }
 
   async function mwNpc(m) {
     const key = 'mw' + m.id, c = dropCache[key];
-    if (c && Date.now() - c.t < DROP_TTL) return c.data;
+    if (c && c.data && c.data.spots !== undefined && Date.now() - c.t < DROP_TTL) return c.data;
     const data = parseMwNpc(await httpGet(m.url));
     if (data.groups.some(g => g.items.length)) { dropCache[key] = { t: Date.now(), data }; saveDropCache(); }
     return data;
@@ -4371,7 +4379,7 @@
         f.lab.style.transform = `translate(${(c * R - 16).toFixed(1)}px,${(s2 * R + 20).toFixed(1)}px)`;
       });
     }
-    HERO_SEEN.cb = paint;
+    HERO_SEEN.cbs.push(paint);
     setInterval(() => { try { setup(); } catch (e) { /* */ } }, 120);
     (function fb(ts) { requestAnimationFrame(fb); if (performance.now() - HERO_SEEN.t > 120) { try { paint(); } catch (e) { /* */ } } })();
     const mk = (k, label) => { const c = isolate(el('input', { type: 'checkbox', checked: cfg[k] !== false })); c.addEventListener('change', () => { cfg[k] = c.checked; save(); sig = ''; }); return el('label', { style: 'display:inline-block;margin:2px 8px 2px 0' }, c, ' ' + label); };
@@ -4511,6 +4519,138 @@
     } });
     const mkB = (k, label) => { const c = isolate(el('input', { type: 'checkbox', checked: !!cfg[k] })); c.addEventListener('change', () => { cfg[k] = c.checked; save(); sigL = ''; }); return el('label', { style: 'display:block;margin:3px 0' }, c, ' ' + label); };
     root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' }, el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Pokazuje postęp wybranego questa w procentach i liczbach (np. 50/100 zabitych = 50%). Dane czyta z gry (tylko odczyt). Jeśli lista jest pusta albo postęp się nie zgadza, użyj diagnostyki i wklej wynik.'), mkB('onlyOpen', 'Ukryj ukończone questy'), (() => { const v = el('span', { textContent: Math.round(cfg.scale * 100) + '%', style: 'color:#90a4ae;margin-left:6px' }), i = isolate(el('input', { type: 'range', min: 0.5, max: 1.4, step: 0.05, value: cfg.scale, style: 'width:100%' })); i.addEventListener('input', () => { cfg.scale = Number(i.value); v.textContent = Math.round(cfg.scale * 100) + '%'; root.style.zoom = String(cfg.scale); save(); }); return el('div', { style: 'margin:6px 0' }, el('div', {}, 'Rozmiar okna', v), i); })(), el('div', { style: 'margin-top:8px' }, diag), out);
+    return root;
+  }
+  const LT_ON_KEY = 'gi_lt_on_v1', LT_CFG_KEY = 'gi_lt_cfg_v1';
+  let ltEnabled = (() => { try { return localStorage.getItem(LT_ON_KEY) === '1'; } catch (e) { return false; } })();
+  // Łupy bossów na mapie: ikonka nad E2/E3/herosem/tytanem/kolosem; po kliknięciu lista zdobyczy z MargoWorld.
+  // Dla bossów z Minutnika, których nie ma na mapie, przygaszona ikonka stoi w miejscu respawnu z MargoWorld.
+  function buildLootView() {
+    const cfg = Object.assign({ E: false, E2: true, E3: true, H: true, T: true, K: true, ghosts: true, size: 24 }, readLS(LT_CFG_KEY, {}));
+    const save = () => writeLS(LT_CFG_KEY, cfg);
+    const TC = { E: '#8bc34a', E2: '#ff9800', E3: '#ba68c8', H: '#c39bff', T: '#ef5350', K: '#ff5252' };
+    const info = new Map(); // klucz nick|lvl -> { st, data, m }
+    const queue = []; let busy = false;
+    const getInfo = (nick, lvl) => { const k = normName(nick) + '|' + (lvl || 0); let f = info.get(k); if (!f) { f = { st: 'idle', data: null, m: null, k, nick, lvl }; info.set(k, f); } return f; };
+    async function pump() {
+      if (busy) return; busy = true;
+      while (queue.length) {
+        const f = queue.shift(); f.st = 'loading';
+        try { const r = await mwSearch(f.nick, f.lvl); const m = (r.matches || [])[0]; if (!m) { f.st = 'none'; } else { f.m = m; f.data = await mwNpc(m); f.st = 'ok'; } }
+        catch (e) { f.st = 'err'; f.err = String(e && e.message || e); }
+        await new Promise(r => setTimeout(r, 1500));
+      }
+      busy = false;
+    }
+    const need = f => { if (f.st === 'idle' || (f.st === 'err' && Date.now() - (f.errAt || 0) > 60000)) { if (f.st === 'err') f.errAt = Date.now(); f.st = 'queued'; queue.push(f); pump(); } return f; };
+    // dane o bossach z mapy (żywych) i z Minutnika (duchy)
+    let live = [], ghosts = [], mapName = '';
+    const wraps = new Map(); const NPCB = new Map();
+    function scan() {
+      const E = W.Engine, raw = safe(() => E.npcs.check(), null), h = safe(() => E.hero.d, null);
+      mapName = safe(() => E.map.d.name, '') || '';
+      if (!raw || !h) { live = []; ghosts = []; return; }
+      const lv = [];
+      Object.values(raw).forEach(wo => {
+        const n = (wo && wo.d) ? wo.d : wo; if (!n || !n.nick || typeof n.x !== 'number' || !(n.wt >= 1)) return;
+        const tag = TAG_BY_CAT[catByWt(n.wt)] || (n.wt >= 120 ? 'K' : ''); if (!tag || cfg[tag] === false) return;
+        lv.push({ k: 'L' + n.nick + '|' + (n.id != null ? n.id : n.x + ',' + n.y), nick: n.nick, lvl: n.lvl || 0, tag, x: n.x, y: n.y, w: (wo && typeof wo.draw === 'function') ? wo : null });
+      });
+      live = lv;
+      const gh = [];
+      if (cfg.ghosts) {
+        const ent = readLS(RESP_KEY, []) || [];
+        ent.forEach(e => {
+          if (!e || e.kind === 'death' || e.hidden || !e.name || normName(e.map) !== normName(mapName)) return;
+          const tag = TAG_BY_CAT[catByWt(e.wt || 0)] || ''; if (!tag || cfg[tag] === false) return;
+          if (live.some(o => normName(o.nick) === normName(e.name))) return;
+          const f = need(getInfo(e.name, e.lvl));
+          if (f.st === 'ok' && f.data && f.data.spots) f.data.spots.filter(sp => normName(sp.map) === normName(mapName)).forEach((sp, i) => gh.push({ k: 'G' + f.k + i, nick: e.name, lvl: e.lvl, tag, x: sp.x, y: sp.y, ghost: true }));
+        });
+      }
+      ghosts = gh;
+    }
+    // warstwa i znaczniki
+    const lay = el('div', { id: 'gi-lt-layer', style: 'position:fixed;left:0;top:0;width:0;height:0;pointer-events:none;display:none' });
+    const placeLay = () => { const g = document.querySelector('.game-layer'); if (!g || !g.parentElement) { if (lay.parentElement !== document.body) document.body.append(lay); lay.style.zIndex = '41'; return; } const z = parseInt(getComputedStyle(g).zIndex, 10), zs = isNaN(z) ? 'auto' : String(z); if (lay.previousElementSibling !== g || lay.dataset.z !== zs) { g.after(lay); lay.dataset.z = zs; lay.style.zIndex = zs; } };
+    let dom = { t: 0, gc: null, box: null }, rc = null, plT = 0, pop = null, popKey = '';
+    const popup = () => { if (!pop) { pop = el('div', { id: 'gi-lt-pop', style: 'position:fixed;z-index:99990;display:none;max-width:340px;max-height:60vh;overflow:auto;background:rgba(10,10,14,.96);border:2px solid var(--lt-acc,#d9b13a);border-radius:8px;padding:8px;color:var(--lt-txt,#f1e3a6);font:12px Arial,sans-serif;box-shadow:0 4px 18px #000' }); document.body.append(pop); pop.addEventListener('mousedown', e => e.stopPropagation()); } return pop; };
+    const closePop = () => { if (pop) pop.style.display = 'none'; popKey = ''; };
+    function fillPop(o, f) {
+      const p = popup(); p.replaceChildren();
+      const head = el('div', { style: 'display:flex;justify-content:space-between;gap:8px;margin-bottom:6px' }, el('b', { style: 'color:' + (TC[o.tag] || '#fff') }, '[' + o.tag + '] ' + o.nick + (o.lvl ? ' (' + o.lvl + ' lvl)' : '')), el('span', { textContent: '✕', style: 'cursor:pointer', onclick: closePop }));
+      p.append(head);
+      if (f.st === 'loading' || f.st === 'queued' || f.st === 'idle') { p.append(el('div', { style: 'color:#90a4ae' }, 'Wczytuję łupy z MargoWorld…')); return; }
+      if (f.st === 'none') { p.append(el('div', { style: 'color:#ef9a9a' }, 'Nie znaleziono tego potwora na MargoWorld.')); return; }
+      if (f.st === 'err') { p.append(el('div', { style: 'color:#ef9a9a' }, 'Błąd pobierania: ' + (f.err || ''))); return; }
+      const d = f.data, gr = (d.groups || []).filter(g => g.items.length);
+      if (!gr.length) p.append(el('div', { style: 'color:#90a4ae' }, 'Brak listy łupów na stronie potwora.'));
+      gr.forEach(g => {
+        if (g.title && g.title !== 'Looty') p.append(el('div', { style: 'margin:6px 0 2px;color:#90a4ae;font-size:11px' }, g.title));
+        const row = el('div', { style: 'display:flex;flex-wrap:wrap;gap:4px' });
+        g.items.forEach(it => {
+          const a = el('a', { href: MW + '/item/view/' + it.id + '/' + (it.slug || ''), target: '_blank', rel: 'noopener', title: it.name, style: 'display:flex;align-items:center;gap:4px;padding:2px 5px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.15);border-radius:5px;color:inherit;text-decoration:none;max-width:100%' });
+          if (it.img) a.append(el('img', { src: it.img, style: 'width:26px;height:26px;object-fit:contain' }));
+          a.append(el('span', { textContent: it.name, style: 'font-size:11px' })); row.append(a);
+        });
+        p.append(row);
+      });
+      const sp = (d.spots || []).filter(x => normName(x.map) === normName(mapName));
+      if (sp.length) p.append(el('div', { style: 'margin-top:6px;color:#90a4ae;font-size:11px' }, 'Respawn tutaj: ' + sp.map(x => '(' + x.x + ', ' + x.y + ')').join(', ')));
+      if (f.m && f.m.url) p.append(el('div', { style: 'margin-top:6px' }, el('a', { href: f.m.url, target: '_blank', rel: 'noopener', textContent: 'Strona na MargoWorld ↗', style: 'color:var(--lt-acc,#d9b13a)' })));
+    }
+    function openPop(o, mk) {
+      const f = need(getInfo(o.nick, o.lvl)); popKey = o.k; const p = popup(); fillPop(o, f); p.style.display = 'block';
+      const r = mk.getBoundingClientRect(); p.style.left = Math.max(4, Math.min(innerWidth - 350, r.left)) + 'px'; p.style.top = Math.max(4, Math.min(innerHeight - 120, r.bottom + 6)) + 'px';
+      const iv = setInterval(() => { if (popKey !== o.k || !pop || pop.style.display === 'none') { clearInterval(iv); return; } if (f.st === 'ok' || f.st === 'none' || f.st === 'err') { fillPop(o, f); clearInterval(iv); } }, 400);
+    }
+    document.addEventListener('mousedown', e => { if (pop && pop.style.display !== 'none' && !pop.contains(e.target) && !(e.target.closest && e.target.closest('.gi-lt-mk'))) closePop(); }, true);
+    function ensureMk(o) {
+      let f = wraps.get(o.k); if (f) { f.o = o; return f; }
+      const b = el('div', { className: 'gi-lt-mk', title: (o.ghost ? 'Miejsce respawnu: ' : 'Łupy: ') + o.nick, textContent: '🎁', style: 'position:absolute;left:0;top:0;pointer-events:auto;cursor:pointer;text-align:center;border-radius:50%;background:rgba(0,0,0,.7);border:2px solid ' + (TC[o.tag] || '#d9b13a') + ';box-shadow:0 0 5px #000;user-select:none' + (o.ghost ? ';opacity:.55;border-style:dashed' : '') });
+      b.addEventListener('click', e => { e.stopPropagation(); e.preventDefault(); if (popKey === f.o.k) closePop(); else openPop(f.o, b); });
+      b.addEventListener('mousedown', e => e.stopPropagation()); b.addEventListener('contextmenu', e => e.stopPropagation());
+      lay.append(b); f = { b, o }; wraps.set(o.k, f); return f;
+    }
+    function setup() {
+      if (!ltEnabled || inBattle() || document.hidden) { lay.style.display = 'none'; return; }
+      const nowT = performance.now();
+      if (nowT - dom.t > 500 || !dom.box || !dom.box.isConnected) { const ly = document.querySelector('.game-layer'), gc = document.querySelector('#GAME_CANVAS') || (ly && ly.querySelector('canvas')); dom = { t: nowT, gc, box: gc || ly }; }
+      hookHero(); if (!dom.box) { lay.style.display = 'none'; return; }
+      rc = dom.box.getBoundingClientRect(); if (rc.width < 50) { lay.style.display = 'none'; return; }
+      if (nowT - plT > 800) { plT = nowT; placeLay(); }
+      lay.style.display = ''; scan();
+      const all = live.concat(ghosts), keep = new Set();
+      live.forEach(o => { if (o.w && !o.w.draw.__giDW) hookDraw(o.w, b => { NPCB.set(o.k, { b, t: performance.now() }); }); });
+      all.forEach(o => { keep.add(o.k); const f = ensureMk(o); const sz = cfg.size; f.b.style.width = sz + 'px'; f.b.style.height = sz + 'px'; f.b.style.fontSize = Math.round(sz * .62) + 'px'; f.b.style.lineHeight = (sz - 4) + 'px'; });
+      wraps.forEach((f, k) => { if (!keep.has(k)) { f.b.remove(); wraps.delete(k); NPCB.delete(k); if (popKey === k) closePop(); } });
+    }
+    function paint() {
+      if (!ltEnabled || !rc || !wraps.size) return;
+      const nowT = performance.now(), hb = (HERO_SEEN.b && nowT - HERO_SEEN.t < 600) ? HERO_SEEN.b : null, hero = safe(() => W.Engine.hero, null), hd = hero && hero.d;
+      if (!hd) return;
+      const sc = rc.width / ((hb && hb.cw) || (dom.gc && dom.gc.width) || rc.width), hx = hb ? rc.left + hb.x * sc : rc.left + rc.width / 2, hfy = hb ? rc.top + hb.bot * sc : rc.top + rc.height / 2 + 24 * sc;
+      let rx = Number(hero.rx), ry = Number(hero.ry); if (!(rx > 0 && ry > 0) || Math.abs(rx - hd.x) > 2) { if (rx > 0 && Math.abs(rx / 32 - hd.x) <= 2) { rx /= 32; ry /= 32; } else { rx = hd.x; ry = hd.y; } }
+      const half = cfg.size / 2;
+      wraps.forEach(f => {
+        const o = f.o; let x, y, vis = true;
+        if (o.ghost) { x = hx + (o.x - rx) * 32 * sc; y = hfy + (o.y - ry - 0.5) * 32 * sc - 10; }
+        else { const nb = NPCB.get(o.k); if (!nb || nowT - nb.t > 300) { x = hx + (o.x - rx) * 32 * sc; y = hfy + (o.y - ry - 0.5) * 32 * sc - 28 * sc; } else { x = rc.left + nb.b.x * sc; y = rc.top + nb.b.top * sc - 8; } }
+        if (vis && (x < rc.left || x > rc.right || y < rc.top || y > rc.bottom)) vis = false;
+        if (!vis) { if (f.hid !== 1) { f.hid = 1; f.b.style.display = 'none'; } return; }
+        if (f.hid) { f.hid = 0; f.b.style.display = ''; }
+        f.b.style.transform = 'translate(' + (x - half).toFixed(1) + 'px,' + (y - half).toFixed(1) + 'px)';
+      });
+    }
+    HERO_SEEN.cbs.push(paint);
+    setInterval(() => { try { setup(); } catch (e) { /* */ } }, 500);
+    (function fb() { requestAnimationFrame(fb); if (ltEnabled && performance.now() - HERO_SEEN.t > 120) { try { paint(); } catch (e) { /* */ } } })();
+    const mk = (k, label) => { const c = isolate(el('input', { type: 'checkbox', checked: !!cfg[k] })); c.addEventListener('change', () => { cfg[k] = c.checked; save(); }); return el('label', { style: 'display:inline-block;margin:2px 8px 2px 0' }, c, ' ' + label); };
+    const sz = isolate(el('input', { type: 'range', min: 16, max: 40, step: 2, value: cfg.size, style: 'width:100%' })); sz.addEventListener('input', () => { cfg.size = Number(sz.value); save(); });
+    const root = el('div');
+    root.apply = () => { if (!ltEnabled) { lay.style.display = 'none'; closePop(); } };
+    root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' }, el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Ikonka 🎁 nad elitą II/III, herosem, tytanem i kolosem na mapie; kliknij ją, aby zobaczyć łupy tego potwora (dane z MargoWorld, zapamiętywane na tydzień). Przygaszona ikonka z przerywaną ramką to miejsce respawnu potwora z Minutnika, którego nie ma teraz na mapie (współrzędne z MargoWorld).'),
+      el('div', {}, mk('E', 'E'), mk('E2', 'E2'), mk('E3', 'E3'), mk('H', 'Herosi'), mk('T', 'Tytani'), mk('K', 'Kolosy')), mk('ghosts', 'Pokazuj miejsca respawnu (przygaszone)'), el('div', { style: 'margin:6px 0' }, 'Rozmiar ikonki', sz));
     return root;
   }
   function buildKillCounterView() {
@@ -6151,6 +6291,8 @@
     const qtView = safeView('Podgląd questów', buildQuestView);
     const qtWin = (() => { try { return makeFloatWindow({ id: 'gi-qt-win', title: 'Podgląd questów', key: 'gi_win_qt_v1', content: qtView, width: 320, top: 160, mini: true, autoSize: true }); } catch (err) { log('błąd okna questów', err); return { el: el('div'), toggle() {}, restore() {}, setOpen() {} }; } })();
     const qtSetWin = mkSetWin('gi-qt-set', 'Ustawienia – Podgląd questów', 'gi_win_qtset_v1', qtView.settingsBox || el('div'), 330);
+    const ltView = safeView('Łupy bossów na mapie', buildLootView);
+    const ltSetWin = mkSetWin('gi-lt-set', 'Ustawienia – Łupy bossów na mapie', 'gi_win_ltset_v1', ltView.settingsBox || el('div'), 330);
     const kcSetWin = mkSetWin('gi-kc-set', 'Ustawienia – Licznik zabić i lootu', 'gi_win_kcset_v1', kcView.settingsBox || el('div'), 330);
     const nkView = safeView('Nicki nad głowami', buildNicksView);
     const nkSetWin = mkSetWin('gi-nk-set', 'Ustawienia – Nicki nad głowami', 'gi_win_nkset_v1', nkView.settingsBox || el('div'), 330);
@@ -6247,7 +6389,11 @@
       { id: 'quests', icon: '📜', title: 'Podgląd questów', desc: 'Okno z listą questów do wyboru i paskiem postępu w procentach (np. zabite 50 ze 100 = 50%), także dla questów z kilkoma celami. Tylko odczyt danych z gry.', view: el('div'), action: () => { if (qtEnabled) qtWin.toggle(); },
         settings: () => qtSetWin.toggle(),
         isOn: () => qtEnabled,
-        setOn: v => { qtEnabled = v; try { localStorage.setItem(QT_ON_KEY, v ? '1' : '0'); } catch (e) {} if (v) { qtWin.setOpen(true); } else { qtWin.setOpen(false); qtSetWin.setOpen(false); } } }
+        setOn: v => { qtEnabled = v; try { localStorage.setItem(QT_ON_KEY, v ? '1' : '0'); } catch (e) {} if (v) { qtWin.setOpen(true); } else { qtWin.setOpen(false); qtSetWin.setOpen(false); } } },
+      { id: 'loot', icon: '🎁', title: 'Łupy bossów na mapie', desc: 'Ikonka nad elitą II/III, herosem, tytanem i kolosem na mapie. Po kliknięciu pokazuje zdobycze tego potwora (z MargoWorld). Dla bossów z Minutnika pokazuje też przygaszoną ikonkę w miejscu respawnu. Tylko informacja.', view: el('div'), action: () => { ltSetWin.toggle(); },
+        settings: () => ltSetWin.toggle(),
+        isOn: () => ltEnabled,
+        setOn: v => { ltEnabled = v; try { localStorage.setItem(LT_ON_KEY, v ? '1' : '0'); } catch (e) {} if (ltView.apply) ltView.apply(); if (!v) ltSetWin.setOpen(false); } }
     ];
 
     const WIN_KEY = 'gi_win_v1';
@@ -6450,7 +6596,7 @@
       if (panel.style.display === 'block' && typeof win.x === 'number') placePanel(win.x, win.y);
     });
 
-    document.body.append(btn, panel, imgSetWin.el, respWin.el, dropsWin.el, relogWin.el, respSetWin.el, dropsSetWin.el, relogSetWin.el, auraSetWin.el, haSetWin.el, chSetWin.el, lgSetWin.el, upSetWin.el, nkSetWin.el, kcWin.el, kcSetWin.el, rdWin.el, rdSetWin.el, qtWin.el, qtSetWin.el, ksWin.el, ksSetWin.el, pcSetWin.el, ifSetWin.el, bgSetWin.el, dmSetWin.el, flameSetWin.el, gtSetWin.el);
+    document.body.append(btn, panel, imgSetWin.el, respWin.el, dropsWin.el, relogWin.el, respSetWin.el, dropsSetWin.el, relogSetWin.el, auraSetWin.el, haSetWin.el, chSetWin.el, lgSetWin.el, upSetWin.el, nkSetWin.el, kcWin.el, kcSetWin.el, rdWin.el, rdSetWin.el, qtWin.el, qtSetWin.el, ltSetWin.el, ksWin.el, ksSetWin.el, pcSetWin.el, ifSetWin.el, bgSetWin.el, dmSetWin.el, flameSetWin.el, gtSetWin.el);
     respWin.restore();
     if (rdEnabled) rdWin.restore();
     if (qtEnabled) qtWin.restore();
@@ -6488,7 +6634,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.166.0');
+    log('Załadowano v2.168.0');
   }
 
   let tries = 0;
