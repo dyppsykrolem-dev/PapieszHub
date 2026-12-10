@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.173.0
+// @version      2.173.2
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -4602,7 +4602,7 @@
     const lay = el('div', { id: 'gi-lt-layer', style: 'position:fixed;left:0;top:0;width:0;height:0;pointer-events:none;display:none' });
     const placeLay = () => { const g = document.querySelector('.game-layer'); if (!g || !g.parentElement) { if (lay.parentElement !== document.body) document.body.append(lay); lay.style.zIndex = '41'; return; } const z = parseInt(getComputedStyle(g).zIndex, 10), zs = isNaN(z) ? 'auto' : String(z); if (lay.previousElementSibling !== g || lay.dataset.z !== zs) { g.after(lay); lay.dataset.z = zs; lay.style.zIndex = zs; } };
     let dom = { t: 0, gc: null, box: null }, rc = null, plT = 0, pop = null, popKey = '';
-    const popup = () => { if (!pop) { pop = el('div', { id: 'gi-lt-pop', style: 'position:fixed;z-index:99990;display:none;max-width:340px;max-height:60vh;overflow:auto;background:rgba(10,10,14,.96);border:2px solid var(--lt-acc,#d9b13a);border-radius:8px;padding:8px;color:var(--lt-txt,#f1e3a6);font:12px Arial,sans-serif;box-shadow:0 4px 18px #000' }); document.body.append(pop); pop.addEventListener('mousedown', e => e.stopPropagation()); } return pop; };
+    const popup = () => { if (!pop) { pop = el('div', { id: 'gi-lt-pop', style: 'position:fixed;z-index:99990;display:none;max-width:340px;max-height:calc(100vh - 16px);overflow:auto;background:rgba(10,10,14,.96);border:2px solid var(--lt-acc,#d9b13a);border-radius:8px;padding:8px;color:var(--lt-txt,#f1e3a6);font:12px Arial,sans-serif;box-shadow:0 4px 18px #000' }); document.body.append(pop); pop.addEventListener('mousedown', e => e.stopPropagation()); } return pop; };
     const closePop = () => { if (pop) pop.style.display = 'none'; popKey = ''; };
     function fillPop(o, f) {
       const p = popup(); p.replaceChildren();
@@ -4692,26 +4692,32 @@
       return w;
     }
     function applyTipFallback(w) {
-      // gdy style gry nie obejmują elementu poza warstwą tipów – prosty zapasowy wygląd w stylu gry
-      const cs = getComputedStyle(w); if (cs.boxShadow !== 'none' && cs.width === '270px') return;
+      // twarde style bazowe (gra stosuje swoje tylko wewnątrz własnych warstw) – układ jak w oryginale
       const col = { 't-leg': '#ff8400', 't-her': '#00bfff', 't-uni': '#ffd54f' }[w.dataset.itemType] || '#59595a';
-      w.style.cssText += ';width:270px;font:11px/14px Arial,sans-serif;color:#fff;text-shadow:1px 1px 0 rgba(0,0,0,.5);box-shadow:0 0 0 1px #353131,0 0 0 2px #191311,0 0 0 3px #2b2727,0 0 0 4px #59595a,0 0 0 5px ' + col;
-      const c = w.firstElementChild; c.style.cssText += ';background:#0b0a0a;padding:6px 8px';
-      w.querySelectorAll('.damage').forEach(n => { n.style.color = '#ffa500'; });
-      w.querySelectorAll('.legendary').forEach(n => { n.style.color = '#ff8400'; }); w.querySelectorAll('.heroic').forEach(n => { n.style.color = '#00bfff'; }); w.querySelectorAll('.unique').forEach(n => { n.style.color = '#ffd54f'; });
-      w.querySelectorAll('.item-type,.item-builds').forEach(n => { n.style.color = '#999'; });
-      w.querySelectorAll('.text-light-green').forEach(n => { n.style.color = '#87f187'; });
-      w.querySelectorAll('.item-name').forEach(n => { n.style.fontSize = '13px'; });
-      w.querySelectorAll('.item-tip-section').forEach(n => { n.style.padding = '3px 0'; });
-      w.querySelectorAll('.item-head').forEach(n => { n.style.cssText += ';display:flex;flex-wrap:wrap;gap:6px;align-items:center'; });
+      w.style.cssText += ';position:fixed;width:270px;box-sizing:border-box;font:11px/14px Arimo,Arial,sans-serif;text-align:left;color:#fff;text-shadow:1px 1px 0 rgba(0,0,0,.5);box-shadow:0 0 0 1px #353131,0 0 0 2px #191311,0 0 0 3px #2b2727,0 0 0 4px #59595a,0 0 0 5px ' + col + ',0 0 0 6px #191311;background:none;border:0;padding:0;margin:0;transform:none';
+      const c = w.firstElementChild; c.style.cssText += ';background:#0b0a0a;padding:6px 8px;text-align:left;display:block';
+      const q = (sel, fn) => w.querySelectorAll(sel).forEach(fn);
+      q('.item-head', n => { n.style.cssText += ';position:relative;min-height:36px;padding-left:40px;display:block'; });
+      q('.item-head .item', n => { n.style.cssText += ';position:absolute;left:0;top:2px;width:32px;height:32px;float:none'; });
+      q('.item-head .item .highlight', n => { n.style.cssText += ';position:absolute;inset:0'; });
+      q('.item-head .item img', n => { n.style.cssText += ';position:absolute;left:0;top:0'; });
+      q('.damage', n => { n.style.color = '#ffa500'; });
+      q('.legendary', n => { n.style.color = '#ff8400'; }); q('.heroic', n => { n.style.color = '#00bfff'; }); q('.unique', n => { n.style.color = '#ffd54f'; }); q('.upgraded', n => { n.style.color = '#26c6da'; });
+      q('.item-name', n => { n.style.cssText += ';font-size:13px;line-height:16px;text-align:left'; });
+      q('.item-type,.item-builds', n => { n.style.cssText += ';color:#999;font-size:11px;line-height:13px;text-align:left'; });
+      q('.text-light-green', n => { n.style.color = '#87f187'; });
+      q('.item-tip-section', n => { n.style.cssText += ';padding:3px 0;text-align:left;font-size:11px;line-height:14px'; });
+      q('.item-rarity', n => { n.style.fontSize = '12px'; });
+      q('.value-item .prc-icon', n => { n.style.cssText += ';display:inline-block;width:16px;height:16px;vertical-align:middle;margin-left:3px'; });
     }
-    function showItemTip(it, ev) { if (it.tip && it.tip.stat !== undefined) { itipFor = it.id; if (itip) itip.style.display = 'none'; if (gtip) gtip.remove(); gtip = buildGameTip(it); document.body.append(gtip); applyTipFallback(gtip); moveItemTip(ev); return; } itipFor = it.id; const c = itemCache.get(it.id); drawItemTip(it, c); const t = tipEl(); t.style.display = 'block'; moveItemTip(ev); if (!c) loadItem(it).then(cc => { if (itipFor === it.id) { drawItemTip(it, cc); moveItemTip(ev); } }); }
+    function showItemTip(it, ev) { if (it.tip && it.tip.stat !== undefined) { itipFor = it.id; if (itip) itip.style.display = 'none'; if (gtip) { (gtip.parentNode || gtip).remove(); } gtip = buildGameTip(it); { const ly = el('div', { className: 'tip-layer layer', style: 'position:fixed;left:0;top:0;width:0;height:0;overflow:visible;transform:none;zoom:1;z-index:99996;pointer-events:none;background:none;border:0;padding:0;margin:0' }); ly.append(gtip); document.body.append(ly); } applyTipFallback(gtip); moveItemTip(ev); return; } itipFor = it.id; const c = itemCache.get(it.id); drawItemTip(it, c); const t = tipEl(); t.style.display = 'block'; moveItemTip(ev); if (!c) loadItem(it).then(cc => { if (itipFor === it.id) { drawItemTip(it, cc); moveItemTip(ev); } }); }
     function moveItemTip(ev) { const t = gtip && gtip.isConnected ? gtip : tipEl(); const w = t.offsetWidth, h = t.offsetHeight; let x = ev.clientX + 14, y = ev.clientY + 14; if (x + w > innerWidth - 4) x = ev.clientX - w - 14; if (y + h > innerHeight - 4) y = innerHeight - h - 4; t.style.left = Math.max(4, x) + 'px'; t.style.top = Math.max(4, y) + 'px'; }
-    function hideItemTip() { itipFor = ''; if (itip) itip.style.display = 'none'; if (gtip) { gtip.remove(); gtip = null; } }
+    function hideItemTip() { itipFor = ''; if (itip) itip.style.display = 'none'; if (gtip) { (gtip.parentNode || gtip).remove(); gtip = null; } }
+    function clampPop() { if (!pop || pop.style.display === 'none') return; const h = pop.offsetHeight, w = pop.offsetWidth; let t = parseFloat(pop.style.top) || 0, l = parseFloat(pop.style.left) || 0; if (t + h > innerHeight - 6) t = innerHeight - h - 6; if (l + w > innerWidth - 6) l = innerWidth - w - 6; pop.style.top = Math.max(4, t) + 'px'; pop.style.left = Math.max(4, l) + 'px'; }
     function openPop(o, mk) {
       const f = need(getInfo(o.nick, o.lvl)); popKey = o.k; const p = popup(); fillPop(o, f); p.style.display = 'block';
-      const r = mk.getBoundingClientRect(); p.style.left = Math.max(4, Math.min(innerWidth - 350, r.left)) + 'px'; p.style.top = Math.max(4, Math.min(innerHeight - 120, r.bottom + 6)) + 'px';
-      const iv = setInterval(() => { if (popKey !== o.k || !pop || pop.style.display === 'none') { clearInterval(iv); return; } if (f.st === 'ok' || f.st === 'none' || f.st === 'err') { fillPop(o, f); clearInterval(iv); } }, 400);
+      const r = mk.getBoundingClientRect(); p.style.left = Math.max(4, Math.min(innerWidth - 350, r.left)) + 'px'; p.style.top = Math.max(4, Math.min(innerHeight - 120, r.bottom + 6)) + 'px'; clampPop();
+      const iv = setInterval(() => { if (popKey !== o.k || !pop || pop.style.display === 'none') { clearInterval(iv); return; } if (f.st === 'ok' || f.st === 'none' || f.st === 'err') { fillPop(o, f); clampPop(); clearInterval(iv); } }, 400);
     }
     document.addEventListener('mousedown', e => { if (pop && pop.style.display !== 'none' && !pop.contains(e.target) && !(e.target.closest && e.target.closest('.gi-lt-mk'))) closePop(); }, true);
     function ensureMk(o) {
@@ -6755,7 +6761,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.173.0');
+    log('Załadowano v2.173.2');
   }
 
   let tries = 0;
