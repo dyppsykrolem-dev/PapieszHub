@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.135.0
+// @version      2.138.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -560,6 +560,30 @@
   }
   const FLAME_RED = flameUri(['#fff3b0', '#ff9800', '#e62117', '#ffffff', '#ffd54f']);
   const FLAME_BLUE = flameUri(['#e8fbff', '#4fc3f7', '#1565c0', '#ffffff', '#b3e5fc']);
+  const FXROW = {
+    ice: { n: 'Lód', ic: '❄', c: '#4fc3f7', bg: '#0a2a4a', bg2: '#050b14', g: '79,195,247', dot: '#e1f5fe', an: 'fall' },
+    lightning: { n: 'Błyskawice', ic: '⚡', c: '#b388ff', bg: '#1d1050', bg2: '#0a0714', g: '179,136,255', dot: '#ffffff', an: 'flash' },
+    toxic: { n: 'Toksyczny', ic: '☣', c: '#76ff03', bg: '#12300a', bg2: '#050d03', g: '118,255,3', dot: '#ccff90', an: 'rise' },
+    gold: { n: 'Złoto', ic: '👑', c: '#ffd54f', bg: '#3a2c05', bg2: '#120d02', g: '255,213,79', dot: '#fff8e1', an: 'twinkle' },
+    stars: { n: 'Gwiazdy', ic: '⭐', c: '#fff176', bg: '#101646', bg2: '#05061a', g: '255,241,118', dot: '#ffffff', an: 'twinkle' },
+    magic: { n: 'Magia', ic: '🔮', c: '#e040fb', bg: '#2a0a3a', bg2: '#0d0314', g: '224,64,251', dot: '#f3e5f5', an: 'rise' },
+    blood: { n: 'Krew', ic: '🩸', c: '#d50000', bg: '#3a0505', bg2: '#120202', g: '213,0,0', dot: '#ff5252', an: 'fall' },
+    matrix: { n: 'Matrix', ic: '🟩', c: '#00e676', bg: '#021a0a', bg2: '#010a04', g: '0,230,118', dot: '#69f0ae', an: 'fall' },
+    ocean: { n: 'Ocean', ic: '🌊', c: '#26c6da', bg: '#063a44', bg2: '#021418', g: '38,198,218', dot: '#b2ebf2', an: 'rise' },
+    sakura: { n: 'Sakura', ic: '🌸', c: '#f48fb1', bg: '#3a1020', bg2: '#12040a', g: '244,143,177', dot: '#fce4ec', an: 'fall' },
+    pulse: { n: 'Sama poświata', ic: '◉', c: '#ff3b30', bg: '#3a0f0a', bg2: '#120404', g: '255,59,48', dot: 'transparent', an: 'none' }
+  };
+  const FXROW_CSS = Object.keys(FXROW).map(k => { const f = FXROW[k], q = '.gi-rrow.gi-fire.gi-fx-' + k, fl = '.gi-fx-' + k + ' .gi-flames'; return `
+      ${q}{--c:${f.c} !important;background:linear-gradient(0deg,${f.bg},${f.bg2} 70%);animation-name:gi-fp-${k}}
+      ${fl} span{display:none}
+      ${fl}::before{background:linear-gradient(0deg,rgba(${f.g},.45),rgba(${f.g},.1) 55%,transparent)}
+      ${fl} i{background:${f.dot};box-shadow:0 0 5px 1px ${f.c};animation-name:gi-fxa-${f.an === 'none' ? 'rise' : f.an}${f.an === 'fall' ? ';bottom:auto;top:0' : ''}${f.an === 'none' ? ';display:none' : ''}}
+      ${f.an === 'twinkle' ? fl + ' i:nth-of-type(odd){bottom:58%}' : ''}
+      ${f.an === 'flash' ? fl + ' i{display:none} ' + fl + '::after{content:"";position:absolute;left:0;right:0;top:0;bottom:0;background:rgba(255,255,255,.6);opacity:0;animation:gi-fxflash 1.9s steps(1) infinite}' : ''}
+      @keyframes gi-fp-${k}{from{box-shadow:0 0 4px ${f.c},inset 0 0 6px rgba(${f.g},.35)}to{box-shadow:0 0 14px ${f.c},inset 0 0 14px rgba(${f.g},.6)}}`; }).join('') + `
+      @keyframes gi-fxa-fall{0%{transform:translate(0,-6px);opacity:0}15%{opacity:1}100%{transform:translate(3px,34px);opacity:0}}
+      @keyframes gi-fxa-twinkle{0%,100%{opacity:0;transform:scale(.4)}50%{opacity:1;transform:scale(1.7)}}
+      @keyframes gi-fxflash{0%,86%,100%{opacity:0}88%{opacity:.85}90%{opacity:0}93%{opacity:.6}96%{opacity:0}}`;
   const FLAME_VIOLET = flameUri(['#f1ebff', '#9575ff', '#4527d6', '#ffffff', '#d1c4e9']);
   function buildRespView() {
     let entries = readLS(RESP_KEY, []);
@@ -707,6 +731,21 @@
         if (mt) { sec = (Number(mt[1] || 0)) * 3600 + Number(mt[2]) * 60 + Number(mt[3]); dead = true; break; }
         if (n.offsetParent !== null && /martw|zgin|odrodz|wskrzes/i.test(n.innerText || '')) dead = true;
       }
+      if (!dead || !sec) {
+        const PH = /(zosta[łl]e[śs] pokonany|zgin[ąa][łl]e[śs]|jeste[śs] martw|do odrodzenia|odrodzisz si|wskrzeszeni|powr[óo]t do [żz]ycia|zosta[łl]a[śs] pokonana)/i;
+        const cand = document.querySelectorAll('.alerts *, .alert, .window, .popup, [class*="popup" i], [class*="alert" i], [class*="message" i], [class*="dialog" i], [class*="modal" i], [class*="dead" i], [class*="death" i]');
+        let k = 0;
+        for (const n of cand) {
+          if (++k > 150) break;
+          if (n.closest('#gi-resp-win,#gi-panel,.gi-float,.elite-timer-wnd,.elite-time')) continue;
+          if (n.offsetParent === null && getComputedStyle(n).position !== 'fixed') continue;
+          const tx = (n.innerText || '').slice(0, 400); if (!tx || !PH.test(tx)) continue;
+          dead = true;
+          const m1 = tx.match(/(?:(\d{1,2}):)?(\d{1,2}):(\d{2})(?!\d)/), m2 = tx.match(/(\d{1,4})\s*(?:sek\w*|s)\b/i);
+          if (m1) sec = (Number(m1[1] || 0)) * 3600 + Number(m1[2]) * 60 + Number(m1[3]); else if (m2) sec = Number(m2[1]);
+          break;
+        }
+      }
       return { dead, sec, hp, domHits: nodes.length };
     }
     let deathDbg = null;
@@ -718,6 +757,7 @@
       const s = readDeathState();
       deathDbg = { at: new Date(now).toISOString(), state: s, heroKeys: Object.keys(h).slice(0, 60) };
       const cur = entries.find(e => e.kind === 'death' && !e.ended);
+      if (cur && cur.manual && remaining(cur, now) < -3) { cur.ended = true; saveE(); render(); return; }
       if (s.dead && !cur) {
         const sec = s.sec || cfg.deathSec || 60;
         entries.push({
@@ -731,7 +771,7 @@
           const want = Math.round((now - cur.killedAt) / 1000) + s.sec;
           if (Math.abs(want - cur.respawnSec) > 1) { cur.respawnSec = want; cur.respSrc = 'zegar gry'; saveE(); }
         }
-      } else if (!s.dead && cur) {
+      } else if (!s.dead && cur && !cur.manual) {
         cur.ended = true;
         const el0 = Math.round((now - cur.killedAt) / 1000);
         if (remaining(cur, now) > 0) cur.respawnSec = Math.max(1, el0);
@@ -1213,8 +1253,10 @@
         else { t1.textContent = (est ? '~' : '') + fmtHMS(rem); t2.textContent = ''; timer.title = est ? 'Czas szacunkowy – otwórz Minutnik w grze, aby go poprawić' : 'Prawy klik: ustaw czas respawnu (minuty)'; row.classList.toggle('gi-exp', rem <= 0); }
         const onFire = !!cfg.fire && e.kind !== 'death' && rem !== Infinity && rem <= (cfg.fireSec || 15);
         row.classList.toggle('gi-fire', onFire);
-        row.classList.toggle('gi-fblue', (onFire || inWin) && cfg.fireBlueH !== false && rankTag(e) === 'H');
+        const fxk = FXROW[cfg.fx] ? cfg.fx : 'fire';
+        row.classList.toggle('gi-fblue', (onFire || inWin) && fxk === 'fire' && cfg.fireBlueH !== false && rankTag(e) === 'H');
         if (inWin) row.classList.add('gi-fire');
+        Object.keys(FXROW).forEach(k => row.classList.toggle('gi-fx-' + k, k === fxk && row.classList.contains('gi-fire')));
       });
       const want = vis().sort(byRem(now)).map(e => rowEls.get(e.id) && rowEls.get(e.id).row).filter(Boolean);
       const cur = [...listBox.children];
@@ -1289,6 +1331,16 @@
     fireCb.addEventListener('change', () => { cfg.fire = fireCb.checked; writeLS(RCFG_KEY, cfg); updateTimers(); });
     const askTest = el('button', { textContent: 'Pokaż przykład' });
     askTest.addEventListener('click', () => { const ex = entries.find(x => x.killer && x.killer.self && x.kind !== 'death') || entries[0] || { name: 'Przykładowy potwór', killer: null }; showAsk(ex, true); });
+    const fxSel = isolate(el('select', {}));
+    fxSel.append(el('option', { value: 'fire', textContent: 'Ogień', selected: !FXROW[cfg.fx] }));
+    Object.keys(FXROW).forEach(k => fxSel.append(el('option', { value: k, textContent: FXROW[k].n, selected: cfg.fx === k })));
+    const fxPrev = el('div', { className: 'gi-rrow gi-fire', style: 'position:relative;margin:4px 0;display:flex;align-items:center;gap:6px;padding:6px 8px;min-height:30px' });
+    const mkFxFl = () => { const fl = el('div', { className: 'gi-flames' }); for (let i = 0; i < 8; i++) { const f = el('span'); f.style.left = (i * 12.5 - 5) + '%'; f.style.height = (62 + ((i * 37) % 30)) + '%'; f.style.animationDelay = (-(i * 0.23) % 1.1).toFixed(2) + 's'; f.style.animationDuration = (0.6 + (i % 3) * 0.19).toFixed(2) + 's'; fl.append(f); } for (let i = 0; i < 6; i++) { const m = el('i'); m.style.left = (8 + i * 16) + '%'; m.style.animationDelay = (-(i * 0.37)).toFixed(2) + 's'; m.style.animationDuration = (1.1 + (i % 3) * 0.4).toFixed(2) + 's'; fl.append(m); } return fl; };
+    fxPrev.append(mkFxFl(), el('span', { textContent: 'Przykładowy E2', style: 'flex:1' }), el('span', { textContent: '00:00:12', style: 'font-variant-numeric:tabular-nums' }));
+    const syncFxPrev = () => { const k = FXROW[cfg.fx] ? cfg.fx : 'fire'; Object.keys(FXROW).forEach(x => fxPrev.classList.toggle('gi-fx-' + x, x === k)); };
+    fxSel.addEventListener('change', () => { cfg.fx = fxSel.value; writeLS(RCFG_KEY, cfg); syncFxPrev(); updateTimers(); });
+    syncFxPrev();
+    const fxTiles = tileify(fxSel, (v) => { const f = FXROW[v]; return f ? { css: `background:linear-gradient(0deg,${f.bg},${f.bg2});border:1px solid ${f.c};`, icon: f.ic } : { css: 'background:linear-gradient(0deg,#4a0f0a,#140505);border:1px solid #ff3b30;', icon: '🔥' }; }, 4);
     const fireIn = isolate(el('input', { type: 'number', min: 1, max: 600, value: cfg.fireSec || 15 }));
     fireIn.style.cssText = 'width:48px';
     fireIn.addEventListener('change', () => { cfg.fireSec = Math.max(1, Number(fireIn.value) || 15); writeLS(RCFG_KEY, cfg); updateTimers(); });
@@ -1372,7 +1424,8 @@
       ['Wizualne', [
         chk('minimal', 'Minimalistyczny minutnik: tylko napisy (bez grafik potworów i outfitów, bez ramek wierszy)', () => { if (view.onCfg) view.onCfg(); }),
         chk('fireBlueH', 'Herosi: niebieski ogień zamiast czerwonego przy zbliżaniu się do minimalnego respawnu', () => { render(); updateTimers(); }),
-        el('div', { style: 'margin-top:4px' }, fireCb, ' Ogień i czerwona ramka, gdy do respawnu zostaje ≤ ', fireIn, ' s'),
+        el('div', { style: 'margin-top:4px' }, fireCb, ' Efekt i ramka, gdy do respawnu zostaje ≤ ', fireIn, ' s'),
+        el('div', { style: 'margin-top:6px;font-weight:bold' }, 'Rodzaj efektu'), fxTiles, fxPrev,
       el('div', { style: 'margin-top:6px;font-weight:bold' }, 'Kolory i poświata'),
         ...STYLE_TAGS.map(([t, lb]) => {
           const cur = styleOf(t);
@@ -1403,6 +1456,7 @@
         return el('label', { style: 'margin-right:6px;white-space:nowrap' }, cb, ' ' + lb);
       })),
         el('div', {}, deathCb, ' Pokazuj odrodzenie mojej postaci'),
+        el('div', { style: 'margin:4px 0' }, el('button', { textContent: '☠ Zacznij licznik odrodzenia teraz', title: 'Gdy gra nie zostanie wykryta jako „martwa”, możesz ręcznie uruchomić licznik odrodzenia (czas z pola niżej)', onclick: () => { const h = safe(() => W.Engine.hero.d, null) || {}; entries = entries.filter(e => !(e.kind === 'death' && !e.ended)); entries.push({ id: uid(), kind: 'death', name: h.nick || 'Moja postać', lvl: h.lvl || 0, wt: 0, rank: '', map: safe(() => W.Engine.map.d.name, ''), killedAt: Date.now(), respawnSec: cfg.deathSec || 60, respSrc: 'ręczny', respText: '', watched: false, warned: true, alerted: true, manual: true, killer: { nick: h.nick || '', icon: h.img || h.icon || h.outfit || '', self: true, dist: 0 } }); saveE(); render(); } })),
         el('div', {}, 'Odrodzenie postaci, gdy gra nie poda czasu: ', deathIn, ' s'),
         el('div', { style: 'margin:4px 0' }, 'Dźwięk przy zapaleniu się ognia (raz na respawn): ', fireSel, ' ', fireTest, el('div', {}, 'Głośność: ', fireVol)),
         chk('askRelog', 'Pokaż okienko „Respi … – przelogować?” tylko dla E2 (przelogowanie dopiero po kliknięciu)'),
@@ -3453,7 +3507,7 @@
   function buildHeroAuraView() {
     const cfg = Object.assign({ fx: { glow: true, ring: true, flames: true, sparks: true }, color: 'fire', custom: '#ff3d71', sync: false, size: 1, spd: 1, op: 1, dens: 1, ox: 0, oy: 0, pos: 'auto', hide: true }, readLS(HA_CFG_KEY, {}));
     const save = () => writeLS(HA_CFG_KEY, cfg);
-    const cv = document.createElement('canvas'); cv.id = 'gi-haura'; cv.style.cssText = 'position:fixed;left:0;top:0;pointer-events:none;z-index:50;display:none';
+    const cv = document.createElement('canvas'); cv.id = 'gi-haura'; cv.style.cssText = 'position:fixed;left:0;top:0;pointer-events:none;z-index:40;display:none';
     const ctx = cv.getContext('2d');
     const palette = hue => {
       if (cfg.sync) {
@@ -3806,7 +3860,8 @@
   const IF_RAR = [['normal', 'Zwykłe', '#9e9e9e'], ['upgraded', 'Ulepszone', '#26c6da'], ['uni', 'Unikaty', '#ffd54f'], ['her', 'Heroiki', '#4fc3f7'], ['leg', 'Legendy', '#ff7a1a']];
   const IF_FRAMES = [['none', 'Brak'], ['thin', 'Cienka'], ['thick', 'Gruba'], ['double', 'Podwójna'], ['inner', 'Wewnętrzna poświata'], ['glow', 'Poświata'], ['soft', 'Miękki cień'], ['bevel', 'Fazowana'], ['corners', 'Narożniki'], ['gem', 'Klejnoty w rogach'], ['dashed', 'Kreskowana'], ['dotted', 'Kropkowana'],
     ['pulse', 'Pulsująca'], ['breath', 'Oddychająca'], ['neon', 'Neon (migotanie)'], ['spin', 'Obracający się promień'], ['chase', 'Dwa biegnące światła'], ['rainbow', 'Tęcza'], ['sweep', 'Błysk po przekątnej'], ['march', 'Maszerujące kreski'], ['sparkle', 'Iskierki'], ['flame', 'Płomień u dołu'],
-    ['ring3', 'Potrójna cienka'], ['brackets', 'Długie narożniki'], ['ticks', 'Znaczniki na bokach'], ['diamonds', 'Romby w rogach'], ['stripe', 'Ukośne paski'], ['duo', 'Dwukolorowa'], ['frost', 'Szron'], ['ripple', 'Rozchodząca się fala'], ['heart', 'Bicie serca'], ['scan', 'Skaner'], ['ember', 'Żar unoszący się'], ['lightning', 'Błyskawica'], ['spin2', 'Dwukolorowy obrót'], ['hue', 'Zmiana barw']];
+    ['ring3', 'Potrójna cienka'], ['brackets', 'Długie narożniki'], ['ticks', 'Znaczniki na bokach'], ['diamonds', 'Romby w rogach'], ['stripe', 'Ukośne paski'], ['duo', 'Dwukolorowa'], ['frost', 'Szron'], ['ripple', 'Rozchodząca się fala'], ['heart', 'Bicie serca'], ['scan', 'Skaner'], ['ember', 'Żar unoszący się'], ['lightning', 'Błyskawica'], ['spin2', 'Dwukolorowy obrót'], ['hue', 'Zmiana barw'],
+    ['groove', 'Wklęsła 3D'], ['ridge', 'Wypukła 3D'], ['tri', 'Trójkąty w rogach'], ['dglow', 'Podwójna poświata'], ['candy', 'Cukierek'], ['gold', 'Złota ramka'], ['plasma', 'Plazma'], ['bubble', 'Bąbelki'], ['snow', 'Padający śnieg'], ['pulse2', 'Podwójny puls'], ['glitch', 'Glitch'], ['wave', 'Falująca'], ['shadow3d', 'Cień 3D'], ['scanlines', 'Linie skanujące']];
   const IF_ANIM = ['ripple', 'heart', 'scan', 'ember', 'lightning', 'spin2', 'hue', 'pulse', 'breath', 'neon', 'spin', 'chase', 'rainbow', 'sweep', 'march', 'sparkle', 'flame'];
   const IF_EQFX = [['none', 'Brak'], ['shine', 'Błysk co kilka sekund'], ['glow', 'Pulsująca poświata'], ['orbit', 'Orbitujące światło'], ['sparks', 'Unoszące się iskry'], ['shimmer', 'Mieniący się połysk'], ['electric', 'Iskrzenie'], ['stars', 'Migające gwiazdki']];
   const IF_BADGES = [['plain', 'Sam tekst'], ['pill', 'Plakietka'], ['star', 'Gwiazdka'], ['shield', 'Okrąg'], ['ribbon', 'Wstęga na dole'], ['glow', 'Świecący tekst'], ['stars', 'Rząd gwiazdek'], ['dots', 'Rząd kropek'], ['bar', 'Pasek 5 segmentów'], ['hex', 'Sześciokąt'], ['tag', 'Chorągiewka'], ['solid', 'Pełne koło']];
@@ -3823,6 +3878,29 @@
 @keyframes gi-rf-rise{from{transform:translateY(8px);opacity:0}30%{opacity:1}to{transform:translateY(-22px);opacity:0}}
  @keyframes gi-rf-heart{0%,100%{transform:scale(1)}15%{transform:scale(.93)}30%{transform:scale(1)}45%{transform:scale(.95)}}
 @keyframes gi-rf-ripple{from{transform:scale(.8);opacity:.9}to{transform:scale(1.35);opacity:0}}
+@keyframes gi-rf-fall{from{transform:translateY(-12px);opacity:0}30%{opacity:1}to{transform:translateY(26px);opacity:0}}
+@keyframes gi-rf-p2{0%,100%{box-shadow:inset 0 0 0 1px var(--c)}50%{box-shadow:inset 0 0 0 3px var(--c),inset 0 0 8px var(--c)}}
+@keyframes gi-rf-glitch{0%,88%,100%{box-shadow:inset 0 0 0 1px var(--c)}90%{box-shadow:-2px 0 0 #f0f,2px 0 0 #0ff,inset 0 0 0 1px var(--c)}94%{box-shadow:2px 0 0 #f0f,-2px 0 0 #0ff,inset 0 0 0 1px var(--c)}}
+@keyframes gi-rf-wave{from{border-radius:2px;box-shadow:inset 0 0 0 var(--w) var(--c)}to{border-radius:42%;box-shadow:inset 0 0 0 var(--w) var(--c),inset 0 0 8px var(--c)}}
+.gi-rar[data-fs="groove"]{box-shadow:inset 1px 1px 0 1px rgba(0,0,0,.7),inset -1px -1px 0 1px var(--c)}
+.gi-rar[data-fs="ridge"]{box-shadow:inset 1px 1px 0 1px var(--c),inset -1px -1px 0 1px rgba(0,0,0,.7)}
+.gi-rar[data-fs="tri"]{background:linear-gradient(135deg,var(--c) 0 50%,transparent 50%) 0 0/9px 9px no-repeat,linear-gradient(225deg,var(--c) 0 50%,transparent 50%) 100% 0/9px 9px no-repeat,linear-gradient(45deg,var(--c) 0 50%,transparent 50%) 0 100%/9px 9px no-repeat,linear-gradient(315deg,var(--c) 0 50%,transparent 50%) 100% 100%/9px 9px no-repeat;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 45%,transparent)}
+.gi-rar[data-fs="dglow"]{box-shadow:inset 0 0 0 1px var(--c),inset 0 0 6px 1px var(--c),0 0 6px 1px var(--c)}
+.gi-rar[data-fs="candy"]{padding:var(--w);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);mask-composite:exclude;background:repeating-linear-gradient(45deg,var(--c) 0 4px,#fff 4px 8px)}
+.gi-rar[data-fs="gold"]{padding:var(--w);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);mask-composite:exclude;background:linear-gradient(135deg,#ffe58a,#b8860b 35%,#fff7c2 55%,#b8860b 80%,#ffe58a)}
+.gi-rar[data-fs="plasma"]{padding:var(--w);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);mask-composite:exclude;background:conic-gradient(from var(--giang),var(--c),#fff,var(--c),#000,var(--c));animation:gi-rf-ang calc(var(--d)*1.4) linear infinite}
+.gi-rar[data-fs="bubble"]{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 55%,transparent);overflow:hidden}
+.gi-rar[data-fs="bubble"]::before,.gi-rar[data-fs="bubble"]::after{content:'';position:absolute;left:16%;bottom:0;width:4px;height:4px;border-radius:50%;background:color-mix(in srgb,var(--c) 60%,transparent);box-shadow:11px -5px 0 -1px var(--c),20px 2px 0 1px color-mix(in srgb,var(--c) 50%,#fff);animation:gi-rf-rise var(--d) linear infinite}
+.gi-rar[data-fs="bubble"]::after{left:46%;animation-delay:calc(var(--d)/-2)}
+.gi-rar[data-fs="snow"]{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c),#fff 40%);overflow:hidden}
+.gi-rar[data-fs="snow"]::before,.gi-rar[data-fs="snow"]::after{content:'';position:absolute;left:14%;top:0;width:2px;height:2px;border-radius:50%;background:#fff;box-shadow:9px 5px 0 #fff,18px -2px 0 #cfeaff,27px 7px 0 #fff;animation:gi-rf-fall var(--d) linear infinite}
+.gi-rar[data-fs="snow"]::after{left:40%;animation-delay:calc(var(--d)/-2)}
+.gi-rar[data-fs="pulse2"]{animation:gi-rf-p2 var(--d) ease-in-out infinite}
+.gi-rar[data-fs="glitch"]{animation:gi-rf-glitch calc(var(--d)*1.6) steps(1) infinite}
+.gi-rar[data-fs="wave"]{box-shadow:inset 0 0 0 var(--w) var(--c);animation:gi-rf-wave var(--d) ease-in-out infinite alternate}
+.gi-rar[data-fs="shadow3d"]{box-shadow:inset 0 0 0 1px var(--c),2px 2px 0 rgba(0,0,0,.8),3px 3px 0 var(--c)}
+.gi-rar[data-fs="scanlines"]{box-shadow:inset 0 0 0 1px var(--c);background:repeating-linear-gradient(0deg,color-mix(in srgb,var(--c) 38%,transparent) 0 1px,transparent 1px 4px)}
+
 @keyframes gi-rf-scan{from{top:0}to{top:calc(100% - 2px)}}
 @keyframes gi-rf-hue{to{filter:hue-rotate(360deg)}}
 @keyframes gi-fe-shine{0%{background-position:150% 0}45%,100%{background-position:-50% 0}}
@@ -3971,7 +4049,7 @@
       if (!cv || !ctx) { cv = document.createElement('canvas'); cv.id = 'gi-nicks'; ctx = cv.getContext('2d'); }
       const base = 'position:fixed;left:0;top:0;pointer-events:none;';
       const lay = document.querySelector('.game-layer');
-      if (cfg.top || !lay || !lay.parentElement) { const want = base + 'z-index:50;'; if (cv.parentElement !== document.body) document.body.append(cv); if (cv.dataset.m !== 't') { cv.dataset.m = 't'; cv.style.cssText = want; } return; }
+      if (cfg.top || !lay || !lay.parentElement) { const want = base + 'z-index:40;'; if (cv.parentElement !== document.body) document.body.append(cv); if (cv.dataset.m !== 't') { cv.dataset.m = 't'; cv.style.cssText = want; } return; }
       const z = parseInt(getComputedStyle(lay).zIndex, 10), zs = isNaN(z) ? 'auto' : String(z);
       if (cv.previousElementSibling !== lay || cv.dataset.m !== 'l' + zs) { lay.after(cv); cv.dataset.m = 'l' + zs; cv.style.cssText = base + 'z-index:' + zs + ';'; const r1 = cv.getBoundingClientRect(); if (r1.width && (Math.abs(r1.left) > 1 || Math.abs(r1.top) > 1)) { cfg.top = true; save(); } }
     };
@@ -5237,6 +5315,7 @@
       .gi-fblue .gi-flames i{background:#b3e5fc;box-shadow:0 0 5px 1px #29b6f6}
       @keyframes gi-fpulseb{from{box-shadow:0 0 4px #4fc3f7,inset 0 0 6px rgba(79,195,247,.35)}to{box-shadow:0 0 14px #4fc3f7,inset 0 0 14px rgba(41,121,255,.6)}}
       @keyframes gi-fpulse{from{box-shadow:0 0 4px #ff3b30,inset 0 0 6px rgba(255,59,48,.35)}to{box-shadow:0 0 14px #ff3b30,inset 0 0 14px rgba(255,87,34,.6)}}
+      ${FXROW_CSS}
       .gi-rinfo{flex:1;min-width:0}
       .gi-rname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
       .gi-rnick{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;color:#9e9e9e;line-height:1.1}
@@ -5728,6 +5807,7 @@
           if (!mm || !mm.isConnected) mm = findMM();
           const tip = document.querySelector('.tip-layer'); if (!mm || !tip || getComputedStyle(mm).display === 'none') return;
           const tt = topOf(tip), mt = topOf(mm);
+          if (zOf(mt) < 60 && getComputedStyle(mt).position !== 'static') mt.style.setProperty('z-index', '60', 'important');
           if (tt === mt || tt.contains(mm) || mt.contains(tip)) {
             const a = tip, b = mm; const zb = zOf(b); if (zOf(a) <= zb) a.style.setProperty('z-index', String(zb + 1), 'important');
           } else {
@@ -5738,7 +5818,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.135.0');
+    log('Załadowano v2.138.0');
   }
 
   let tries = 0;
