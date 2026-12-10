@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.152.0
+// @version      2.153.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -2434,6 +2434,7 @@
       if (cfg.hideBars) o += `html .positioner>.bg{background-image:none !important}\n`;
       if (cfg.hideIn) o += `html .left-column.main-column::before,html .left-column.main-column::after,html .right-column.main-column::before,html .right-column.main-column::after,html .game-layer::before,html .game-layer::after{background:none !important;border-color:transparent !important;box-shadow:none !important}html .game-layer{outline:none !important;box-shadow:none !important}\n`;
       (cfg.hideSel || []).forEach(h => { if (!h || !h.s || /[{},<>;]/.test(h.s)) return; o += h.f ? `html ${h.s}{visibility:hidden !important}\n` : `html ${h.s},html ${h.s}::before,html ${h.s}::after{background:none !important;border-color:transparent !important;box-shadow:none !important;outline:none !important;border-image:none !important}\n`; });
+      o += `html [data-gi-pp] *{filter:none !important;mix-blend-mode:normal !important;background-blend-mode:normal !important;opacity:1 !important}\n`;
       o += `html [data-gi-rd] *{filter:none !important;mix-blend-mode:normal !important;background-blend-mode:normal !important;opacity:1 !important}html [data-gi-rd] :is(button,.button,[class*="btn" i],[class*="button" i],[class*="answer" i],[class*="option" i],[class*="tile" i],[class*="choice" i]){color:#fff !important;font-weight:700 !important;text-shadow:0 1px 2px #000,0 0 3px #000 !important;background-color:#2b1f52 !important}html [data-gi-rd] :is(button,.button,[class*="btn" i],[class*="button" i]):is(.active,.selected,.checked,[class*="active" i],[class*="select" i],[class*="check" i]){background-color:#6a4fd0 !important;outline:2px solid #ffd54a !important}\n`;
       o += `html .tip-layer.layer{z-index:100500 !important}\n`;
       if (rc && cfg.frame) o += `html .positioner>.bg,html .bottom-panel-graphic,html .hud-container{filter:${fil} !important}\n`;
@@ -2904,8 +2905,10 @@
     const isPopupWin = w => { try { if (!w.offsetWidth || w.offsetWidth > 480) return false; const t = (w.textContent || '').replace(/\s+/g, ' ').trim(); return t.length < 260 && POP_RE.test(t); } catch (e) { return false; } };
     function thinScan() {
       const root = document.querySelector('.interface-layer.layer') || document.body, mark = new Set();
-      const riddle = [...document.querySelectorAll('.border-window')].filter(w => RIDDLE_RE.test(((w.querySelector('.header-label,.header-label-positioner,.text') || {}).textContent || '') + ' ' + (w.className || '')) || isPopupWin(w));
-      const inRiddle = n => riddle.some(w => w.contains(n));
+      const riddle = [...document.querySelectorAll('.border-window')].filter(w => RIDDLE_RE.test(((w.querySelector('.header-label,.header-label-positioner,.text') || {}).textContent || '') + ' ' + (w.className || '')));
+      const pops = [...document.querySelectorAll('.border-window')].filter(isPopupWin);
+      document.querySelectorAll('[data-gi-pp]').forEach(w => { if (!pops.includes(w)) w.removeAttribute('data-gi-pp'); }); pops.forEach(w => w.setAttribute('data-gi-pp', '1'));
+      const inRiddle = n => riddle.some(w => w.contains(n)) || pops.some(w => w.contains(n));
       document.querySelectorAll('[data-gi-rd]').forEach(w => { if (!riddle.includes(w)) w.removeAttribute('data-gi-rd'); }); riddle.forEach(w => w.setAttribute('data-gi-rd', '1'));
       root.querySelectorAll('*').forEach(n => {
         if (n.closest(OURS + ',.new-chat-window') || (riddle.length && inRiddle(n))) return;
@@ -2919,7 +2922,7 @@
       });
       const gwi = new Set(), gwc = new Set();
       if (cfg.theme !== 'none' && cfg.panels) [...document.querySelectorAll('.border-window'), ...(cfg.themeOther ? otherCache.l.filter(n => n.isConnected) : [])].forEach(w => {
-        if (w.closest(OURS) || riddle.includes(w) || w.offsetParent === null && getComputedStyle(w).position !== 'fixed') return;
+        if (w.closest(OURS) || riddle.includes(w) || pops.includes(w) || w.offsetParent === null && getComputedStyle(w).position !== 'fixed') return;
         [w, ...w.querySelectorAll('*')].forEach(n => {
           const r = n.getBoundingClientRect(); if (r.width < 30 || r.height < 18) return;
           if (/item-id|icon|npc|avatar|portrait|outfit|canvas|slot|button|btn|checkbox|close/i.test(String(n.className && n.className.baseVal === undefined ? n.className : ''))) return;
@@ -6259,7 +6262,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.152.0');
+    log('Załadowano v2.153.0');
   }
 
   let tries = 0;
