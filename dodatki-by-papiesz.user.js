@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.178.0
+// @version      2.178.1
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -70,6 +70,14 @@
   }
   const HERO_SEEN = { b: null, t: 0, cbs: [] };
   function hookHero() { try { const hh = W.Engine && W.Engine.hero; if (hh && typeof hh.draw === 'function' && !hh.draw.__giDW) hookDraw(hh, b => { HERO_SEEN.b = b; HERO_SEEN.t = performance.now(); if (HERO_SEEN.cbs) HERO_SEEN.cbs.forEach(f => { try { f(); } catch (e) { /* */ } }); }); } catch (e) { /* */ } }
+  // Stabilny punkt odniesienia (stopy bohatera w jednostkach płótna gry): mediana z ostatnich klatek różnicy
+  // (pozycja sprite'a − pozycja bohatera na mapie). Eliminuje drgania wynikające z różnej wielkości klatek animacji chodzenia.
+  const HANC = { ax: [], ay: [], t: -1 };
+  function heroAnchor(hb, rx, ry) {
+    if (HANC.t !== HERO_SEEN.t) { HANC.t = HERO_SEEN.t; HANC.ax.push(hb.x - rx * 32); HANC.ay.push(hb.bot - ry * 32); if (HANC.ax.length > 7) { HANC.ax.shift(); HANC.ay.shift(); } }
+    const med = a => { const c = a.slice().sort((p, q) => p - q); return c[c.length >> 1]; };
+    return { x: med(HANC.ax) + rx * 32, y: med(HANC.ay) + ry * 32 };
+  }
   let _mut = 0;
   try { new MutationObserver(() => { _mut++; }).observe(document.documentElement, { childList: true, subtree: true }); } catch (e) { /* */ }
   const _gate = {};
@@ -4630,7 +4638,7 @@
   // Dla bossów z Minutnika, których nie ma na mapie, przygaszona ikonka stoi w miejscu respawnu z MargoWorld.
   function buildLootView() {
     const LT_SEEN_KEY = 'gi_lt_seen_v1'; let seenStore = readLS(LT_SEEN_KEY, {}); if (!seenStore || typeof seenStore !== 'object') seenStore = {}; let lastSaveSeen = 0;
-    const cfg = Object.assign({ E: false, E2: true, E3: true, H: true, T: true, K: true, ghosts: true, echo: true, size: 24 }, readLS(LT_CFG_KEY, {}));
+    const cfg = Object.assign({ E: false, E2: true, E3: true, H: true, T: true, K: true, ghosts: true, echo: true, size: 24, echoA: 0.8, echoB: 140, mkA: 0.95 }, readLS(LT_CFG_KEY, {}));
     const save = () => writeLS(LT_CFG_KEY, cfg);
     const TC = { E: '#8bc34a', E2: '#ff9800', E3: '#ba68c8', H: '#c39bff', T: '#ef5350', K: '#ff5252' };
     const info = new Map(); // klucz nick|lvl -> { st, data, m }
@@ -4805,7 +4813,7 @@
     document.addEventListener('mousedown', e => { if (pop && pop.style.display !== 'none' && !pop.contains(e.target) && !(e.target.closest && e.target.closest('.gi-lt-mk'))) closePop(); }, true);
     function ensureMk(o) {
       let f = wraps.get(o.k); if (f) { f.o = o; return f; }
-      const b = el('div', { className: 'gi-lt-mk', title: (o.ghost ? 'Miejsce respawnu: ' : 'Łupy: ') + o.nick, textContent: 'Drop', style: 'position:absolute;left:0;top:0;pointer-events:auto;cursor:pointer;text-align:center;border-radius:3px;font-weight:bold;font-family:Arial,sans-serif;color:#fff;box-sizing:border-box;background:rgba(0,0,0,.75);border:2px solid ' + (TC[o.tag] || '#d9b13a') + ';box-shadow:0 0 5px #000;user-select:none' + (o.ghost ? ';opacity:.55;border-style:dashed' : '') });
+      const b = el('div', { className: 'gi-lt-mk', title: (o.ghost ? 'Miejsce respawnu: ' : 'Łupy: ') + o.nick, textContent: 'Drop', style: 'position:absolute;left:0;top:0;pointer-events:auto;cursor:pointer;text-align:center;border-radius:3px;font-weight:bold;font-family:Arial,sans-serif;color:#fff;box-sizing:border-box;background:' + (o.ghost ? 'rgba(30,30,36,.5)' : 'rgba(0,0,0,.75)') + ';border:2px solid ' + (TC[o.tag] || '#d9b13a') + ';box-shadow:0 0 5px #000;user-select:none' + (o.ghost ? ';border-style:dashed' : '') });
       b.addEventListener('click', e => { e.stopPropagation(); e.preventDefault(); if (popKey === f.o.k) closePop(); else openPop(f.o, b); });
       b.addEventListener('mousedown', e => e.stopPropagation()); b.addEventListener('contextmenu', e => e.stopPropagation());
       lay.append(b); f = { b, o }; wraps.set(o.k, f); return f;
@@ -4827,8 +4835,9 @@
       if (!ltEnabled || !rc || !wraps.size) return;
       const nowT = performance.now(), hb = (HERO_SEEN.b && nowT - HERO_SEEN.t < 600) ? HERO_SEEN.b : null, hero = safe(() => W.Engine.hero, null), hd = hero && hero.d;
       if (!hd) return;
-      const sc = rc.width / ((hb && hb.cw) || (dom.gc && dom.gc.width) || rc.width), hx = hb ? rc.left + hb.x * sc : rc.left + rc.width / 2, hfy = hb ? rc.top + hb.bot * sc : rc.top + rc.height / 2 + 24 * sc;
+      const sc = rc.width / ((hb && hb.cw) || (dom.gc && dom.gc.width) || rc.width);
       let rx = Number(hero.rx), ry = Number(hero.ry); if (!(rx > 0 && ry > 0) || Math.abs(rx - hd.x) > 2) { if (rx > 0 && Math.abs(rx / 32 - hd.x) <= 2) { rx /= 32; ry /= 32; } else { rx = hd.x; ry = hd.y; } }
+      const an = hb ? heroAnchor(hb, rx, ry) : null, hx = an ? rc.left + an.x * sc : rc.left + rc.width / 2, hfy = an ? rc.top + an.y * sc : rc.top + rc.height / 2 + 24 * sc;
       const half = Math.round(cfg.size * 1.35) / 2;
       wraps.forEach(f => {
         const o = f.o; let x, y, vis = true;
@@ -4838,8 +4847,9 @@
         if (!vis) { if (f.hid !== 1) { f.hid = 1; f.b.style.display = 'none'; if (f.s) f.s.style.display = 'none'; } return; }
         if (f.hid) { f.hid = 0; f.b.style.display = ''; }
         if (o.ghost && cfg.echo !== false && o.img) {
-          if (!f.s || f.si !== o.img) { if (f.s) f.s.remove(); f.si = o.img; f.sok = 0; f.s = el('img', { className: 'gi-lt-echo', src: o.img, style: 'position:absolute;left:0;top:0;pointer-events:none;filter:grayscale(1) brightness(.9) contrast(.95);opacity:.55;display:none;max-width:none' }); f.s.onload = () => { f.sok = 1; }; f.s.onerror = () => { f.sok = -1; }; lay.insertBefore(f.s, f.b); }
+          if (!f.s || f.si !== o.img) { if (f.s) f.s.remove(); f.si = o.img; f.sok = 0; f.s = el('img', { className: 'gi-lt-echo', src: o.img, style: 'position:absolute;left:0;top:0;pointer-events:none;display:none;max-width:none' }); f.s.onload = () => { f.sok = 1; }; f.s.onerror = () => { f.sok = -1; }; lay.insertBefore(f.s, f.b); }
           if (f.sok === 1) {
+            const sk = cfg.echoA + '|' + cfg.echoB; if (f.ss !== sk) { f.ss = sk; f.s.style.opacity = cfg.echoA; f.s.style.filter = 'grayscale(1) brightness(' + cfg.echoB / 100 + ')'; }
             let w = f.s.naturalWidth * sc, h = f.s.naturalHeight * sc;
             if (o.mw) { const m = 56 * sc / Math.max(w, h); w *= m; h *= m; }
             const bot = hfy + (o.y - ry) * 32 * sc + 4 * sc;
@@ -4847,6 +4857,7 @@
             y = Math.min(y, bot - h - half - 1);
           } else if (f.s) f.s.style.display = 'none';
         } else if (f.s && f.s.style.display !== 'none') f.s.style.display = 'none';
+        if (o.ghost && f.ma !== cfg.mkA) { f.ma = cfg.mkA; f.b.style.opacity = cfg.mkA; }
         f.b.style.transform = 'translate(' + (x - half).toFixed(1) + 'px,' + (y - half).toFixed(1) + 'px)';
       });
     }
@@ -4858,7 +4869,7 @@
     const root = el('div');
     root.apply = () => { if (!ltEnabled) { lay.style.display = 'none'; closePop(); } };
     root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' }, el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Kwadracik „Drop” nad elitą II/III, herosem, tytanem i kolosem na mapie; kliknij ją, aby zobaczyć łupy tego potwora (dane z MargoWorld, zapamiętywane na tydzień). Przygaszona ikonka z przerywaną ramką to miejsce respawnu potwora z Minutnika, którego nie ma teraz na mapie (współrzędne z MargoWorld).'),
-      el('div', {}, mk('E', 'E'), mk('E2', 'E2'), mk('E3', 'E3'), mk('H', 'Herosi'), mk('T', 'Tytani'), mk('K', 'Kolosy')), mk('ghosts', 'Pokazuj miejsca respawnu (przygaszone)'), mk('echo', 'Szara grafika potwora w miejscu respawnu (Force Echo)'), el('div', { style: 'margin:6px 0' }, 'Rozmiar ikonki', sz), el('div', { style: 'margin-top:8px' }, el('button', { textContent: '📋 Skopiuj wygląd tooltipa z gry (kliknij i najedź na przedmiot)', onclick: () => {
+      el('div', {}, mk('E', 'E'), mk('E2', 'E2'), mk('E3', 'E3'), mk('H', 'Herosi'), mk('T', 'Tytani'), mk('K', 'Kolosy')), mk('ghosts', 'Pokazuj miejsca respawnu (przygaszone)'), mk('echo', 'Szara grafika potwora w miejscu respawnu (Force Echo)'), el('div', { style: 'margin:6px 0' }, 'Rozmiar ikonki', sz), uiRng(cfg, 'echoB', 'Jasność szarej grafiki', 80, 220, 5, save, null, '%'), uiRng(cfg, 'echoA', 'Widoczność szarej grafiki', 0.3, 1, 0.05, save), uiRng(cfg, 'mkA', 'Widoczność kwadracika respawnu', 0.3, 1, 0.05, save), el('div', { style: 'margin-top:8px' }, el('button', { textContent: '📋 Skopiuj wygląd tooltipa z gry (kliknij i najedź na przedmiot)', onclick: () => {
         const holder = root.settingsBox; holder.querySelectorAll('textarea').forEach(x => x.remove());
         const out = el('textarea', { readOnly: true, rows: 9, style: 'width:100%;box-sizing:border-box;font-size:10px;margin-top:6px' }); holder.append(out); out.value = 'Najedź teraz myszką na dowolny przedmiot w ekwipunku gry (np. legendarny)…';
         const t0 = Date.now(); let done = false;
@@ -5089,8 +5100,8 @@
       const hero = safe(() => W.Engine.hero, null), hd = hero && hero.d; if (!hd) return;
       refresh(now);
       const hb = (HERO_SEEN.b && now - HERO_SEEN.t < 600) ? HERO_SEEN.b : null, sc = rc.width / ((hb && hb.cw) || (dom.gc && dom.gc.width) || rc.width);
-      const hx = hb ? hb.x * sc : rc.width / 2, hfy = hb ? hb.bot * sc : rc.height / 2 + 24 * sc;
       let rx = Number(hero.rx), ry = Number(hero.ry); if (!(rx > 0 && ry > 0) || Math.abs(rx - hd.x) > 2) { if (rx > 0 && Math.abs(rx / 32 - hd.x) <= 2) { rx /= 32; ry /= 32; } else { rx = hd.x; ry = hd.y; } }
+      const an = hb ? heroAnchor(hb, rx, ry) : null, hx = an ? an.x * sc : rc.width / 2, hfy = an ? an.y * sc : rc.height / 2 + 24 * sc;
       const tile = 32 * sc;
       const g = { sc, tile, now, w: wpx, h: hpx,
         tileRect: n => ({ x: hx + (n.x - rx) * tile - tile / 2, y: hfy + (n.y - ry - 1) * tile, w: tile, h: tile }),
@@ -7338,7 +7349,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.178.0');
+    log('Załadowano v2.178.1');
   }
 
   let tries = 0;
