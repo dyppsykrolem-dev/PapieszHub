@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.178.3
+// @version      2.178.4
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -5114,10 +5114,11 @@
       const hb = (HERO_SEEN.b && now - HERO_SEEN.t < 600) ? HERO_SEEN.b : null, sc = rc.width / ((hb && hb.cw) || (dom.gc && dom.gc.width) || rc.width);
       let rx = Number(hero.rx), ry = Number(hero.ry); if (!(rx > 0 && ry > 0) || Math.abs(rx - hd.x) > 2) { if (rx > 0 && Math.abs(rx / 32 - hd.x) <= 2) { rx /= 32; ry /= 32; } else { rx = hd.x; ry = hd.y; } }
       const an = hb ? heroAnchor(hb, rx, ry) : null, hx = an ? an.x * sc : rc.width / 2, hfy = an ? an.y * sc : rc.height / 2 + 24 * sc;
-      const tile = 32 * sc;
+      const tile = 32 * sc, ux = an ? an.x : rc.width / 2 / sc, uy = an ? an.y : (rc.height / 2 + 24 * sc) / sc;
+      const tx = n => Math.round(ux + (n.x - rx) * 32) * sc, tb = n => Math.round(uy + (n.y - ry) * 32) * sc;
       const g = { sc, tile, now, w: wpx, h: hpx,
-        tileRect: n => ({ x: hx + (n.x - rx) * tile - tile / 2, y: hfy + (n.y - ry - 1) * tile, w: tile, h: tile }),
-        rectOf: n => { const bx = boxes.get(String(n.id)); if (bx && now - bx.t < 300) { const h = Math.max(tile, (bx.b.bot - bx.b.top) * sc), w = Math.max(tile, h * 0.7); return { x: bx.b.x * sc - w / 2, y: bx.b.bot * sc - h, w, h }; } return { x: hx + (n.x - rx) * tile - tile / 2, y: hfy + (n.y - ry - 1) * tile, w: tile, h: tile }; } };
+        tileRect: n => ({ x: tx(n) - tile / 2, y: tb(n) - tile, w: tile, h: tile }),
+        rectOf: n => { const bx = boxes.get(String(n.id)); if (bx && now - bx.t < 600) { const h = Math.max(tile, (bx.b.bot - bx.b.top) * sc), w = Math.max(tile, h * 0.7), bot = tb(n) + 4 * sc; return { x: tx(n) - w / 2, y: bot - h, w, h }; } return { x: tx(n) - tile / 2, y: tb(n) - tile, w: tile, h: tile }; } };
       ctx.clearRect(0, 0, wpx, hpx);
       painters.forEach(fn => { try { fn(ctx, g, list); } catch (e) { /* */ } });
     }
@@ -7361,7 +7362,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.178.3');
+    log('Załadowano v2.178.4');
   }
 
   let tries = 0;
