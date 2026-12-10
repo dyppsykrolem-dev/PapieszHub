@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.184.2
+// @version      2.185.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -24,13 +24,31 @@
 (function () {
   'use strict';
 
+  // ===== Ustawienia per postać =====
+  // Klucze „gi_…” są zapisywane osobno dla każdej postaci (sufiks @ID postaci). Dane wspólne (pamięci podręczne MargoWorld, czasy respawnów świata) zostają globalne.
+  // Postać bez własnych ustawień dziedziczy dotychczasowe (stare, wspólne) wartości, aż je zmieni.
+  const GI_GLOBAL = new Set(['gi_init_v1', 'gi_drop_v1', 'gi_legtxt_v1', 'gi_lt_heroes_v2', 'gi_mw_wt_v1', 'gi_npcicon_v1', 'gi_up_icons_v1', 'gi_ks_img_v1', 'gi_ks_rank_v1', 'gi_resp_v1', 'gi_resp_learn_v1', 'gi_resp_dismissed_v1', 'gi_lt_seen_v1', 'gi_hit_off_v1']);
+  const GI_GPFX = ['gi_drops_v2_', 'gi_ks_v1_', 'gi_kc_s_v1_'];
+  let GI_CHAR = '';
+  function giChar() {
+    if (GI_CHAR) return GI_CHAR;
+    try { const m = /(?:^|;\s*)mchar_id=(\d+)/.exec(document.cookie); if (m) { GI_CHAR = m[1]; return GI_CHAR; } } catch (e) { /* */ }
+    try { const w = (typeof unsafeWindow !== 'undefined') ? unsafeWindow : window, id = w.Engine && w.Engine.hero && w.Engine.hero.d && w.Engine.hero.d.id; if (id) GI_CHAR = String(id); } catch (e) { /* */ }
+    return GI_CHAR;
+  }
+  function lsKey(k) { if (k.indexOf('gi_') !== 0 || GI_GLOBAL.has(k) || GI_GPFX.some(x => k.indexOf(x) === 0)) return k; const c = giChar(); return c ? k + '@' + c : k; }
+  const LSX = window.localStorage;
+  const lsGet = k => { const sk = lsKey(k); let v = LSX['getItem'](sk); if (v === null && sk !== k) v = LSX['getItem'](k); return v; };
+  const lsSet = (k, v) => LSX['setItem'](lsKey(k), v);
+  const lsDel = k => LSX['removeItem'](lsKey(k));
+
   const RULES_KEY = 'gi_rules_v1';
   try {
-    if (!localStorage.getItem('gi_init_v1')) {
+    if (!lsGet('gi_init_v1')) {
       const fresh = !Object.keys(localStorage).some(k => k.indexOf('gi_') === 0);
-      ['gi_on_v1', 'gi_resp_on_v1', 'gi_drops_on_v1', 'gi_relog_on_v1', 'gi_flame_on_v1'].forEach(k => { if (localStorage.getItem(k) === null) localStorage.setItem(k, fresh ? '0' : '1'); });
-      if (fresh && localStorage.getItem('gi_theme_v1') === null) localStorage.setItem('gi_theme_v1', 'game');
-      localStorage.setItem('gi_init_v1', '1');
+      ['gi_on_v1', 'gi_resp_on_v1', 'gi_drops_on_v1', 'gi_relog_on_v1', 'gi_flame_on_v1'].forEach(k => { if (lsGet(k) === null) lsSet(k, fresh ? '0' : '1'); });
+      if (fresh && lsGet('gi_theme_v1') === null) lsSet('gi_theme_v1', 'game');
+      lsSet('gi_init_v1', '1');
     }
   } catch (e) {  }
   const ON_KEY = 'gi_on_v1';
@@ -128,12 +146,12 @@
   }
 
   let rules = [];
-  try { rules = JSON.parse(localStorage.getItem(RULES_KEY) || '[]'); if (!Array.isArray(rules)) rules = []; } catch (e) { rules = []; }
-  let enabled = localStorage.getItem(ON_KEY) !== '0';
+  try { rules = JSON.parse(lsGet(RULES_KEY) || '[]'); if (!Array.isArray(rules)) rules = []; } catch (e) { rules = []; }
+  let enabled = lsGet(ON_KEY) !== '0';
   const RESP_ON_KEY = 'gi_resp_on_v1';
-  let respEnabled = (() => { try { return localStorage.getItem(RESP_ON_KEY) !== '0'; } catch (e) { return true; } })();
+  let respEnabled = (() => { try { return lsGet(RESP_ON_KEY) !== '0'; } catch (e) { return true; } })();
   let onCbRef = null;
-  const saveRules = () => { try { localStorage.setItem(RULES_KEY, JSON.stringify(rules)); } catch (e) { setStatus('Nie udało się zapisać (pełna pamięć przeglądarki?).'); } };
+  const saveRules = () => { try { lsSet(RULES_KEY, JSON.stringify(rules)); } catch (e) { setStatus('Nie udało się zapisać (pełna pamięć przeglądarki?).'); } };
 
   function cleanUrl(s) {
     s = String(s || '').trim();
@@ -322,8 +340,8 @@
 
   const DROP_KEY = 'gi_drop_v1', DROP_TTL = 7 * 24 * 3600 * 1000;
   let dropCache = {};
-  try { dropCache = JSON.parse(localStorage.getItem(DROP_KEY) || '{}') || {}; } catch (e) { dropCache = {}; }
-  const saveDropCache = () => { try { localStorage.setItem(DROP_KEY, JSON.stringify(dropCache)); } catch (e) { dropCache = {}; } };
+  try { dropCache = JSON.parse(lsGet(DROP_KEY) || '{}') || {}; } catch (e) { dropCache = {}; }
+  const saveDropCache = () => { try { lsSet(DROP_KEY, JSON.stringify(dropCache)); } catch (e) { dropCache = {}; } };
 
   function httpGet(url) {
     return new Promise((resolve, reject) => {
@@ -422,8 +440,8 @@
   }
 
   const RESP_KEY = 'gi_resp_v1', LEARN_KEY = 'gi_resp_learn_v1', RCFG_KEY = 'gi_resp_cfg_v1';
-  const readLS = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? d : v; } catch (e) { return d; } };
-  const writeLS = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {  } };
+  const readLS = (k, d) => { try { const v = JSON.parse(lsGet(k) || 'null'); return v == null ? d : v; } catch (e) { return d; } };
+  const writeLS = (k, v) => { try { lsSet(k, JSON.stringify(v)); } catch (e) {  } };
 
   function parseDur(text) {
     const t = String(text || '').toLowerCase();
@@ -1575,7 +1593,7 @@
   }
 
   const DROPS_ON_KEY = 'gi_drops_on_v1';
-  let dropsEnabled = (() => { try { return localStorage.getItem(DROPS_ON_KEY) !== '0'; } catch (e) { return true; } })();
+  let dropsEnabled = (() => { try { return lsGet(DROPS_ON_KEY) !== '0'; } catch (e) { return true; } })();
   const DR_COL = { her: '#4fc3f7', uni: '#ffd54f', leg: '#ff9800' };
   const DR_CFG_KEY = 'gi_drops_cfg_v1';
 
@@ -1831,7 +1849,7 @@
   }
 
   const RELOG_ON_KEY = 'gi_relog_on_v1', RELOG_CFG_KEY = 'gi_relog_cfg_v1';
-  let relogEnabled = (() => { try { return localStorage.getItem(RELOG_ON_KEY) !== '0'; } catch (e) { return true; } })();
+  let relogEnabled = (() => { try { return lsGet(RELOG_ON_KEY) !== '0'; } catch (e) { return true; } })();
   let relogApi = null, relogApi_diag = null;
   const iconBase = u => String(u || '').split('?')[0].split('/').pop();
 
@@ -2229,7 +2247,7 @@
   }
 
   const FLAME_ON_KEY = 'gi_flame_on_v1', FLAME_CFG_KEY = 'gi_flame_cfg_v1';
-  let flameEnabled = (() => { try { return localStorage.getItem(FLAME_ON_KEY) !== '0'; } catch (e) { return true; } })();
+  let flameEnabled = (() => { try { return lsGet(FLAME_ON_KEY) !== '0'; } catch (e) { return true; } })();
   function buildFlameView() {
     const cfg = Object.assign({ her: true, uni: true, sec: 10, style: 'fire' }, readLS(FLAME_CFG_KEY, {}));
     const save = () => writeLS(FLAME_CFG_KEY, cfg);
@@ -2456,7 +2474,7 @@
   }
 
   const GT_ON_KEY = 'gi_gt_on_v1', GT_CFG_KEY = 'gi_gt_cfg_v1';
-  let gtEnabled = (() => { try { return localStorage.getItem(GT_ON_KEY) === '1'; } catch (e) { return false; } })();
+  let gtEnabled = (() => { try { return lsGet(GT_ON_KEY) === '1'; } catch (e) { return false; } })();
   const STATIC_FR = ['gold', 'silver', 'stone', 'neon', 'fantasy', 'custom'];
   const ANIM_FR = ['plasma', 'vortex', 'glitch', 'flicker', 'heartbeat', 'frost', 'prism', 'circuit', 'twin', 'ring', 'pulse', 'fire', 'chase', 'comet', 'rainbow', 'sweep', 'corners', 'energy', 'aurora', 'royal'];
   function buildGameThemeView() {
@@ -3347,7 +3365,7 @@
   }
 
   const AURA_ON_KEY = 'gi_aura_on_v1', AURA_CFG_KEY = 'gi_aura_cfg_v1';
-  let auraEnabled = (() => { try { return localStorage.getItem(AURA_ON_KEY) === '1'; } catch (e) { return false; } })();
+  let auraEnabled = (() => { try { return lsGet(AURA_ON_KEY) === '1'; } catch (e) { return false; } })();
   const AURA_COLORS = {
     fire: ['Ogień', '#ff6d00', '#ffb300', '#fff3b0'],
     blue: ['Niebieski ogień', '#1e6bff', '#4fc3f7', '#e8fbff'],
@@ -3399,7 +3417,7 @@
     const hslHex = (h, sat, l) => { sat /= 100; l /= 100; const k = n => (n + h / 30) % 12, a = sat * Math.min(l, 1 - l), f = n => Math.round(255 * (l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1))))); return '#' + [f(0), f(8), f(4)].map(v => v.toString(16).padStart(2, '0')).join(''); };
     const toHex = c => { c = String(c).trim(); if (/^#[0-9a-f]{6}$/i.test(c)) return c; const m = c.match(/hsl\(\s*([\d.]+)\s*,?\s*([\d.]+)%\s*,?\s*([\d.]+)%/i); return m ? hslHex(+m[1], +m[2], +m[3]) : '#ff6d00'; };
     const syncPal = () => {
-      let on = false; try { on = localStorage.getItem(GT_ON_KEY) === '1'; } catch (e) {  }
+      let on = false; try { on = lsGet(GT_ON_KEY) === '1'; } catch (e) {  }
       const sh = window.__giShared;
       if (on && sh && sh.frColors) { try { const [a, b, c] = sh.frColors().map(toHex); return [b, mix(b, .3), a]; } catch (e) {  } }
       const P = PALETTES[getTheme()] || { acc: '#c9b25a', h: '#f1e3a6', btnbd: '#d9c36a' };
@@ -3627,7 +3645,7 @@
   }
 
   const HA_ON_KEY = 'gi_haura_on_v1', HA_CFG_KEY = 'gi_haura_cfg_v1';
-  let haEnabled = (() => { try { return localStorage.getItem(HA_ON_KEY) === '1'; } catch (e) { return false; } })();
+  let haEnabled = (() => { try { return lsGet(HA_ON_KEY) === '1'; } catch (e) { return false; } })();
   const HA_FX = [['glow', 'Poświata przy stopach'], ['ring', 'Pulsujący pierścień'], ['runes', 'Krąg runiczny (obracający się)'], ['waves', 'Fale rozchodzące się'], ['scan', 'Radar (obracający się promień)'], ['orbit', 'Orbity światełek'], ['flames', 'Płomienie dookoła'], ['sparks', 'Iskry'], ['frost', 'Lodowe kryształki'], ['lightning', 'Łuki błyskawic'], ['smoke', 'Dym / mgła'], ['bubbles', 'Bąbelki'], ['leaves', 'Wirujące liście'], ['stars', 'Unoszące się gwiazdki'], ['pillar', 'Słup światła'], ['spiral', 'Spirala energii']];
   const HA_PRESETS = {
     'Ognisty krąg': { fx: { flames: true, sparks: true, ring: true, glow: true }, color: 'fire' },
@@ -3652,7 +3670,7 @@
     const ctx = cv.getContext('2d');
     const palette = hue => {
       if (cfg.sync) {
-        let on = false; try { on = localStorage.getItem(GT_ON_KEY) === '1'; } catch (e) {  }
+        let on = false; try { on = lsGet(GT_ON_KEY) === '1'; } catch (e) {  }
         const sh = window.__giShared;
         if (on && sh && sh.frColors) { try { const [a, b] = sh.frColors().map(haToHex); return [b, haMix(b, .35), a]; } catch (e) {  } }
       }
@@ -3863,8 +3881,8 @@
   }
 
   const BG_ON_KEY = 'gi_bg_on_v1', BG_CFG_KEY = 'gi_bg_cfg_v1', BG_IMG_KEY = 'gi_bg_img_v1';
-  try { localStorage.removeItem(BG_IMG_KEY); } catch (e) {  }
-  let bgEnabled = (() => { try { return localStorage.getItem(BG_ON_KEY) === '1'; } catch (e) { return false; } })();
+  try { lsDel(BG_IMG_KEY); } catch (e) {  }
+  let bgEnabled = (() => { try { return lsGet(BG_ON_KEY) === '1'; } catch (e) { return false; } })();
   const BG_PRESETS = [
     ['Noc', 'linear-gradient(160deg,#0b1026,#1b2a5a 55%,#3b1d5a)'],
     ['Północ', 'linear-gradient(180deg,#020410,#0a1a3a)'],
@@ -3997,7 +4015,7 @@
   }
 
   const IF_ON_KEY = 'gi_if_on_v1', IF_CFG_KEY = 'gi_if_cfg_v1';
-  let ifEnabled = (() => { try { return localStorage.getItem(IF_ON_KEY) === '1'; } catch (e) { return false; } })();
+  let ifEnabled = (() => { try { return lsGet(IF_ON_KEY) === '1'; } catch (e) { return false; } })();
   const IF_RAR = [['normal', 'Zwykłe', '#9e9e9e'], ['upgraded', 'Ulepszone', '#26c6da'], ['uni', 'Unikaty', '#ffd54f'], ['her', 'Heroiki', '#4fc3f7'], ['leg', 'Legendy', '#ff7a1a']];
   const IF_FRAMES = [['none', 'Brak'], ['thin', 'Cienka'], ['thick', 'Gruba'], ['double', 'Podwójna'], ['inner', 'Wewnętrzna poświata'], ['glow', 'Poświata'], ['soft', 'Miękki cień'], ['bevel', 'Fazowana'], ['corners', 'Narożniki'], ['gem', 'Klejnoty w rogach'], ['dashed', 'Kreskowana'], ['dotted', 'Kropkowana'],
     ['pulse', 'Pulsująca'], ['breath', 'Oddychająca'], ['neon', 'Neon (migotanie)'], ['spin', 'Obracający się promień'], ['chase', 'Dwa biegnące światła'], ['rainbow', 'Tęcza'], ['sweep', 'Błysk po przekątnej'], ['march', 'Maszerujące kreski'], ['sparkle', 'Iskierki'], ['flame', 'Płomień u dołu'],
@@ -4118,7 +4136,7 @@
 .gi-up[data-bs="ribbon"]{left:0 !important;right:0 !important;top:auto !important;bottom:0 !important;text-align:center;background:linear-gradient(transparent,rgba(0,0,0,.75));text-shadow:0 0 2px #000}
 `;
   const LG_ON_KEY = 'gi_lg_on_v1', LG_CFG_KEY = 'gi_lg_cfg_v1';
-  let lgEnabled = (() => { try { return localStorage.getItem(LG_ON_KEY) !== '0'; } catch (e) { return true; } })();
+  let lgEnabled = (() => { try { return lsGet(LG_ON_KEY) !== '0'; } catch (e) { return true; } })();
   const LG_EFFECTS = [['fireworks', 'Fajerwerki'], ['sparks', 'Złote iskry spadające z góry'], ['confetti', 'Konfetti'], ['coins', 'Deszcz monet'], ['stars', 'Gwiazdki unoszące się w górę'], ['rays', 'Obracające się promienie światła'], ['shock', 'Fale uderzeniowe od banera'], ['flash', 'Błysk ekranu'], ['embers', 'Żar unoszący się z dołu'], ['snow', 'Śnieg / kryształki lodu'], ['lightning', 'Błyskawice'], ['knights', 'Rycerze z mieczami i tarczami'], ['lasers', 'Lasery (pokaz świetlny)'], ['explosions', 'Wybuchy'], ['casino', 'Kasyno – jednoręki bandyta 777'], ['fountain', 'Fontanna monet'], ['suits', 'Karty ♠ ♥ ♦ ♣'], ['meteors', 'Spadające gwiazdy (meteory)'], ['vortex', 'Portal – wir energii'], ['aurora', 'Zorza polarna'], ['matrix', 'Deszcz kodu (Matrix)'], ['chest', 'Skrzynia skarbów, która się otwiera'], ['slash', 'Cięcia mieczem przez ekran'], ['balloons', 'Balony'], ['fireflies', 'Świetliki'], ['frame', 'Pulsująca poświata brzegów ekranu'], ['crown', 'Spadająca korona'], ['banner', 'Baner „LEGENDA!” z nazwą przedmiotu']];
   const LG_PALS = {
     gold: { n: 'Złoty', ic: '🏆', g: 'linear-gradient(135deg,#3a2605,#ffc107)', cols: ['#ffd54f', '#ffb300', '#fff59d', '#ff7043', '#ffffff', '#ffe082'], ray: '255,214,90', fl: ['255,236,150', '255,170,0'], star: '#fff3a0', b: '#ffc107', gl: '255,193,7', h: ['#fff8c4', '#ffc107', '#ff8f00'], bg: ['60,38,4', '20,12,2'], tx: '#ffe9a8' },
@@ -4170,7 +4188,7 @@
     ['sakura', 'Sakura', '🌸', 'linear-gradient(160deg,#4a0a2a,#ff80ab,#ffd1dc)', { fx: ['confetti', 'stars', 'sparks', 'banner'], pal: 'rose', dur: 6, snd: 'chime', sound: true }]
   ];
   const KS_ON_KEY = 'gi_ks_on_v1', KS_CFG_KEY = 'gi_ks_cfg_v1', KS_RANK_KEY = 'gi_ks_rank_v1', KS_IMG_KEY = 'gi_ks_img_v1';
-  let ksEnabled = (() => { try { return localStorage.getItem(KS_ON_KEY) === '1'; } catch (e) { return false; } })();
+  let ksEnabled = (() => { try { return lsGet(KS_ON_KEY) === '1'; } catch (e) { return false; } })();
   // Statystyki ubić: kopiuje dane z okna gry „Świat → Twoje statystyki” i pokazuje je w ładniejszej formie z grafikami potworów, rangami i filtrami
   function buildKillStatsView() {
     let lastSig = '';
@@ -4308,10 +4326,10 @@
     return root;
   }
   const KC_ON_KEY = 'gi_kc_on_v1', KC_CFG_KEY = 'gi_kc_cfg_v1';
-  let kcEnabled = (() => { try { return localStorage.getItem(KC_ON_KEY) === '1'; } catch (e) { return false; } })();
+  let kcEnabled = (() => { try { return lsGet(KC_ON_KEY) === '1'; } catch (e) { return false; } })();
   // Licznik zabić i lootu: zlicza pokonanych przeciwników, łupy według rzadkości, złoto i doświadczenie (sesja, tempo na godzinę, top potworów, wykres)
   const RD_ON_KEY = 'gi_rd_on_v1', RD_CFG_KEY = 'gi_rd_cfg_v1';
-  let rdEnabled = (() => { try { return localStorage.getItem(RD_ON_KEY) === '1'; } catch (e) { return false; } })();
+  let rdEnabled = (() => { try { return lsGet(RD_ON_KEY) === '1'; } catch (e) { return false; } })();
   // Radar bossów: lista elit, herosów i tytanów na bieżącej mapie z odległością i kierunkiem (dane z Engine.npcs, tylko odczyt)
   function buildRadarView() {
     const cfg = Object.assign({ E: true, E2: true, E3: true, H: true, T: true, K: true, max: 6, sort: 'dist', bare: true, arrows: true, arrowMax: 3, arrowR: 80, pic: 44 }, readLS(RD_CFG_KEY, {}));
@@ -4443,7 +4461,7 @@
     return root;
   }
   const QT_ON_KEY = 'gi_qt_on_v1', QT_CFG_KEY = 'gi_qt_cfg_v1';
-  let qtEnabled = (() => { try { return localStorage.getItem(QT_ON_KEY) === '1'; } catch (e) { return false; } })();
+  let qtEnabled = (() => { try { return lsGet(QT_ON_KEY) === '1'; } catch (e) { return false; } })();
   // Podgląd questów: lista questów do wyboru i pasek postępu (np. 50/100 = 50%). Dane z Engine / okna gry (tylko odczyt).
   function buildQuestView() {
     const cfg = Object.assign({ sel: '', all: false, onlyOpen: true, scale: 0.75 }, readLS(QT_CFG_KEY, {}));
@@ -4644,7 +4662,7 @@
     function mwItemTile(it) {
       const a = el('a', { href: MW + '/item/view/' + it.id + '/' + (it.slug || ''), target: '_blank', rel: 'noopener', title: it.img ? '' : it.name, style: 'position:relative;display:flex;align-items:center;justify-content:center;width:40px;height:40px;box-sizing:border-box;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.3);border-radius:4px;color:inherit;text-decoration:none;overflow:hidden;font-size:9px;text-align:center;line-height:1' });
       if (it.img) a.append(el('img', { src: it.img, style: 'max-width:32px;max-height:32px;object-fit:contain;image-rendering:pixelated' })); else a.append(el('span', { textContent: it.name.slice(0, 22) }));
-      const rr = mwRar(it.tip), ifc = readLS(IF_CFG_KEY, {}) || {}, rc = (ifc.rar && ifc.rar[rr[2]]) || null; let ifOn = false; try { ifOn = localStorage.getItem(IF_ON_KEY) === '1'; } catch (e) { /* */ }
+      const rr = mwRar(it.tip), ifc = readLS(IF_CFG_KEY, {}) || {}, rc = (ifc.rar && ifc.rar[rr[2]]) || null; let ifOn = false; try { ifOn = lsGet(IF_ON_KEY) === '1'; } catch (e) { /* */ }
       if (ifOn && rc && rc.on && rc.fs && rc.fs !== 'none') { const f = el('div', { className: 'gi-rar' }); f.dataset.fs = rc.fs; f.style.setProperty('--c', rc.c || rr[1]); f.style.setProperty('--w', (ifc.w || 2) + 'px'); f.style.setProperty('--d', (3.6 / Math.max(0.2, (Number(ifc.spd) || 50) / 50)).toFixed(2) + 's'); a.append(f); }
       else if (rr[2] !== 'normal') a.style.borderColor = rr[1];
       a.addEventListener('mouseenter', ev => mwTipShow(it, ev)); a.addEventListener('mousemove', mwTipMove); a.addEventListener('mouseleave', mwTipHide);
@@ -4662,7 +4680,7 @@
       });
     }
   const LT_ON_KEY = 'gi_lt_on_v1', LT_CFG_KEY = 'gi_lt_cfg_v1';
-  let ltEnabled = (() => { try { return localStorage.getItem(LT_ON_KEY) === '1'; } catch (e) { return false; } })();
+  let ltEnabled = (() => { try { return lsGet(LT_ON_KEY) === '1'; } catch (e) { return false; } })();
   // Łupy bossów na mapie: ikonka nad E2/E3/herosem/tytanem/kolosem; po kliknięciu lista zdobyczy z MargoWorld.
   // Dla bossów z Minutnika, których nie ma na mapie, przygaszona ikonka stoi w miejscu respawnu z MargoWorld.
   function buildLootView() {
@@ -4780,7 +4798,7 @@
         arr.forEach(it => {
           const a = el('a', { href: MW + '/item/view/' + it.id + '/' + (it.slug || ''), target: '_blank', rel: 'noopener', title: it.img ? '' : it.name, style: 'display:flex;align-items:center;justify-content:center;width:40px;height:40px;box-sizing:border-box;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.3);border-radius:4px;color:inherit;text-decoration:none;overflow:hidden;font-size:9px;text-align:center;line-height:10px' });
           if (it.img) a.append(el('img', { src: it.img, style: 'max-width:32px;max-height:32px;object-fit:contain;image-rendering:pixelated' })); else a.append(el('span', { textContent: it.name.slice(0, 22) }));
-          a.style.position = 'relative'; { const rr = mwRar(it.tip), ifc = readLS(IF_CFG_KEY, {}) || {}, rc = (ifc.rar && ifc.rar[rr[2]]) || null; let ifOn = false; try { ifOn = localStorage.getItem(IF_ON_KEY) === '1'; } catch (e) { /* */ }
+          a.style.position = 'relative'; { const rr = mwRar(it.tip), ifc = readLS(IF_CFG_KEY, {}) || {}, rc = (ifc.rar && ifc.rar[rr[2]]) || null; let ifOn = false; try { ifOn = lsGet(IF_ON_KEY) === '1'; } catch (e) { /* */ }
             if (ifOn && rc && rc.on && rc.fs && rc.fs !== 'none') { const f = el('div', { className: 'gi-rar' }); f.dataset.fs = rc.fs; f.style.setProperty('--c', rc.c || rr[1]); f.style.setProperty('--w', (ifc.w || 2) + 'px'); f.style.setProperty('--d', (3.6 / Math.max(0.2, (Number(ifc.spd) || 50) / 50)).toFixed(2) + 's'); a.append(f); }
             else if (rr[2] !== 'normal') a.style.borderColor = rr[1]; }
           a.addEventListener('mouseenter', ev => showItemTip(it, ev)); a.addEventListener('mousemove', moveItemTip); a.addEventListener('mouseleave', hideItemTip);
@@ -4945,7 +4963,7 @@
 
   // ===== Wyszukiwarka MargoWorld (potwory i przedmioty) =====
   const SR_ON_KEY = 'gi_sr_on_v1';
-  let srEnabled = (() => { try { return localStorage.getItem(SR_ON_KEY) === '1'; } catch (e) { return false; } })();
+  let srEnabled = (() => { try { return lsGet(SR_ON_KEY) === '1'; } catch (e) { return false; } })();
   // ===== Możliwość bicia potworów (ustawienie per postać: przesunięcie poziomu −50…+50) =====
   const HIT_KEY = 'gi_hit_off_v1';
   const hitCharKey = () => { const hd = safe(() => W.Engine.hero.d, null); return location.host + '|' + (hd ? (hd.id || hd.nick) : ''); };
@@ -4975,9 +4993,9 @@
 
   // ===== Poszukiwacz herosów: lista respawnów wybranego herosa z odznaczaniem sprawdzonych =====
   const HH_ON_KEY = 'gi_hh_on_v1', HH_ST_KEY = 'gi_hh_state_v1', HH_CFG_KEY = 'gi_hh_cfg_v1';
-  let hhEnabled = (() => { try { return localStorage.getItem(HH_ON_KEY) === '1'; } catch (e) { return false; } })();
+  let hhEnabled = (() => { try { return lsGet(HH_ON_KEY) === '1'; } catch (e) { return false; } })();
   function buildHeroHuntView() {
-    const cfg = Object.assign({ margin: 2, onlyHit: false, onlyMap: false }, readLS(HH_CFG_KEY, {})), saveC = () => writeLS(HH_CFG_KEY, cfg);
+    const cfg = Object.assign({ margin: 2, radius: 10, onlyHit: false, onlyMap: false }, readLS(HH_CFG_KEY, {})), saveC = () => writeLS(HH_CFG_KEY, cfg);
     let st = readLS(HH_ST_KEY, null); if (!st || typeof st !== 'object') st = { hero: '', checked: {} }; if (!st.checked) st.checked = {};
     const saveS = () => writeLS(HH_ST_KEY, st);
     let heroes = [], spots = null, spotsFor = '', loading = '', found = false;
@@ -5017,6 +5035,7 @@
       if (co && cw) { const hx = hd.x * 32 + 16 - co[0], hy = (hd.y + 1) * 32 - co[1]; if (hx < -64 || hx > cw + 64 || hy < -64 || hy > ch + 64) return; }   // kamera nie pasuje do pozycji bohatera – dane jeszcze nieaktualne
       mine.forEach(z => {
         let vis; if (co && cw) { const sx = z.x * 32 + 16 - co[0], sy = (z.y + 1) * 32 - co[1]; vis = sx >= m * 32 && sx <= cw - m * 32 && sy >= m * 32 && sy <= ch - m * 32; } else { vis = Math.abs(z.x - hd.x) <= 10 - m && Math.abs(z.y - hd.y) <= 7 - m; }
+        if (vis && Math.max(Math.abs(z.x - hd.x), Math.abs(z.y - hd.y)) > (Number(cfg.radius) || 10)) vis = false;   // przy oddalonej kamerze ekran obejmuje ponad 40 kafli – odznaczamy tylko w pobliżu postaci
         if (vis && !c[sk(z)]) { c[sk(z)] = Date.now(); ch0 = true; }
       });
       if (ch0) { saveS(); render(); }
@@ -5051,7 +5070,7 @@
     root.refreshList = () => { fillSel(); };
     const hc = hitControl(() => { fillSel(); });
     root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' }, el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Wybierz herosa, a okno pokaże jego respawny z MargoWorld. Gdy podczas chodzenia respawn znajdzie się na twoim ekranie, a herosa tam nie ma, zostanie odznaczony. Postęp jest zapamiętywany.'),
-      uiRng(cfg, 'margin', 'Margines od krawędzi ekranu (kafle)', 0, 8, 1, saveC), uiChk(cfg, 'onlyHit', 'Pokaż tylko herosów, których mogę bić', saveC, fillSel), hc);
+      uiRng(cfg, 'radius', 'Promień sprawdzania wokół postaci (kafle)', 3, 30, 1, saveC), uiRng(cfg, 'margin', 'Margines od krawędzi ekranu (kafle)', 0, 8, 1, saveC), uiChk(cfg, 'onlyHit', 'Pokaż tylko herosów, których mogę bić', saveC, fillSel), hc);
     return root;
   }
 
@@ -5202,21 +5221,13 @@
 
   // ===== Kto jest na mapie (lista graczy) =====
   const WA_ON_KEY = 'gi_wa_on_v1', WA_CFG_KEY = 'gi_wa_cfg_v1';
-  let waEnabled = (() => { try { return localStorage.getItem(WA_ON_KEY) === '1'; } catch (e) { return false; } })();
+  let waEnabled = (() => { try { return lsGet(WA_ON_KEY) === '1'; } catch (e) { return false; } })();
   function buildWhoView() {
     const cfg = Object.assign({ sort: 'rel', clan: true, group: true, friend: true, neutral: true, enemy: true }, readLS(WA_CFG_KEY, {}));
     const save = () => writeLS(WA_CFG_KEY, cfg);
     const PF = { w: 'Wojownik', m: 'Mag', p: 'Paladyn', t: 'Tropiciel', h: 'Łowca', b: 'Tancerz ostrzy' };
     const RL = { enemy: ['Wróg', '#ff5252', 0], group: ['Grupa', '#40c4ff', 1], clan: ['Klan', '#69f0ae', 2], friend: ['Przyjaciel', '#ffd740', 3], neutral: ['Gracz', '#e0e0e0', 4] };
-    const relOf = (o, d, hd) => {
-      const rel = String(d.relation || d.rel || o.relation || '').toLowerCase(), id = String(d.id != null ? d.id : (o.id != null ? o.id : ''));
-      const pm = safe(() => W.Engine.party.getMembers(), null) || safe(() => W.Engine.party.members, null);
-      if ((pm && (pm[id] || pm[d.id])) || d.party || d.inParty) return 'group';
-      if (/(^|-)en($|-)|enemy|wrog/.test(rel)) return 'enemy';
-      if (rel === 'cl' || (d.clan && hd && hd.clan && String(d.clan) === String(hd.clan)) || /^cl(?!-)/.test(rel)) return 'clan';
-      if (/fr|ally|sojusz/.test(rel)) return 'friend';
-      return 'neutral';
-    };
+    const relOf = playerRel;
     const list = el('div', { style: 'max-height:50vh;overflow:auto' }), head = el('div', { style: 'font-size:11px;color:#90a4ae;margin-bottom:4px' });
     const root = el('div', { style: 'padding:8px;min-width:240px;font-size:12px;color:#e8e8e8' }, head, list);
     let sig = '';
@@ -5227,7 +5238,7 @@
       Object.values(raw).forEach(o => {
         const d = (o && o.d) ? o.d : o; if (!d || !d.nick || d.nick === hd.nick) return; const key = String(d.id != null ? d.id : d.nick); if (seen.has(key)) return; seen.add(key);
         const rl = relOf(o || {}, d, hd); if (cfg[rl] === false) return;
-        arr.push({ nick: d.nick, lvl: d.lvl || 0, prof: String(d.prof || '').toLowerCase(), rl, dist: Math.max(Math.abs((d.x || 0) - hd.x), Math.abs((d.y || 0) - hd.y)), x: d.x, y: d.y });
+        arr.push({ id: d.id, relN: d.relation, nick: d.nick, lvl: d.lvl || 0, prof: String(d.prof || '').toLowerCase(), rl, dist: Math.max(Math.abs((d.x || 0) - hd.x), Math.abs((d.y || 0) - hd.y)), x: d.x, y: d.y });
       });
       arr.sort((a, b) => cfg.sort === 'lvl' ? (b.lvl - a.lvl) : cfg.sort === 'nick' ? a.nick.localeCompare(b.nick, 'pl') : cfg.sort === 'dist' ? (a.dist - b.dist) : ((RL[a.rl][2] - RL[b.rl][2]) || (a.dist - b.dist)));
       const sg = safe(() => E.map.d.name, '') + '|' + arr.map(a => a.nick + a.lvl + a.rl + a.dist).join(',');
@@ -5236,7 +5247,7 @@
       head.textContent = (safe(() => E.map.d.name, '') || 'Mapa') + ' – graczy: ' + arr.length + Object.keys(RL).filter(k => cnt[k] && k !== 'neutral').map(k => ' · ' + RL[k][0].toLowerCase() + ': ' + cnt[k]).join('');
       list.replaceChildren();
       const fr = document.createDocumentFragment();
-      arr.forEach(a => fr.append(el('div', { style: 'display:flex;align-items:center;gap:6px;padding:2px 2px;border-bottom:1px solid rgba(255,255,255,.06)', title: (PF[a.prof] || '') + ' · pozycja (' + a.x + ',' + a.y + ')' },
+      arr.forEach(a => fr.append(el('div', { style: 'display:flex;align-items:center;gap:6px;padding:2px 2px;border-bottom:1px solid rgba(255,255,255,.06)', title: (PF[a.prof] || '') + ' · pozycja (' + a.x + ',' + a.y + ') · relacja ' + (a.relN != null ? a.relN : '–') + '\nPrawy przycisk: menu (zaproszenie do grupy)', oncontextmenu: e => { e.preventDefault(); e.stopPropagation(); whoMenu(e, a); } },
         el('span', { style: 'width:8px;height:8px;border-radius:50%;flex:none;background:' + RL[a.rl][1] }),
         el('span', { style: 'flex:1;color:' + RL[a.rl][1] + ';overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, a.nick),
         el('span', { style: 'color:#ffd54f;flex:none' }, String(a.lvl || '')),
@@ -5244,6 +5255,19 @@
         el('span', { style: 'color:#78909c;flex:none;width:34px;text-align:right', title: 'odległość w polach' }, a.dist + 'p')))); 
       if (!arr.length) fr.append(el('div', { style: 'color:#90a4ae;padding:6px 0' }, 'Nikogo więcej na tej mapie.'));
       list.append(fr);
+    }
+    let menu = null;
+    const closeMenu = () => { if (menu) { menu.remove(); menu = null; } };
+    document.addEventListener('mousedown', e => { if (menu && !menu.contains(e.target)) closeMenu(); }, true);
+    const flash = t => { const old = head.textContent; head.textContent = t; head.style.color = '#ffd54f'; setTimeout(() => { head.style.color = ''; sig = ''; }, 2200); };
+    function whoMenu(e, a) {
+      closeMenu();
+      const item = (t, fn) => el('div', { textContent: t, style: 'padding:5px 12px;cursor:pointer;white-space:nowrap', onmouseenter: ev => { ev.target.style.background = 'rgba(255,255,255,.12)'; }, onmouseleave: ev => { ev.target.style.background = ''; }, onclick: () => { closeMenu(); fn(); } });
+      menu = el('div', { style: 'position:fixed;z-index:100030;background:#16201a;border:1px solid #d9b13a;border-radius:5px;color:#eee;font-size:12px;box-shadow:0 4px 14px #000;padding:3px 0;left:' + Math.min(e.clientX, innerWidth - 190) + 'px;top:' + Math.min(e.clientY, innerHeight - 100) + 'px' },
+        el('div', { style: 'padding:3px 12px;color:#ffd54f;font-weight:bold;border-bottom:1px solid #444' }, a.nick),
+        item('➕ Zaproś do grupy', () => { flash(invitePlayer(a.id) ? 'Wysłano zaproszenie do grupy: ' + a.nick : 'Nie udało się wysłać zaproszenia (brak funkcji gry).'); }),
+        item('📋 Kopiuj nick', () => { try { navigator.clipboard.writeText(a.nick); flash('Skopiowano: ' + a.nick); } catch (er) { /* */ } }));
+      document.body.append(menu);
     }
     setInterval(() => { try { tick(); } catch (e) { /* */ } }, 700);
     const cb = (k, t) => { const c = isolate(el('input', { type: 'checkbox', checked: cfg[k] !== false })); c.addEventListener('change', () => { cfg[k] = c.checked; sig = ''; save(); }); return el('label', { style: 'display:inline-block;margin:2px 8px 2px 0' }, c, ' ' + t); };
@@ -5355,7 +5379,7 @@
 
   // ===== E2 Border: obramówka wokół elity II i potworów z jego grupy =====
   const E2_ON_KEY = 'gi_e2b_on_v1', E2_CFG_KEY = 'gi_e2b_cfg_v1';
-  let e2Enabled = (() => { try { return localStorage.getItem(E2_ON_KEY) === '1'; } catch (e) { return false; } })();
+  let e2Enabled = (() => { try { return lsGet(E2_ON_KEY) === '1'; } catch (e) { return false; } })();
   function buildE2BorderView() {
     const cfg = Object.assign({ shape: 'round', line: 'glow', colMode: 'e2', color: '#ff9800', width: 3, pad: 3, alpha: 0.95, pulse: true, group: true, gAlpha: 0.6, gShape: 'rect', gFill: 0.12, e3: false }, readLS(E2_CFG_KEY, {}));
     const save = () => writeLS(E2_CFG_KEY, cfg);
@@ -5385,7 +5409,7 @@
 
   // ===== Podświetlenie grup potworów =====
   const GH_ON_KEY = 'gi_gh_on_v1', GH_CFG_KEY = 'gi_gh_cfg_v1';
-  let ghEnabled = (() => { try { return localStorage.getItem(GH_ON_KEY) === '1'; } catch (e) { return false; } })();
+  let ghEnabled = (() => { try { return lsGet(GH_ON_KEY) === '1'; } catch (e) { return false; } })();
   function buildGroupHlView() {
     const cfg = Object.assign({ pal: 'neon', color: '#ff5252', box: true, fill: true, ring: false, link: false, label: true, shape: 'round', width: 2, alpha: 0.9, fillA: 0.16, min: 2, bosses: false, glow: false, contour: true, cw: 2 }, readLS(GH_CFG_KEY, {}));
     const save = () => writeLS(GH_CFG_KEY, cfg);
@@ -5424,7 +5448,7 @@
 
   // ===== Jasność mapy =====
   const MB_ON_KEY = 'gi_mb_on_v1', MB_CFG_KEY = 'gi_mb_cfg_v1';
-  let mbEnabled = (() => { try { return localStorage.getItem(MB_ON_KEY) === '1'; } catch (e) { return false; } })();
+  let mbEnabled = (() => { try { return lsGet(MB_ON_KEY) === '1'; } catch (e) { return false; } })();
   function buildMapBrightView() {
     const cfg = Object.assign({ br: 70, ct: 100, sat: 100, perMap: false, maps: {} }, readLS(MB_CFG_KEY, {}));
     const save = () => writeLS(MB_CFG_KEY, cfg);
@@ -5453,7 +5477,7 @@
 
   // ===== Margo Booster: limit FPS gry, wyłączanie animacji interfejsu, licznik FPS =====
   const BO_ON_KEY = 'gi_bo_on_v1', BO_CFG_KEY = 'gi_bo_cfg_v1';
-  let boEnabled = (() => { try { return localStorage.getItem(BO_ON_KEY) === '1'; } catch (e) { return false; } })();
+  let boEnabled = (() => { try { return lsGet(BO_ON_KEY) === '1'; } catch (e) { return false; } })();
   function buildBoosterView() {
     const cfg = Object.assign({ fps: 0, noAnim: false, meter: true, hidden: 1 }, readLS(BO_CFG_KEY, {}));
     const save = () => writeLS(BO_CFG_KEY, cfg);
@@ -5502,7 +5526,7 @@
 
   // ===== Podręczna mapa: cała mapa w małym oknie =====
   const PM_ON_KEY = 'gi_pm_on_v1', PM_CFG_KEY = 'gi_pm_cfg_v1';
-  let pmEnabled = (() => { try { return localStorage.getItem(PM_ON_KEY) === '1'; } catch (e) { return false; } })();
+  let pmEnabled = (() => { try { return lsGet(PM_ON_KEY) === '1'; } catch (e) { return false; } })();
   function buildPocketMapView() {
     const cfg = Object.assign({ w: 260, zoom: 1, walls: true, gates: true, mobs: true, bosses: true, players: true, view: true, bg: 0.8 }, readLS(PM_CFG_KEY, {}));
     const save = () => writeLS(PM_CFG_KEY, cfg);
@@ -5510,7 +5534,7 @@
     const root = el('div', { style: 'padding:4px' }, cv, info); const ctx = cv.getContext('2d');
     let wallsCv = null, wallsKey = '', ents = [], scl = 1, ox = 0, oy = 0;
     const RELC = { enemy: '#ff5252', group: '#40c4ff', clan: '#69f0ae', friend: '#ffd740', neutral: '#e0e0e0' };
-    const relOf = (o, d, hd) => { const rel = String(d.relation || d.rel || o.relation || '').toLowerCase(), id = String(d.id != null ? d.id : ''); const pm = safe(() => W.Engine.party.getMembers(), null) || safe(() => W.Engine.party.members, null); if ((pm && (pm[id] || pm[d.id])) || d.party || d.inParty) return 'group'; if (/(^|-)en($|-)|enemy|wrog/.test(rel)) return 'enemy'; if (rel === 'cl' || (d.clan && hd && hd.clan && String(d.clan) === String(hd.clan)) || /^cl(?!-)/.test(rel)) return 'clan'; if (/fr|ally|sojusz/.test(rel)) return 'friend'; return 'neutral'; };
+    const relOf = playerRel;
     function buildWalls(md) {
       const key = md.name + '|' + md.x + 'x' + md.y + '|' + (typeof md.col === 'string' ? md.col.length : 0); if (key === wallsKey) return; wallsKey = key; wallsCv = null;
       const col = md.col; if (typeof col !== 'string' || col.length < md.x * md.y) return;
@@ -5547,7 +5571,7 @@
   }
   // ===== Tempo expienia: exp/h z ruchomego okna, postęp poziomu, szacowany czas do następnego poziomu =====
   const XP_ON_KEY = 'gi_xp_on_v1', XP_CFG_KEY = 'gi_xp_cfg_v1';
-  let xpEnabled = (() => { try { return localStorage.getItem(XP_ON_KEY) === '1'; } catch (e) { return false; } })();
+  let xpEnabled = (() => { try { return lsGet(XP_ON_KEY) === '1'; } catch (e) { return false; } })();
   function buildExpPaceView() {
     const cfg = Object.assign({ win: 15, showPct: true, showEta: true, showTotal: true, showLvls: true }, readLS(XP_CFG_KEY, {}));
     const save = () => writeLS(XP_CFG_KEY, cfg);
@@ -5717,8 +5741,26 @@
     return root;
   }
   const NK_ON_KEY = 'gi_nk_on_v1', NK_CFG_KEY = 'gi_nk_cfg_v1';
-  let nkEnabled = (() => { try { return localStorage.getItem(NK_ON_KEY) === '1'; } catch (e) { return false; } })();
+  let nkEnabled = (() => { try { return lsGet(NK_ON_KEY) === '1'; } catch (e) { return false; } })();
   // Nicki nad głowami: etykiety z nickiem (i poziomem) nad innymi graczami na mapie – czysto informacyjne, rysowane na własnej nakładce
+  // Relacja gracza wobec bohatera. Dane z gry: d.relation (liczba), d.clan = {id,name}, Engine.party.getMembers(). Liczbowe kody relacji: 2 potwierdzone (klan), pozostałe to założenie.
+  const REL_NUM = { 1: 'friend', 2: 'clan', 3: 'friend', 4: 'enemy', 5: 'enemy' };
+  function playerRel(o, d, hd) {
+    const id = String(d.id != null ? d.id : (o && o.id != null ? o.id : ''));
+    const pm = safe(() => W.Engine.party.getMembers(), null) || safe(() => W.Engine.party.members, null);
+    if ((pm && (pm[id] || pm[d.id])) || d.party || d.inParty) return 'group';
+    const hc = hd && hd.clan, dc = d.clan;
+    if (dc && hc) { const a = typeof dc === 'object' ? dc.id : dc, b = typeof hc === 'object' ? hc.id : hc; if (a != null && b != null && String(a) === String(b)) return 'clan'; }
+    const raw = d.relation != null ? d.relation : (d.rel != null ? d.rel : (o && o.relation));
+    if (raw != null && raw !== '' && !isNaN(Number(raw))) return REL_NUM[Number(raw)] || 'neutral';
+    const rel = String(raw || '').toLowerCase();
+    if (/(^|-)en($|-)|enemy|wrog/.test(rel)) return 'enemy';
+    if (rel === 'cl' || /^cl(?!-)/.test(rel)) return 'clan';
+    if (/fr|ally|sojusz/.test(rel)) return 'friend';
+    return 'neutral';
+  }
+  // zaproszenie do grupy – to samo polecenie, które wysyła menu gry; wywoływane wyłącznie kliknięciem gracza
+  function invitePlayer(id) { try { if (typeof W._g === 'function' && id) { W._g('party&a=inv&id=' + id); return true; } } catch (e) { /* */ } return false; }
   // Diagnoza relacji graczy: pokazuje, jakie pola gra podaje o innych graczach, grupie i klanie (do dopasowania kolorów relacji)
   function playerDiagButton(label) {
     const out = isolate(el('textarea', { readOnly: true, rows: 8, style: 'width:100%;box-sizing:border-box;font-size:10px;display:none;margin-top:6px' }));
@@ -5744,15 +5786,7 @@
     const cfg = Object.assign({ prof: true, profStyle: 'short', profCol: true, size: 13, lvl: true, own: false, offY: 0, col: '#ffffff', lvlCol: '#ffd54f', bg: true, top: false, cClan: '#69f0ae', cEnemy: '#ff5252', cGroup: '#40c4ff', cFriend: '#ffd740', cOwn: '#80d8ff' }, readLS(NK_CFG_KEY, {}));
     const save = () => writeLS(NK_CFG_KEY, cfg);
     let cv = null, ctx = null, raf = 0, last = 0, info = '', relSeen = {}, sample = null; const dom = {};
-    const relOf = (o, d, hd) => {
-      const rel = String(d.relation || d.rel || o.relation || '').toLowerCase(), id = String(d.id != null ? d.id : (o.id != null ? o.id : ''));
-      const pm = safe(() => W.Engine.party.getMembers(), null) || safe(() => W.Engine.party.members, null);
-      if ((pm && (pm[id] || pm[d.id])) || d.party || d.inParty) return 'group';
-      if (/(^|-)en($|-)|enemy|wrog/.test(rel)) return 'enemy';
-      if (rel === 'cl' || (d.clan && hd && hd.clan && String(d.clan) === String(hd.clan)) || /^cl(?!-)/.test(rel)) return 'clan';
-      if (/fr|ally|sojusz/.test(rel)) return 'friend';
-      return 'neutral';
-    };
+    const relOf = playerRel;
     // Warstwa nicków: domyślnie tuż nad warstwą gry (pod oknami, minimapą i innymi dodatkami); opcja „na wierzchu” – nad wszystkim
     const ensure = () => {
       if (!cv || !ctx) { cv = document.createElement('canvas'); cv.id = 'gi-nicks'; ctx = cv.getContext('2d'); }
@@ -5827,7 +5861,7 @@
     return root;
   }
   const PC_ON_KEY = 'gi_pc_on_v1', PC_CFG_KEY = 'gi_pc_cfg_v1';
-  let pcEnabled = (() => { try { return localStorage.getItem(PC_ON_KEY) === '1'; } catch (e) { return false; } })();
+  let pcEnabled = (() => { try { return lsGet(PC_ON_KEY) === '1'; } catch (e) { return false; } })();
   // Postacie gracza: po najechaniu na gracza dopisuje do dymka listę jego postaci z tego świata (dane ze strony profilu konta)
   function buildPlayerCharsView() {
     const cfg = Object.assign({ sameWorld: true, max: 10, ttl: 15, prefetch: true }, readLS(PC_CFG_KEY, {}));
@@ -5961,7 +5995,7 @@
     return root;
   }
   const UP_ON_KEY = 'gi_up_on_v1', UP_CFG_KEY = 'gi_up_cfg_v1';
-  let upEnabled = (() => { try { return localStorage.getItem(UP_ON_KEY) !== '0'; } catch (e) { return true; } })();
+  let upEnabled = (() => { try { return lsGet(UP_ON_KEY) !== '0'; } catch (e) { return true; } })();
   // Podgląd ulepszania: wzory z dokumentacji i forum Margonem (system rzemiosła)
   function buildUpgradeView() {
     const cfg = Object.assign({ table: true, fee: true, ing: true, pos: 'tip', size: 12, shift: false }, readLS(UP_CFG_KEY, {}));
@@ -6508,7 +6542,7 @@
   }
 
   const CH_ON_KEY = 'gi_chat_on_v1', CH_CFG_KEY = 'gi_chat_cfg_v1';
-  let chEnabled = (() => { try { return localStorage.getItem(CH_ON_KEY) === '1'; } catch (e) { return false; } })();
+  let chEnabled = (() => { try { return lsGet(CH_ON_KEY) === '1'; } catch (e) { return false; } })();
   const CH_FONTS = {
     sys: ['Arial', 'Verdana', 'Tahoma', 'Trebuchet MS', 'Georgia', 'Times New Roman', 'Courier New', 'Consolas', 'Segoe UI', 'Calibri', 'Cambria', 'Candara', 'Palatino Linotype', 'Lucida Console'],
     web: ['Roboto', 'Open Sans', 'Lato', 'Montserrat', 'Poppins', 'Nunito', 'PT Sans', 'Ubuntu', 'Merriweather', 'Lora', 'Fira Code', 'Source Code Pro', 'JetBrains Mono']
@@ -6563,7 +6597,7 @@
   }
 
   const DM_ON_KEY = 'gi_dmg_on_v1', DM_CFG_KEY = 'gi_dmg_cfg_v1';
-  let dmEnabled = (() => { try { return localStorage.getItem(DM_ON_KEY) === '1'; } catch (e) { return false; } })();
+  let dmEnabled = (() => { try { return lsGet(DM_ON_KEY) === '1'; } catch (e) { return false; } })();
   const DM_KINDS = [['dmg', 'Obrażenia', '#ffffff'], ['crit', 'Krytyki', '#ffd54f'], ['dot', 'Krwawienie i rany', '#ef5350'], ['heal', 'Leczenie / regeneracja', '#69f0ae'], ['bonus', 'Siła uderzenia i bonusy', '#ff9800'], ['block', 'Osłona i unik', '#90caf9'], ['combo', 'Kombinacje', '#ce93d8']];
   const DM_ELEM = { fire: ['🔥', '#ff7a2f', /ogie[ńn]|ognist|płomie|pożog|żar/i], frost: ['❄', '#7fd8ff', /zimn|lod[ouz]|lód|mróz|mroź|zamroz/i], lightning: ['⚡', '#ffe94d', /błyskaw|piorun|elektr|wyładowa|burz/i], poison: ['☠', '#8bdc3a', /truciz|jad|zatru|toksycz/i], light: ['✦', '#fff3b0', /świat|święt|blask/i], dark: ['☾', '#b388ff', /cie[ńn]|mrok|ciemn|nekro/i], arcane: ['✺', '#e06bff', /magiczn\w+ obra|arkan/i] };
   function buildDmgView() {
@@ -6870,9 +6904,9 @@
     root.classList.toggle('gi-fantasy', t === 'fantasy');
     root.setAttribute('data-gi-theme', t);
   };
-  const getTheme = () => { try { const t = localStorage.getItem(THEME_KEY); return themeOk(t) ? t : 'fantasy'; } catch (e) { return 'fantasy'; } };
+  const getTheme = () => { try { const t = lsGet(THEME_KEY); return themeOk(t) ? t : 'fantasy'; } catch (e) { return 'fantasy'; } };
   const themeHooks = [];
-  const setTheme = t => { try { localStorage.setItem(THEME_KEY, t); } catch (e) {  } applyTheme(t); themeHooks.forEach(f => { try { f(t); } catch (e) {  } }); };
+  const setTheme = t => { try { lsSet(THEME_KEY, t); } catch (e) {  } applyTheme(t); themeHooks.forEach(f => { try { f(t); } catch (e) {  } }); };
   applyTheme(getTheme());
   const paletteCss = () => Object.keys(PALETTES).map(id => {
     const P = PALETTES[id], a = `html[data-gi-theme="${id}"]`, W = `${a} .gi-float:not(.gi-bare),${a} #gi-panel`;
@@ -7135,7 +7169,7 @@
 
     const onCb = el('input', { type: 'checkbox', checked: enabled });
     onCbRef = onCb;
-    onCb.addEventListener('change', () => { enabled = onCb.checked; try { localStorage.setItem(ON_KEY, enabled ? '1' : '0'); } catch (e) {} sweep(); });
+    onCb.addEventListener('change', () => { enabled = onCb.checked; try { lsSet(ON_KEY, enabled ? '1' : '0'); } catch (e) {} sweep(); });
 
     rulesBox = el('div');
 
@@ -7307,123 +7341,123 @@
       { id: 'grafiki', icon: '🖼', title: 'Zmieniacz grafik', desc: 'Podmienia wygląd wybranych przedmiotów w grze na Twój własny obrazek (np. inna ikona miecza). Zmiana jest widoczna tylko u Ciebie. Wskazujesz przedmiot i wklejasz link do grafiki.', view: imagesView,
         settings: () => imgSetWin.toggle(),
         isOn: () => enabled,
-        setOn: v => { enabled = v; try { localStorage.setItem(ON_KEY, v ? '1' : '0'); } catch (e) {} if (onCbRef) onCbRef.checked = v; sweep(); } },
+        setOn: v => { enabled = v; try { lsSet(ON_KEY, v ? '1' : '0'); } catch (e) {} if (onCbRef) onCbRef.checked = v; sweep(); } },
       { id: 'resp', icon: '⏱', title: 'Minutnik', desc: 'Okno z licznikami respawnu elit II, herosów i tytanów, z ogniem i dźwiękiem przed respawnem. WYMAGA włączonego i widocznego minutnika z gry – schowaj go pod tym oknem (okno dodatku przesuń na wierzch), bo bez niego czasy są tylko szacowane.', view: el('div'), action: () => { if (respEnabled) respWin.toggle(); },
         settings: () => respSetWin.toggle(),
         isOn: () => respEnabled,
-        setOn: v => { respEnabled = v; try { localStorage.setItem(RESP_ON_KEY, v ? '1' : '0'); } catch (e) {} applyResp(); } },
+        setOn: v => { respEnabled = v; try { lsSet(RESP_ON_KEY, v ? '1' : '0'); } catch (e) {} applyResp(); } },
       { id: 'drops', icon: '💎', title: 'Ostatnie dropy', desc: 'Pasek z ostatnimi heroikami i unikatami (3–9) oraz 3 ostatnimi legendami z okna łupów, osobno dla każdej postaci. Najedź na przedmiot, aby zobaczyć jego opis.', view: el('div'), action: () => { if (dropsEnabled) dropsWin.toggle(); },
         settings: () => dropsSetWin.toggle(),
         isOn: () => dropsEnabled,
-        setOn: v => { dropsEnabled = v; try { localStorage.setItem(DROPS_ON_KEY, v ? '1' : '0'); } catch (e) {} applyDrops(); } },
+        setOn: v => { dropsEnabled = v; try { lsSet(DROPS_ON_KEY, v ? '1' : '0'); } catch (e) {} applyDrops(); } },
       { id: 'flame', icon: '🔥', title: 'Efekt przy unikacie/heroiku', desc: 'Gdy w oknie łupów pojawi się heroik (niebieski efekt) lub unikat (żółty), dookoła ekranu uruchamia się efekt na kilka sekund: ogień, iskry, błyskawice, poświata, konfetti albo magiczny pył. Styl i test w ustawieniach.', view: el('div'), action: () => { if (flameEnabled && flameView.test) flameView.test(); },
         settings: () => flameSetWin.toggle(),
         isOn: () => flameEnabled,
-        setOn: v => { flameEnabled = v; try { localStorage.setItem(FLAME_ON_KEY, v ? '1' : '0'); } catch (e) {} if (!v) { if (flameView.stop) flameView.stop(); flameSetWin.setOpen(false); } } },
+        setOn: v => { flameEnabled = v; try { lsSet(FLAME_ON_KEY, v ? '1' : '0'); } catch (e) {} if (!v) { if (flameView.stop) flameView.stop(); flameSetWin.setOpen(false); } } },
       { id: 'haura', icon: '🌀', title: 'Aura postaci', desc: 'Animowana aura pod i wokół Twojej postaci: runiczny krąg, płomienie, lód, błyskawice, spirala energii i inne, do łączenia w warstwy. Kolory mogą iść za motywem gry. Rozmiar i pozycję ustawisz w ustawieniach.', view: el('div'), action: () => { if (haEnabled && haSetWin) haSetWin.toggle(); },
         settings: () => haSetWin.toggle(),
         isOn: () => haEnabled,
-        setOn: v => { haEnabled = v; try { localStorage.setItem(HA_ON_KEY, v ? '1' : '0'); } catch (e) {} if (!v) { if (haView.stop) haView.stop(); haSetWin.setOpen(false); } else if (haView.test) haView.test(); } },
+        setOn: v => { haEnabled = v; try { lsSet(HA_ON_KEY, v ? '1' : '0'); } catch (e) {} if (!v) { if (haView.stop) haView.stop(); haSetWin.setOpen(false); } else if (haView.test) haView.test(); } },
       { id: 'chat', icon: '💬', title: 'Zmieniacz czatu', desc: 'Własna czcionka (systemowe i z internetu, także z polskimi znakami), rozmiar, odstęp wierszy, pogrubienie i obrys tekstu czatu. Kolory czatu ustawiasz w samej grze.', view: el('div'), action: () => { if (chEnabled) chSetWin.toggle(); },
         settings: () => chSetWin.toggle(),
         isOn: () => chEnabled,
-        setOn: v => { chEnabled = v; try { localStorage.setItem(CH_ON_KEY, v ? '1' : '0'); } catch (e) {} if (chView.apply) chView.apply(); if (!v) chSetWin.setOpen(false); } },
+        setOn: v => { chEnabled = v; try { lsSet(CH_ON_KEY, v ? '1' : '0'); } catch (e) {} if (chView.apply) chView.apply(); if (!v) chSetWin.setOpen(false); } },
       { id: 'legend', icon: '🎆', title: 'Efekt legendy', desc: 'Gdy z walki wypadnie legenda: 8 efektów do wyboru (fajerwerki, iskry, konfetti, deszcz monet, gwiazdki, promienie, fale, błysk), baner „LEGENDA!” z nazwą przedmiotu i fanfary. Działa samodzielnie. Przycisk testu w ustawieniach (kliknięcie w nazwę też uruchamia test).', view: el('div'), action: () => { if (lgEnabled && lgView.test) lgView.test(); },
         settings: () => lgSetWin.toggle(),
         isOn: () => lgEnabled,
-        setOn: v => { lgEnabled = v; try { localStorage.setItem(LG_ON_KEY, v ? '1' : '0'); } catch (e) {} if (!v) lgSetWin.setOpen(false); } },
+        setOn: v => { lgEnabled = v; try { lsSet(LG_ON_KEY, v ? '1' : '0'); } catch (e) {} if (!v) lgSetWin.setOpen(false); } },
       { id: 'kstat', icon: '🏆', title: 'Statystyki ubić', desc: 'Przenosi tabelę z okna gry „Świat → Twoje statystyki” (ubici E, E2, herosi, tytani, unikaty, heroiki, legendy) do wygodnego okna z grafikami potworów, rangami, wyszukiwarką, filtrami i sortowaniem.', view: el('div'), action: () => { if (ksEnabled) ksWin.toggle(); },
         settings: () => ksSetWin.toggle(),
         isOn: () => ksEnabled,
-        setOn: v => { ksEnabled = v; try { localStorage.setItem(KS_ON_KEY, v ? '1' : '0'); } catch (e) {} if (v) { ksWin.setOpen(true); ksView.apply && ksView.apply(); } else { ksWin.setOpen(false); ksSetWin.setOpen(false); } } },
+        setOn: v => { ksEnabled = v; try { lsSet(KS_ON_KEY, v ? '1' : '0'); } catch (e) {} if (v) { ksWin.setOpen(true); ksView.apply && ksView.apply(); } else { ksWin.setOpen(false); ksSetWin.setOpen(false); } } },
       { id: 'kcnt', icon: '⚔', title: 'Licznik zabić i lootu', desc: 'Zlicza zabitych przeciwników (zwykli, E, E2, E3, herosi, tytani), łupy według rzadkości, złoto i doświadczenie. Pokazuje tempo na godzinę, ostatnie dropy, najczęściej zabijanych i wykres zabić na minutę.', view: el('div'), action: () => { if (kcEnabled) kcWin.toggle(); },
         settings: () => kcSetWin.toggle(),
         isOn: () => kcEnabled,
-        setOn: v => { kcEnabled = v; try { localStorage.setItem(KC_ON_KEY, v ? '1' : '0'); } catch (e) {} if (v) { kcWin.setOpen(true); kcView.apply && kcView.apply(); } else { kcWin.setOpen(false); kcSetWin.setOpen(false); } } },
+        setOn: v => { kcEnabled = v; try { lsSet(KC_ON_KEY, v ? '1' : '0'); } catch (e) {} if (v) { kcWin.setOpen(true); kcView.apply && kcView.apply(); } else { kcWin.setOpen(false); kcSetWin.setOpen(false); } } },
       { id: 'nicks', icon: '🏷', title: 'Nicki nad głowami', desc: 'Wyświetla nicki (i poziomy) innych graczy nad ich postaciami na mapie. Czysto informacyjny dodatek, rysowany na własnej nakładce.', view: el('div'), action: () => {},
         settings: () => nkSetWin.toggle(),
         isOn: () => nkEnabled,
-        setOn: v => { nkEnabled = v; try { localStorage.setItem(NK_ON_KEY, v ? '1' : '0'); } catch (e) {} if (nkView.apply) nkView.apply(); if (!v) nkSetWin.setOpen(false); } },
+        setOn: v => { nkEnabled = v; try { lsSet(NK_ON_KEY, v ? '1' : '0'); } catch (e) {} if (nkView.apply) nkView.apply(); if (!v) nkSetWin.setOpen(false); } },
       { id: 'pchars', icon: '👥', title: 'Postacie gracza', desc: 'Po najechaniu na innego gracza dopisuje do dymka listę jego postaci z tego świata (nicki i poziomy), pobraną z jego profilu konta – tak jak „Pokaż profil”. Domyślnie wyłączony (pobiera dane ze strony profilu).', view: el('div'), action: () => {},
         settings: () => pcSetWin.toggle(),
         isOn: () => pcEnabled,
-        setOn: v => { pcEnabled = v; try { localStorage.setItem(PC_ON_KEY, v ? '1' : '0'); } catch (e) {} if (!v) { pcSetWin.setOpen(false); document.querySelectorAll('.gi-pcb').forEach(x => x.remove()); } } },
+        setOn: v => { pcEnabled = v; try { lsSet(PC_ON_KEY, v ? '1' : '0'); } catch (e) {} if (!v) { pcSetWin.setOpen(false); document.querySelectorAll('.gi-pcb').forEach(x => x.remove()); } } },
       { id: 'upgr', icon: '⚒', title: 'Podgląd ulepszania', desc: 'Po najechaniu na ekwipunek pokazuje, ile punktów ulepszenia trzeba na każdy poziom (+1…+5), opłatę za +5 (złoto i esencja), poziomy statystyk oraz ile dany przedmiot daje jako składnik i po rozbiciu. Dane z dokumentacji i forum.', view: el('div'), action: () => { if (upEnabled && upView.test) upView.test(); },
         settings: () => upSetWin.toggle(),
         isOn: () => upEnabled,
-        setOn: v => { upEnabled = v; try { localStorage.setItem(UP_ON_KEY, v ? '1' : '0'); } catch (e) {} if (!v) { upSetWin.setOpen(false); } } },
+        setOn: v => { upEnabled = v; try { lsSet(UP_ON_KEY, v ? '1' : '0'); } catch (e) {} if (!v) { upSetWin.setOpen(false); } } },
       { id: 'itemfr', icon: '🟦', title: 'Ramki przedmiotów', desc: 'Ramki na ikonach przedmiotów według rzadkości (zwykłe, ulepszone, unikaty, heroiki, legendy), 22 style statyczne i animowane, oznaczenie poziomu ulepszenia (+N) oraz ruchome efekty na założonych przedmiotach. Nie koliduje z innymi dodatkami.', view: el('div'), action: () => { if (ifEnabled) ifSetWin.toggle(); },
         settings: () => ifSetWin.toggle(),
         isOn: () => ifEnabled,
-        setOn: v => { ifEnabled = v; try { localStorage.setItem(IF_ON_KEY, v ? '1' : '0'); } catch (e) {} if (ifView.apply) ifView.apply(); if (!v) ifSetWin.setOpen(false); } },
+        setOn: v => { ifEnabled = v; try { lsSet(IF_ON_KEY, v ? '1' : '0'); } catch (e) {} if (ifView.apply) ifView.apply(); if (!v) ifSetWin.setOpen(false); } },
       { id: 'bg', icon: '🌄', title: 'Zmieniacz tła', desc: 'Własne tło za grą: 28 gotowych gradientów i wzorów, własny gradient lub kolor oraz efekty w tle (gwiazdy, śnieg, deszcz, żar, świetliki, bąbelki, spadające gwiazdy, zorza, płynący gradient), z przyciemnieniem i winietą.', view: el('div'), action: () => { if (bgEnabled) bgSetWin.toggle(); },
         settings: () => bgSetWin.toggle(),
         isOn: () => bgEnabled,
-        setOn: v => { bgEnabled = v; try { localStorage.setItem(BG_ON_KEY, v ? '1' : '0'); } catch (e) {} if (bgView.apply) bgView.apply(); if (!v) bgSetWin.setOpen(false); } },
+        setOn: v => { bgEnabled = v; try { lsSet(BG_ON_KEY, v ? '1' : '0'); } catch (e) {} if (bgView.apply) bgView.apply(); if (!v) bgSetWin.setOpen(false); } },
       { id: 'dmg', icon: '💥', title: 'Obrażenia w walce', desc: 'Animowane liczby obrażeń nad celem na podstawie dziennika walki: osobne style dla zwykłych trafień, krytyków, krwawienia, leczenia, bonusów, osłon i kombinacji, z ikoną i kolorem żywiołu. Styl animacji i kolory w ustawieniach.', view: el('div'), action: () => { if (dmEnabled && dmView.test) dmView.test(); },
         settings: () => dmSetWin.toggle(),
         isOn: () => dmEnabled,
-        setOn: v => { dmEnabled = v; try { localStorage.setItem(DM_ON_KEY, v ? '1' : '0'); } catch (e) {} if (!v) { if (dmView.stop) dmView.stop(); dmSetWin.setOpen(false); } else if (dmView.test) dmView.test(); } },
+        setOn: v => { dmEnabled = v; try { lsSet(DM_ON_KEY, v ? '1' : '0'); } catch (e) {} if (!v) { if (dmView.stop) dmView.stop(); dmSetWin.setOpen(false); } else if (dmView.test) dmView.test(); } },
       { id: 'aura', icon: '✨', title: 'Aura ekwipunku', desc: 'Animowana aura (płomienie, obracająca się ramka lub poświata) dookoła całego miejsca, w którym leżą Twoje założone przedmioty. Styl, kolor i siłę ustawisz w ustawieniach.', view: el('div'), action: () => { if (auraEnabled && auraSetWin) auraSetWin.toggle(); },
         settings: () => auraSetWin.toggle(),
         isOn: () => auraEnabled,
-        setOn: v => { auraEnabled = v; try { localStorage.setItem(AURA_ON_KEY, v ? '1' : '0'); } catch (e) {} if (!v) { if (auraView.stop) auraView.stop(); auraSetWin.setOpen(false); } } },
+        setOn: v => { auraEnabled = v; try { lsSet(AURA_ON_KEY, v ? '1' : '0'); } catch (e) {} if (!v) { if (auraView.stop) auraView.stop(); auraSetWin.setOpen(false); } } },
       { id: 'gt', icon: '🖼', title: 'Motyw gry', desc: 'Przefarbowuje wygląd samej gry: ramki, tła czatu i ekwipunku, przyciski. Kolor, siłę i jasność ustawisz w ustawieniach. Działa tylko u Ciebie.', view: el('div'), action: () => gtSetWin.toggle(),
         settings: () => gtSetWin.toggle(),
         isOn: () => gtEnabled,
-        setOn: v => { gtEnabled = v; try { localStorage.setItem(GT_ON_KEY, v ? '1' : '0'); } catch (e) {} if (gtView.apply) gtView.apply(); if (!v) gtSetWin.setOpen(false); } },
+        setOn: v => { gtEnabled = v; try { lsSet(GT_ON_KEY, v ? '1' : '0'); } catch (e) {} if (gtView.apply) gtView.apply(); if (!v) gtSetWin.setOpen(false); } },
       { id: 'relog', icon: '👥', title: 'Przelogowanie', desc: 'Własny pasek postaci z outfitami, nickiem i poziomem. Klik (lub dwuklik) przełącza postać. Można filtrować po świecie, ustawić liczbę rzędów i tryb „ultra clear” (same outfity).', view: el('div'), action: () => { if (relogEnabled) relogWin.toggle(); },
         settings: () => relogSetWin.toggle(),
         isOn: () => relogEnabled,
-        setOn: v => { relogEnabled = v; try { localStorage.setItem(RELOG_ON_KEY, v ? '1' : '0'); } catch (e) {} applyRelog(); } },
+        setOn: v => { relogEnabled = v; try { lsSet(RELOG_ON_KEY, v ? '1' : '0'); } catch (e) {} applyRelog(); } },
       { id: 'radar', icon: '📡', title: 'Radar bossów', desc: 'Okno z elitami, herosami i tytanami na obecnej mapie: ranga, poziom, odległość w krokach i strzałka kierunku od Twojej postaci. Tylko informacja, nic nie robi za Ciebie.', view: el('div'), action: () => { if (rdEnabled) rdWin.toggle(); },
         settings: () => rdSetWin.toggle(),
         isOn: () => rdEnabled,
-        setOn: v => { rdEnabled = v; try { localStorage.setItem(RD_ON_KEY, v ? '1' : '0'); } catch (e) {} if (v) { rdWin.setOpen(true); } else { rdWin.setOpen(false); rdSetWin.setOpen(false); } } },
+        setOn: v => { rdEnabled = v; try { lsSet(RD_ON_KEY, v ? '1' : '0'); } catch (e) {} if (v) { rdWin.setOpen(true); } else { rdWin.setOpen(false); rdSetWin.setOpen(false); } } },
       { id: 'quests', icon: '📜', title: 'Podgląd questów', desc: 'Okno z listą questów do wyboru i paskiem postępu w procentach (np. zabite 50 ze 100 = 50%), także dla questów z kilkoma celami. Tylko odczyt danych z gry.', view: el('div'), action: () => { if (qtEnabled) qtWin.toggle(); },
         settings: () => qtSetWin.toggle(),
         isOn: () => qtEnabled,
-        setOn: v => { qtEnabled = v; try { localStorage.setItem(QT_ON_KEY, v ? '1' : '0'); } catch (e) {} if (v) { qtWin.setOpen(true); } else { qtWin.setOpen(false); qtSetWin.setOpen(false); } } },
+        setOn: v => { qtEnabled = v; try { lsSet(QT_ON_KEY, v ? '1' : '0'); } catch (e) {} if (v) { qtWin.setOpen(true); } else { qtWin.setOpen(false); qtSetWin.setOpen(false); } } },
       { id: 'loot', icon: '🎁', title: 'Łupy bossów na mapie', desc: 'Ikonka nad elitą II/III, herosem, tytanem i kolosem na mapie. Po kliknięciu pokazuje zdobycze tego potwora (z MargoWorld). Dla bossów z Minutnika pokazuje też przygaszoną ikonkę w miejscu respawnu. Tylko informacja.', view: el('div'), action: () => { ltSetWin.toggle(); },
         settings: () => ltSetWin.toggle(),
         isOn: () => ltEnabled,
-        setOn: v => { ltEnabled = v; try { localStorage.setItem(LT_ON_KEY, v ? '1' : '0'); } catch (e) {} if (ltView.apply) ltView.apply(); if (!v) ltSetWin.setOpen(false); } },
+        setOn: v => { ltEnabled = v; try { lsSet(LT_ON_KEY, v ? '1' : '0'); } catch (e) {} if (ltView.apply) ltView.apply(); if (!v) ltSetWin.setOpen(false); } },
       { id: 'search', icon: '🔎', title: 'Wyszukiwarka MargoWorld', desc: 'Okno z wyszukiwarką potworów i przedmiotów po fragmentach nazw i frazach (np. „pan nico”). Pokazuje łupy z podglądem jak w grze, czasy i miejsca respawnu. Dane z MargoWorld, tylko informacja.', view: el('div'), action: () => { if (srEnabled) srWin.toggle(); },
         settings: () => srSetWin.toggle(),
         isOn: () => srEnabled,
-        setOn: v => { srEnabled = v; try { localStorage.setItem(SR_ON_KEY, v ? '1' : '0'); } catch (e) {} if (v) { srWin.setOpen(true); if (srView.focusInput) setTimeout(srView.focusInput, 150); } else srWin.setOpen(false); } },
+        setOn: v => { srEnabled = v; try { lsSet(SR_ON_KEY, v ? '1' : '0'); } catch (e) {} if (v) { srWin.setOpen(true); if (srView.focusInput) setTimeout(srView.focusInput, 150); } else srWin.setOpen(false); } },
       { id: 'whohere', icon: '👥', title: 'Kto jest na mapie', desc: 'Okno z listą graczy na twojej mapie: kolor relacji (wróg, grupa, klan, przyjaciel), poziom, profesja i odległość. Tylko odczyt danych z gry.', view: el('div'), action: () => { if (waEnabled) waWin.toggle(); },
         settings: () => waSetWin.toggle(),
         isOn: () => waEnabled,
-        setOn: v => { waEnabled = v; try { localStorage.setItem(WA_ON_KEY, v ? '1' : '0'); } catch (e) {} if (v) waWin.setOpen(true); else { waWin.setOpen(false); waSetWin.setOpen(false); } } },
+        setOn: v => { waEnabled = v; try { lsSet(WA_ON_KEY, v ? '1' : '0'); } catch (e) {} if (v) waWin.setOpen(true); else { waWin.setOpen(false); waSetWin.setOpen(false); } } },
       { id: 'pmap', icon: '🗺️', title: 'Podręczna mapa', desc: 'Cała mapa w małym oknie: ty, gracze w kolorach relacji, elity i bossy, przejścia i ramka widoku gry. Najedź na punkt, aby zobaczyć nazwę. Tylko odczyt danych z gry.', view: el('div'), action: () => { if (pmEnabled) pmWin.toggle(); },
         settings: () => pmSetWin.toggle(),
         isOn: () => pmEnabled,
-        setOn: v => { pmEnabled = v; try { localStorage.setItem(PM_ON_KEY, v ? '1' : '0'); } catch (e) {} if (v) pmWin.setOpen(true); else { pmWin.setOpen(false); pmSetWin.setOpen(false); } } },
+        setOn: v => { pmEnabled = v; try { lsSet(PM_ON_KEY, v ? '1' : '0'); } catch (e) {} if (v) pmWin.setOpen(true); else { pmWin.setOpen(false); pmSetWin.setOpen(false); } } },
       { id: 'e2border', icon: '🟧', title: 'E2 Border', desc: 'Konfigurowalna obramówka wokół elity II i potworów z jego grupy (kształt, kolor, linia, poświata, pulsowanie). Rysowana na własnej nakładce.', view: el('div'), action: () => { e2SetWin.toggle(); },
         settings: () => e2SetWin.toggle(),
         isOn: () => e2Enabled,
-        setOn: v => { e2Enabled = v; try { localStorage.setItem(E2_ON_KEY, v ? '1' : '0'); } catch (e) {} if (e2View.apply) e2View.apply(); if (v) e2SetWin.setOpen(true); else e2SetWin.setOpen(false); } },
+        setOn: v => { e2Enabled = v; try { lsSet(E2_ON_KEY, v ? '1' : '0'); } catch (e) {} if (e2View.apply) e2View.apply(); if (v) e2SetWin.setOpen(true); else e2SetWin.setOpen(false); } },
       { id: 'grouphl', icon: '🌈', title: 'Podświetlenie grup potworów', desc: 'Potwory z tej samej grupy dostają ten sam kolor: obrys, wypełnienie, elipsa, linie łączące i licznik. Styl i paletę ustawiasz w ustawieniach.', view: el('div'), action: () => { ghSetWin.toggle(); },
         settings: () => ghSetWin.toggle(),
         isOn: () => ghEnabled,
-        setOn: v => { ghEnabled = v; try { localStorage.setItem(GH_ON_KEY, v ? '1' : '0'); } catch (e) {} if (ghView.apply) ghView.apply(); if (v) ghSetWin.setOpen(true); else ghSetWin.setOpen(false); } },
+        setOn: v => { ghEnabled = v; try { lsSet(GH_ON_KEY, v ? '1' : '0'); } catch (e) {} if (ghView.apply) ghView.apply(); if (v) ghSetWin.setOpen(true); else ghSetWin.setOpen(false); } },
       { id: 'mapbright', icon: '🌗', title: 'Jasność mapy', desc: 'Przyciemnia lub rozjaśnia sam obraz mapy (jasność, kontrast, nasycenie), opcjonalnie osobno dla każdej mapy. Okna, czat i nasze nakładki zostają bez zmian.', view: el('div'), action: () => { mbSetWin.toggle(); },
         settings: () => mbSetWin.toggle(),
         isOn: () => mbEnabled,
-        setOn: v => { mbEnabled = v; try { localStorage.setItem(MB_ON_KEY, v ? '1' : '0'); } catch (e) {} if (mbView.apply) mbView.apply(); if (v) mbSetWin.setOpen(true); else mbSetWin.setOpen(false); } },
+        setOn: v => { mbEnabled = v; try { lsSet(MB_ON_KEY, v ? '1' : '0'); } catch (e) {} if (mbView.apply) mbView.apply(); if (v) mbSetWin.setOpen(true); else mbSetWin.setOpen(false); } },
       { id: 'booster', icon: '⚡', title: 'Margo Booster', desc: 'Odciąża procesor i kartę graficzną: limit FPS gry, wyłączanie animacji interfejsu, gotowe profile wydajności i licznik FPS. Pomaga przy lagach.', view: el('div'), action: () => { boSetWin.toggle(); },
         settings: () => boSetWin.toggle(),
         isOn: () => boEnabled,
-        setOn: v => { boEnabled = v; try { localStorage.setItem(BO_ON_KEY, v ? '1' : '0'); } catch (e) {} if (boView.apply) boView.apply(); if (v) boSetWin.setOpen(true); else boSetWin.setOpen(false); } },
+        setOn: v => { boEnabled = v; try { lsSet(BO_ON_KEY, v ? '1' : '0'); } catch (e) {} if (boView.apply) boView.apply(); if (v) boSetWin.setOpen(true); else boSetWin.setOpen(false); } },
       { id: 'exppace', icon: '📈', title: 'Tempo expienia', desc: 'Exp na godzinę z ruchomego okna (5–60 min), postęp poziomu, szacowany czas do następnego poziomu i podsumowanie sesji. Tylko odczyt danych z gry.', view: el('div'), action: () => { if (xpEnabled) xpWin.toggle(); },
         settings: () => xpSetWin.toggle(),
         isOn: () => xpEnabled,
-        setOn: v => { xpEnabled = v; try { localStorage.setItem(XP_ON_KEY, v ? '1' : '0'); } catch (e) {} if (v) xpWin.setOpen(true); else { xpWin.setOpen(false); xpSetWin.setOpen(false); } } },
+        setOn: v => { xpEnabled = v; try { lsSet(XP_ON_KEY, v ? '1' : '0'); } catch (e) {} if (v) xpWin.setOpen(true); else { xpWin.setOpen(false); xpSetWin.setOpen(false); } } },
       { id: 'herohunt', icon: '🧭', title: 'Poszukiwacz herosów', desc: 'Wybierasz herosa z listy, a okienko pokazuje jego respawny z MargoWorld. Gdy podczas chodzenia respawn wejdzie na ekran, a herosa tam nie ma, zostaje odznaczony, więc żadnego nie ominiesz. Opcja filtra „mogę bić” według poziomu.', view: el('div'), action: () => { if (hhEnabled) hhWin.toggle(); },
         settings: () => hhSetWin.toggle(),
         isOn: () => hhEnabled,
-        setOn: v => { hhEnabled = v; try { localStorage.setItem(HH_ON_KEY, v ? '1' : '0'); } catch (e) {} if (v) hhWin.setOpen(true); else { hhWin.setOpen(false); hhSetWin.setOpen(false); } } }
+        setOn: v => { hhEnabled = v; try { lsSet(HH_ON_KEY, v ? '1' : '0'); } catch (e) {} if (v) hhWin.setOpen(true); else { hhWin.setOpen(false); hhSetWin.setOpen(false); } } }
     ];
 
     const WIN_KEY = 'gi_win_v1';
@@ -7670,7 +7704,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.184.2');
+    log('Załadowano v2.185.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
