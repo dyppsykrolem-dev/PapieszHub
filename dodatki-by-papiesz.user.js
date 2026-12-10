@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.144.0
+// @version      2.145.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -4442,11 +4442,13 @@
     let samples = [], strat = '-';
     const parseChars = html => {
       const doc = new DOMParser().parseFromString(html, 'text/html'), out = [], seen = new Set(); samples = []; strat = '-';
-      const add = (nick, lvl, w) => { nick = String(nick || '').replace(/\s+/g, ' ').trim(); w = String(w || '').trim().toLowerCase(); if (!nick || nick.length > 40) return; const k = nick.toLowerCase() + '|' + w; if (seen.has(k)) return; seen.add(k); out.push({ nick, lvl: Number(lvl) || 0, world: w }); };
-      const lvlOf = r => { const e = r.querySelector('[class*="lvl" i],[class*="level" i]'); let m = e && /\d{1,3}/.exec(e.textContent); if (m) return m[0]; m = /(\d{1,3})\s*(?:lvl|lv|poz|p\.)/i.exec(r.textContent); return m ? m[1] : 0; };
-      const nickOf = r => { const e = r.querySelector('[class*="nick" i],[class*="name" i],b,strong'); return r.getAttribute('data-nick') || (e && e.textContent) || (r.textContent || '').trim().split('\n')[0]; };
+      const add = (nick, lvl, w) => { nick = String(nick || '').replace(/\s+/g, ' ').trim(); w = String(w || '').trim().toLowerCase().replace(/^#/, ''); if (!nick || nick.length > 40) return; const k = nick.toLowerCase() + '|' + w; if (seen.has(k)) return; seen.add(k); out.push({ nick, lvl: Number(lvl) || 0, world: w }); };
+      const lvlOf = r => { const dl = r.getAttribute && (r.getAttribute('data-lvl') || (r.querySelector('[data-lvl]') || { getAttribute: () => '' }).getAttribute('data-lvl')); if (dl && /^\d{1,3}$/.test(dl)) return dl; const e = r.querySelector('[class*="lvl" i],[class*="level" i]'); let m = e && /\d{1,3}/.exec(e.textContent); if (m) return m[0]; m = /(\d{1,3})\s*(?:lvl|lv|poz|p\.)/i.exec(r.textContent); return m ? m[1] : 0; };
+      const nickOf = r => { const dn = r.getAttribute('data-nick') || (r.querySelector('[data-nick]') || { getAttribute: () => '' }).getAttribute('data-nick'); if (dn) return dn; const hi = r.querySelector('input[name="nick"]'); if (hi && hi.value) return hi.value; const e = r.querySelector('[class*="nick" i],[class*="name" i],b,strong'); return r.getAttribute('data-nick') || (e && e.textContent) || (r.textContent || '').trim().split('\n')[0]; };
       const A = doc.querySelectorAll('[data-world],[id^="char_"],[data-nick],[data-char-nick]');
-      A.forEach(n => { const w = n.getAttribute('data-world') || ((/char_\d+,(\w+)/.exec(n.id || '') || [])[1]); add(nickOf(n), lvlOf(n), w); if (samples.length < 3) samples.push(n.outerHTML.slice(0, 450)); });
+      // profil zawiera też listę postaci zalogowanego użytkownika (bez „#” w nazwie świata) – postacie właściciela profilu mają świat z „#”
+      const Ah = [...A].filter(n => /^#/.test(n.getAttribute('data-world') || '')), AL = Ah.length ? Ah : [...A];
+      AL.forEach(n => { const w = n.getAttribute('data-world') || ((/char_\d+,(\w+)/.exec(n.id || '') || [])[1]); add(nickOf(n), lvlOf(n), w); if (samples.length < 3) samples.push(n.outerHTML.slice(0, 450)); });
       if (out.length) strat = 'A';
       if (!out.length) { doc.querySelectorAll('a[href*="char_"]').forEach(n => { const m = /char_\d+,(\w+)/.exec(n.getAttribute('href') || ''); const par = n.closest('li,tr,div') || n; add(n.textContent, lvlOf(par), m && m[1]); if (samples.length < 3) samples.push(par.outerHTML.slice(0, 450)); }); if (out.length) strat = 'B'; }
       if (!out.length) { doc.querySelectorAll('.inside_char_stats').forEach(n => { const bs = n.querySelectorAll('b'); if (bs.length) add(bs[0].textContent, lvlOf(n), bs[bs.length - 1].textContent); if (samples.length < 3) samples.push(n.outerHTML.slice(0, 450)); }); if (out.length) strat = 'C(panel – możliwe, że to Twoje postacie)'; }
