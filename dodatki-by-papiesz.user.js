@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.174.1
+// @version      2.175.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -4618,7 +4618,6 @@
         });
       }
       if (cfg.ghosts && cfg.H !== false) {
-        if (!heroSt) { heroSt = 'run'; heroPump(); }
         const mn = normName(mapName);
         heroData.forEach(({ h: hh, d }) => {
           const sp = (d && d.spots ? d.spots : []).filter(z => normName(z.map) === mn); if (!sp.length) return;
@@ -4827,6 +4826,21 @@
           out.value = JSON.stringify({ html: tw.outerHTML.replace(/\s+/g, ' ').slice(0, 6000), css: cs(tw), parentCls: tw.parentElement ? String(tw.parentElement.className) : '', kids }, null, 1); out.select(); try { navigator.clipboard.writeText(out.value); } catch (e) { /* */ }
         }, 150);
       } }, )));
+    root.settingsBox.append(el('div', { style: 'margin-top:8px' }, el('button', { textContent: '🔍 Diagnoza respów herosów (skopiuj i wklej mi)', onclick: () => {
+      const holder = root.settingsBox; holder.querySelectorAll('textarea.gi-hd').forEach(x => x.remove());
+      const out = el('textarea', { className: 'gi-hd', readOnly: true, rows: 9, style: 'width:100%;box-sizing:border-box;font-size:10px;margin-top:6px' }); holder.append(out);
+      try {
+        const E = W.Engine, res = { mapa: safe(() => E.map.d.name, ''), trafienia: [], npcTypy: {}, npcPodejrzane: [], klucze: {} }, seen = new Set(); let cnt = 0;
+        const RE = /spawn|respawn|potenc|heroresp|hspawn|odrodz/i;
+        const walk = (o, path, d) => { if (!o || typeof o !== 'object' || seen.has(o) || d > 4 || cnt > 6000) return; seen.add(o); cnt++; let ks; try { ks = Object.keys(o); } catch (e) { return; } ks.forEach(k => { let v; try { v = o[k]; } catch (e) { return; } if (RE.test(k) && res.trafienia.length < 25) { let sm = ''; try { sm = JSON.stringify(v, (kk, vv) => typeof vv === 'function' ? 'fn' : vv); } catch (e) { sm = String(v); } res.trafienia.push({ path: path + '.' + k, typ: Array.isArray(v) ? 'array(' + v.length + ')' : typeof v, probka: String(sm).slice(0, 300) }); } if (v && typeof v === 'object' && !(v instanceof Node) && k !== 'canvas' && k !== 'ctx') walk(v, path + '.' + k, d + 1); }); };
+        walk(E, 'Engine', 0);
+        const raw = safe(() => E.npcs.check(), null) || {};
+        Object.values(raw).forEach(wo => { const n = (wo && wo.d) ? wo.d : wo; if (!n) return; const key = 'type=' + n.type + ',wt=' + n.wt; res.npcTypy[key] = (res.npcTypy[key] || 0) + 1; let js = ''; try { js = JSON.stringify(n); } catch (e) { /* */ } if (/potenc|odrodz|spawn/i.test(js) || /demonis|nico/i.test(js) || (n.wt >= 80 && res.npcPodejrzane.length < 6)) { if (res.npcPodejrzane.length < 6) res.npcPodejrzane.push(js.slice(0, 400)); } });
+        res.klucze.map = safe(() => Object.keys(E.map || {}).slice(0, 40), []); res.klucze.mapd = safe(() => Object.keys(E.map.d || {}).slice(0, 60), []); res.klucze.npcs = safe(() => Object.keys(E.npcs || {}).slice(0, 40), []);
+        out.value = JSON.stringify(res, null, 1);
+      } catch (e) { out.value = 'Błąd: ' + String(e && e.message || e); }
+      out.select(); try { navigator.clipboard.writeText(out.value); } catch (e) { /* */ }
+    } })));
     return root;
   }
   function buildKillCounterView() {
@@ -6810,7 +6824,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.174.1');
+    log('Załadowano v2.175.0');
   }
 
   let tries = 0;
