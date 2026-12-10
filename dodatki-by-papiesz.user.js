@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.177.1
+// @version      2.177.2
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -5335,7 +5335,11 @@
         if (fresh) requestAnimationFrame(() => { const r = n.getBoundingClientRect(), over = r.bottom - (innerHeight - 4); if (over > 0) n.style.marginTop = ((parseFloat(getComputedStyle(n).marginTop) || 0) - over) + 'px'; });
       });
     }
-    setInterval(() => { try { tick(); } catch (e) { /* */ } }, 350);
+    setInterval(() => { try { tick(); } catch (e) { /* */ } }, 250);
+    // gra potrafi odbudować dymek gracza – wtedy ramka znikała do kolejnego cyklu (migotanie); obserwator dokłada ją w tej samej klatce
+    let pcObs = null, pcRaf = 0;
+    const pcSched = () => { try { _tipsC.t = 0; } catch (e) { /* */ } if (pcRaf) return; pcRaf = requestAnimationFrame(() => { pcRaf = 0; try { tick(); } catch (e) { /* */ } }); };
+    setInterval(() => { if (!pcEnabled || (pcObs && pcObs.root.isConnected)) return; const lay = document.querySelector('.tip-layer'); if (!lay) return; if (pcObs) pcObs.o.disconnect(); pcObs = { root: lay, o: new MutationObserver(pcSched) }; pcObs.o.observe(lay, { childList: true, subtree: true, characterData: true }); }, 1000);
     const mkC = (key, label) => { const c = isolate(el('input', { type: 'checkbox', checked: !!cfg[key] })); c.addEventListener('change', () => { cfg[key] = c.checked; save(); document.querySelectorAll('.gi-pcb').forEach(x => x.remove()); }); return el('label', { style: 'display:block;margin:3px 0' }, c, ' ' + label); };
     const maxIn = isolate(el('input', { type: 'number', min: 3, max: 30, value: cfg.max, style: 'width:60px' })); maxIn.addEventListener('change', () => { cfg.max = Math.max(3, Math.min(30, Number(maxIn.value) || 10)); save(); document.querySelectorAll('.gi-pcb').forEach(x => x.remove()); });
     const out = isolate(el('textarea', { readOnly: true, rows: 7, style: 'width:100%;box-sizing:border-box;font-size:10px;display:none' }));
@@ -7035,7 +7039,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.177.1');
+    log('Załadowano v2.177.2');
   }
 
   let tries = 0;
