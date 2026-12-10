@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.178.1
+// @version      2.178.2
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -4869,7 +4869,19 @@
     const root = el('div');
     root.apply = () => { if (!ltEnabled) { lay.style.display = 'none'; closePop(); } };
     root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' }, el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Kwadracik „Drop” nad elitą II/III, herosem, tytanem i kolosem na mapie; kliknij ją, aby zobaczyć łupy tego potwora (dane z MargoWorld, zapamiętywane na tydzień). Przygaszona ikonka z przerywaną ramką to miejsce respawnu potwora z Minutnika, którego nie ma teraz na mapie (współrzędne z MargoWorld).'),
-      el('div', {}, mk('E', 'E'), mk('E2', 'E2'), mk('E3', 'E3'), mk('H', 'Herosi'), mk('T', 'Tytani'), mk('K', 'Kolosy')), mk('ghosts', 'Pokazuj miejsca respawnu (przygaszone)'), mk('echo', 'Szara grafika potwora w miejscu respawnu (Force Echo)'), el('div', { style: 'margin:6px 0' }, 'Rozmiar ikonki', sz), uiRng(cfg, 'echoB', 'Jasność szarej grafiki', 80, 220, 5, save, null, '%'), uiRng(cfg, 'echoA', 'Widoczność szarej grafiki', 0.3, 1, 0.05, save), uiRng(cfg, 'mkA', 'Widoczność kwadracika respawnu', 0.3, 1, 0.05, save), el('div', { style: 'margin-top:8px' }, el('button', { textContent: '📋 Skopiuj wygląd tooltipa z gry (kliknij i najedź na przedmiot)', onclick: () => {
+      el('div', {}, mk('E', 'E'), mk('E2', 'E2'), mk('E3', 'E3'), mk('H', 'Herosi'), mk('T', 'Tytani'), mk('K', 'Kolosy')), mk('ghosts', 'Pokazuj miejsca respawnu (przygaszone)'), mk('echo', 'Szara grafika potwora w miejscu respawnu (Force Echo)'), el('div', { style: 'margin:6px 0' }, 'Rozmiar ikonki', sz), uiRng(cfg, 'echoB', 'Jasność szarej grafiki', 80, 220, 5, save, null, '%'), uiRng(cfg, 'echoA', 'Widoczność szarej grafiki', 0.3, 1, 0.05, save), uiRng(cfg, 'mkA', 'Widoczność kwadracika respawnu', 0.3, 1, 0.05, save), el('div', { style: 'margin-top:8px' }, el('button', { textContent: '🎥 Diagnoza drgań (kliknij i idź przez 3 s)', onclick: () => {
+        const holder = root.settingsBox; holder.querySelectorAll('textarea.gi-jd').forEach(x => x.remove());
+        const out = el('textarea', { className: 'gi-jd', readOnly: true, rows: 9, style: 'width:100%;box-sizing:border-box;font-size:10px;margin-top:6px' }); holder.append(out); out.value = 'Nagrywam 3 s – idź teraz postacią…';
+        const E = W.Engine, rows = [], t0 = performance.now(), num = o => { const r = {}; try { Object.keys(o || {}).forEach(k => { const v = o[k]; if (typeof v === 'number') r[k] = v; }); } catch (e) { /* */ } return r; };
+        const cb = () => { const hb = HERO_SEEN.b, h = E.hero, m = E.map; rows.push({ t: Math.round(performance.now() - t0), hb: hb ? [Math.round(hb.x * 10) / 10, Math.round(hb.bot * 10) / 10, hb.cw] : null, rx: h && h.rx, ry: h && h.ry, dx: h && h.d && h.d.x, dy: h && h.d && h.d.y, mo: m && m.offset, mn: m && num(m) }); };
+        HERO_SEEN.cbs.push(cb);
+        setTimeout(() => {
+          const i = HERO_SEEN.cbs.indexOf(cb); if (i >= 0) HERO_SEEN.cbs.splice(i, 1);
+          const keys = o => { try { return Object.keys(o || {}).filter(k => typeof o[k] !== 'function').slice(0, 60); } catch (e) { return []; } };
+          out.value = JSON.stringify({ n: rows.length, heroKeys: keys(E.hero), mapKeys: keys(E.map), camKeys: keys(E.camera || E.cam || null), first: rows.slice(0, 6), mid: rows.slice(Math.floor(rows.length / 2), Math.floor(rows.length / 2) + 10), last: rows.slice(-4), mapNums: rows.length ? rows[0].mn : null });
+          out.select();
+        }, 3000);
+      } }), el('div', { style: 'height:6px' }), el('button', { textContent: '📋 Skopiuj wygląd tooltipa z gry (kliknij i najedź na przedmiot)', onclick: () => {
         const holder = root.settingsBox; holder.querySelectorAll('textarea').forEach(x => x.remove());
         const out = el('textarea', { readOnly: true, rows: 9, style: 'width:100%;box-sizing:border-box;font-size:10px;margin-top:6px' }); holder.append(out); out.value = 'Najedź teraz myszką na dowolny przedmiot w ekwipunku gry (np. legendarny)…';
         const t0 = Date.now(); let done = false;
@@ -7349,7 +7361,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.178.1');
+    log('Załadowano v2.178.2');
   }
 
   let tries = 0;
