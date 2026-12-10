@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.174.0
+// @version      2.174.1
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -4713,7 +4713,7 @@
       const main = ['ac', 'dmg', 'resfire', 'reslight', 'resfrost', 'resmanaburn'];
       const s1 = sec(1, [el('div', { className: 'tip-item-stat-rarity item-rarity ' + ncls, textContent: rr[0] })].concat(main.map(mk)), true);
       const s3 = sec(3, Object.keys(defs).filter(k => !main.includes(k)).sort().map(mk));
-      let s5 = null; if (S.legbon && S.legbon !== true) { const [ln, lv] = String(S.legbon).split(','); const learned = readLS('gi_legtxt_v1', {})[S.legbon], LB = { cleanse: 'Oczyszczenie', holytouch: 'Święty dotyk', facade: 'Fasada troski', critred: 'Krytyczna osłona', lastheal: 'Ostatni ratunek' }; s5 = sec(5, [el('div', { className: 'tip-item-stat-legbon text-light-green', textContent: learned || ('Bonus legendarny: ' + (LB[ln] || ln) + (lv ? ' (' + lv + ')' : '')) })]); }
+      let s5 = null; if (S.legbon && S.legbon !== true) { const [ln, lv] = String(S.legbon).split(','); const learned = readLS('gi_legtxt_v1', {})[S.legbon], LB = { cleanse: 'Płomienne oczyszczenie', holytouch: 'Dotyk anioła', facade: 'Fasada opieki', critred: 'Krytyczna osłona', lastheal: 'Ostatni ratunek', curse: 'Klątwa', blind: 'Oślepienie', bloodtorment: 'Krwawa udręka', pierceeff: 'Przeszywająca skuteczność', crit: 'Cios bardzo krytyczny' }; s5 = sec(5, [el('div', { className: 'tip-item-stat-legbon text-light-green', textContent: learned || ('Bonus legendarny: ' + (LB[ln] || ln) + (lv ? ' (' + lv + ')' : '')) })]); }
       const s7 = S.opis && S.opis !== true ? sec(7, [D(String(S.opis).replace(/\s+/g, ' ').replace(/\\n/g, ' '), 'tip-item-stat-opis')]) : null;
       const s8 = S.soulbound ? sec(8, [D('Związany z właścicielem', 'tip-item-stat-soulbound')]) : S.binds ? sec(8, [D('Wiąże po założeniu', 'tip-item-stat-binds')]) : null;
       const rq = S.reqp && S.reqp !== true ? String(S.reqp).split('').sort((x, y) => 'wmpthb'.indexOf(x) - 'wmpthb'.indexOf(y)).map(ch => MW_PROF[ch] || ch).join(', ') : '';
@@ -6810,7 +6810,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.174.0');
+    log('Załadowano v2.174.1');
   }
 
   let tries = 0;
