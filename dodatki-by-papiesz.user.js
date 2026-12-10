@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.184.1
+// @version      2.184.2
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -5002,13 +5002,19 @@
     sel.addEventListener('change', () => { st.hero = sel.value; saveS(); found = false; spots = null; spotsFor = ''; loadSpots(); render(); });
     flt.addEventListener('input', fillSel);
     const chk = () => (st.checked[st.hero] = st.checked[st.hero] || {});
+    let mapSig = '', mapSince = 0;
     function tick() {
       if (!hhEnabled || !root.isConnected || !spots || !spots.length || inBattle()) return;
       const md = safe(() => W.Engine.map.d, null), hd = safe(() => W.Engine.hero.d, null), h = curHero(); if (!md || !hd || !h) return;
+      // po zmianie mapy kamera i pozycja bohatera przez chwilę są jeszcze z poprzedniej mapy – nic nie odznaczamy, dopóki się nie ustabilizują
+      const sig = (md.id != null ? md.id : '') + '|' + md.name + '|' + md.x + 'x' + md.y, nowT = performance.now();
+      if (sig !== mapSig) { mapSig = sig; mapSince = nowT; render(); return; }
+      if (nowT - mapSince < 2500) return;
       const mine = spots.filter(z => normName(z.map) === normName(md.name)); if (!mine.length) { found = false; return; }
       const npcs = safe(() => W.Engine.npcs.check(), null) || {}; found = Object.values(npcs).some(wo => { const n = wo && wo.d; return n && normName(n.nick || '') === normName(h.name); });
       if (found) return;
       const co = camOff(), gc = document.querySelector('#GAME_CANVAS'), cw = gc ? gc.width : 0, ch = gc ? gc.height : 0, m = Number(cfg.margin) || 0; let ch0 = false; const c = chk();
+      if (co && cw) { const hx = hd.x * 32 + 16 - co[0], hy = (hd.y + 1) * 32 - co[1]; if (hx < -64 || hx > cw + 64 || hy < -64 || hy > ch + 64) return; }   // kamera nie pasuje do pozycji bohatera – dane jeszcze nieaktualne
       mine.forEach(z => {
         let vis; if (co && cw) { const sx = z.x * 32 + 16 - co[0], sy = (z.y + 1) * 32 - co[1]; vis = sx >= m * 32 && sx <= cw - m * 32 && sy >= m * 32 && sy <= ch - m * 32; } else { vis = Math.abs(z.x - hd.x) <= 10 - m && Math.abs(z.y - hd.y) <= 7 - m; }
         if (vis && !c[sk(z)]) { c[sk(z)] = Date.now(); ch0 = true; }
@@ -7664,7 +7670,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.184.1');
+    log('Załadowano v2.184.2');
   }
 
   let tries = 0;
