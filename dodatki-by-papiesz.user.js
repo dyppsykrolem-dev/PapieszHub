@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.173.3
+// @version      2.173.4
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -4533,7 +4533,7 @@
   const MW_PROF = { w: 'Wojownik', m: 'Mag', p: 'Paladyn', t: 'Tropiciel', h: 'Łowca', b: 'Tancerz ostrzy' };
   const MW_CL = { 1: 'Broń jednoręczna', 2: 'Broń dwuręczna', 3: 'Broń półtoraręczna', 4: 'Broń dystansowa', 5: 'Broń pomocnicza', 6: 'Różdżka', 7: 'Laska', 8: 'Zbroja', 9: 'Hełm', 10: 'Buty', 11: 'Rękawice', 12: 'Pierścień', 13: 'Naszyjnik', 14: 'Tarcza' };
   const MW_RAR = { common: ['Zwykły', '#bdbdbd', 'normal'], unique: ['Unikatowy', '#ffd54f', 'uni'], heroic: ['Heroiczny', '#4fc3f7', 'her'], legendary: ['Legendarny', '#ff7a1a', 'leg'], upgraded: ['Ulepszony', '#26c6da', 'upgraded'] };
-  const mwStat = st => { const o = {}; String(st || '').split(';').filter(Boolean).forEach(kv => { const i = kv.indexOf('='); o[i < 0 ? kv : kv.slice(0, i)] = i < 0 ? true : kv.slice(i + 1); }); return o; };
+  const mwStat = st => { const o = {}; let last = ''; String(st || '').split(';').filter(Boolean).forEach(kv => { if (last === 'opis' && !/^[a-z_0-9]+=/i.test(kv)) { o.opis += ';' + kv; return; } const i = kv.indexOf('='); last = i < 0 ? kv : kv.slice(0, i); o[last] = i < 0 ? true : kv.slice(i + 1); }); return o; };
   const mwRar = tip => MW_RAR[mwStat(tip && tip.stat).rarity] || MW_RAR.common;
   const LT_ON_KEY = 'gi_lt_on_v1', LT_CFG_KEY = 'gi_lt_cfg_v1';
   let ltEnabled = (() => { try { return localStorage.getItem(LT_ON_KEY) === '1'; } catch (e) { return false; } })();
@@ -4683,18 +4683,19 @@
       const s1 = sec(1, [el('div', { className: 'tip-item-stat-rarity item-rarity ' + ncls, textContent: rr[0] })].concat(main.map(mk)), true);
       const s3 = sec(3, Object.keys(defs).filter(k => !main.includes(k)).sort().map(mk));
       let s5 = null; if (S.legbon && S.legbon !== true) { const [ln, lv] = String(S.legbon).split(','); const LB = { critred: 'Krytyczna osłona: przyjmowane ciosy krytyczne są słabsze', cleanse: 'Oczyszczenie', holytouch: 'Święty dotyk', critsl: 'Cios bardzo krytyczny', lastheal: 'Ostatni ratunek' }; s5 = sec(5, [el('div', { className: 'tip-item-stat-legbon text-light-green', textContent: (LB[ln] || 'Bonus legendarny: ' + ln) + (lv ? ' (' + lv + ')' : '') })]); }
+      const s7 = S.opis && S.opis !== true ? sec(7, [D(String(S.opis).replace(/\s+/g, ' ').replace(/\\n/g, ' '), 'tip-item-stat-opis')]) : null;
       const s8 = S.soulbound ? sec(8, [D('Związany z właścicielem', 'tip-item-stat-soulbound')]) : S.binds ? sec(8, [D('Wiąże po założeniu', 'tip-item-stat-binds')]) : null;
       const rq = S.reqp && S.reqp !== true ? String(S.reqp).split('').sort((x, y) => 'wmpthb'.indexOf(x) - 'wmpthb'.indexOf(y)).map(ch => MW_PROF[ch] || ch).join(', ') : '';
       const pv = Number(tp.pr), vs = pv >= 1e6 ? (pv / 1e6).toFixed(1) + 'm' : pv >= 1e3 ? (pv / 1e3).toFixed(1) + 'k' : String(pv || '');
       const s9 = sec(9, [rq ? el('div', { className: 'tip-item-stat-reqp prof-icons-holder' }, el('span', { textContent: 'Wymagana profesja: ' + rq })) : null, S.lvl ? el('div', { className: 'tip-item-stat-lvl level-required' }, el('span', { textContent: 'Wymagany poziom: ' + S.lvl })) : null,
         vs ? el('div', { className: 'tip-item-stat-item_value value-item' }, 'Wartość: ', el('span', { className: 'val', textContent: vs }), el('i', { className: 'prc-icon', style: "background:url('/img/currency/goldIcon16.gif') center/contain" })) : null]);
-      const w = el('div', { className: 'tip-wrapper normal-tip', 'data-type': 't_item', 'data-item-type': tcls, style: 'position:fixed;z-index:99996;pointer-events:none;left:0;top:0' }, el('div', { className: 'content' }, ...[head, s1, s3, s5, s8, s9, el('div', { className: 'gi-rawst', style: 'color:#6d6d6d;font-size:9px;line-height:11px;margin-top:4px;word-break:break-all', textContent: 'surowe: ' + String(tp.stat || '') })].filter(Boolean)));
+      const w = el('div', { className: 'tip-wrapper normal-tip', 'data-type': 't_item', 'data-item-type': tcls, style: 'position:fixed;z-index:99996;pointer-events:none;left:0;top:0' }, el('div', { className: 'content' }, ...[head, s1, s3, s5, s7, s8, s9].filter(Boolean)));
       return w;
     }
     function applyTipFallback(w) {
       // twarde style bazowe (gra stosuje swoje tylko wewnątrz własnych warstw) – układ jak w oryginale
       const col = { 't-leg': '#ff8400', 't-her': '#00bfff', 't-uni': '#ffd54f' }[w.dataset.itemType] || '#59595a';
-      w.style.cssText += ';position:fixed;width:270px;box-sizing:border-box;font:11px/14px Arimo,Arial,sans-serif;text-align:left;color:#fff;text-shadow:1px 1px 0 rgba(0,0,0,.5);box-shadow:0 0 0 1px #353131,0 0 0 2px #191311,0 0 0 3px #2b2727,0 0 0 4px #59595a,0 0 0 5px ' + col + ',0 0 0 6px #191311;background:none;border:0;padding:0;margin:0;transform:none';
+      w.style.cssText += ';position:fixed;width:max-content;min-width:270px;max-width:380px;box-sizing:border-box;font:11px/14px Arimo,Arial,sans-serif;text-align:left;color:#fff;text-shadow:1px 1px 0 rgba(0,0,0,.5);box-shadow:0 0 0 1px #353131,0 0 0 2px #191311,0 0 0 3px #2b2727,0 0 0 4px #59595a,0 0 0 5px ' + col + ',0 0 0 6px #191311;background:none;border:0;padding:0;margin:0;transform:none';
       const c = w.firstElementChild; c.style.cssText += ';background:#0b0a0a;padding:6px 8px;text-align:left;display:block';
       const q = (sel, fn) => w.querySelectorAll(sel).forEach(fn);
       q('.item-head', n => { n.style.cssText += ';position:relative;min-height:36px;padding-left:40px;display:block'; });
@@ -4708,6 +4709,9 @@
       q('.text-light-green', n => { n.style.color = '#87f187'; });
       q('.item-tip-section', n => { n.style.cssText += ';padding:3px 0;text-align:left;font-size:11px;line-height:14px'; });
       q('.item-rarity', n => { n.style.fontSize = '12px'; });
+      q('[class^="tip-item-stat-"]', n => { if (!n.matches('.tip-item-stat-opis,.tip-item-stat-item-name,.tip-item-stat-legbon')) n.style.whiteSpace = 'nowrap'; });
+      q('.tip-item-stat-opis', n => { n.style.cssText += ';color:#c3b78e;text-align:center;width:0;min-width:100%;white-space:normal'; });
+      q('.tip-item-stat-item-name', n => { n.style.maxWidth = '260px'; });
       q('.value-item .prc-icon', n => { n.style.cssText += ';display:inline-block;width:16px;height:16px;vertical-align:middle;margin-left:3px'; });
     }
     function showItemTip(it, ev) { if (it.tip && it.tip.stat !== undefined) { itipFor = it.id; if (itip) itip.style.display = 'none'; if (gtip) { (gtip.parentNode || gtip).remove(); } gtip = buildGameTip(it); { const ly = el('div', { className: 'tip-layer layer', style: 'position:fixed;left:0;top:0;width:0;height:0;overflow:visible;transform:none;zoom:1;z-index:99996;pointer-events:none;background:none;border:0;padding:0;margin:0' }); ly.append(gtip); document.body.append(ly); } applyTipFallback(gtip); moveItemTip(ev); return; } itipFor = it.id; const c = itemCache.get(it.id); drawItemTip(it, c); const t = tipEl(); t.style.display = 'block'; moveItemTip(ev); if (!c) loadItem(it).then(cc => { if (itipFor === it.id) { drawItemTip(it, cc); moveItemTip(ev); } }); }
@@ -6761,7 +6765,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.173.3');
+    log('Załadowano v2.173.4');
   }
 
   let tries = 0;
