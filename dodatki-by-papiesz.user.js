@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.148.0
+// @version      2.149.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -4524,7 +4524,8 @@
       if (busy) return; busy = true;
       while (queue.length) {
         const acc = queue.shift(); const wait = 1500 - (Date.now() - lastQ); if (wait > 0) await new Promise(r => setTimeout(r, wait)); lastQ = Date.now();
-        try { const url = base + '/profile/view,' + acc, html = await httpGet(url); const chars = parseChars(html); const i = html.search(/inside_char_stats|data-nick|id="char_|href="[^"]*#char_|class="[^"]*char[^"]*"/i); dbg = dbgAcc[acc] = { url, htmlLen: html.length, parsed: chars.length, strategia: strat, probkiHtml: samples, swiaty: [...new Set(chars.map(x => x.world))].join(','), probki: chars.slice(0, 6), excerpt: i < 0 ? 'brak znaczników postaci w HTML' : html.slice(Math.max(0, i - 300), i + 1500) }; cache.set(acc, { t: Date.now(), chars, err: chars.length ? null : 'nie rozpoznano listy postaci na stronie profilu' }); }
+        try { const url = base + '/profile/view,' + acc, html = await httpGet(url); const chars = parseChars(html); const i = html.search(/inside_char_stats|data-nick|id="char_|href="[^"]*#char_|class="[^"]*char[^"]*"/i); const eqProbe = (() => { try { const d2 = new DOMParser().parseFromString(html, 'text/html'); const pick = (sel, n, len) => [...d2.querySelectorAll(sel)].slice(0, n).map(x => x.outerHTML.replace(/\s+/g, ' ').slice(0, len)); const sc = [...d2.querySelectorAll('script')].map(x => (x.src || '') + ' ' + (x.textContent || '').replace(/\s+/g, ' ').slice(0, 200)).filter(x => /item|equip|ekwip|eq\b|char/i.test(x)).slice(0, 8); const urls = [...new Set((html.match(/["'(](?:https?:)?\/[^"'\s)]*(?:ajax|api|equip|eq|item|char)[^"'\s)]*/gi) || []).map(x => x.slice(1, 160)))].slice(0, 20); return { elementy: pick('[class*="eq" i],[class*="equip" i],[class*="slot" i],[class*="item" i],[data-item],[data-tip]', 8, 380), skrypty: sc, adresy: urls, pasekPostaci: pick('.charc', 1, 40).length ? ((d2.querySelector('.charc').parentElement || {}).outerHTML || '').replace(/\s+/g, ' ').slice(0, 1500) : '' }; } catch (e2) { return String(e2); } })();
+        dbg = dbgAcc[acc] = { eqProbe, url, htmlLen: html.length, parsed: chars.length, strategia: strat, probkiHtml: samples, swiaty: [...new Set(chars.map(x => x.world))].join(','), probki: chars.slice(0, 6), excerpt: i < 0 ? 'brak znaczników postaci w HTML' : html.slice(Math.max(0, i - 300), i + 1500) }; cache.set(acc, { t: Date.now(), chars, err: chars.length ? null : 'nie rozpoznano listy postaci na stronie profilu' }); }
         catch (e) { dbg = dbgAcc[acc] = { url: base + '/profile/view,' + acc, error: String(e && e.message || e) }; cache.set(acc, { t: Date.now(), chars: [], err: String(e && e.message || e) }); }
       }
       busy = false;
@@ -6219,7 +6220,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.148.0');
+    log('Załadowano v2.149.0');
   }
 
   let tries = 0;
