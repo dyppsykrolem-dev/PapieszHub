@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.160.0
+// @version      2.161.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -4259,12 +4259,21 @@
     const save = () => writeLS(RD_CFG_KEY, cfg);
     const TC = { E: '#8bc34a', E2: '#ff9800', E3: '#ba68c8', H: '#c39bff', T: '#ef5350', K: '#ff5252' };
     const ARR = ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'];
+    const TCOL = { game: ['#ffffff', '#d9b13a'], fantasy: ['#f1e3a6', '#c9b25a'], classic: ['#e1f5fe', '#4fc3f7'], crimson: ['#ff8a80', '#e0524a'], violet: ['#cdb8ff', '#9575ff'], gold: ['#ffe082', '#d4af37'], mono: ['#ffffff', '#9a9a9a'] };
+    let colSig = '';
+    function applyCols() {
+      let [txt, acc] = TCOL[getTheme()] || TCOL.game;
+      const g = readLS(GT_CFG_KEY, null);
+      if (gtEnabled && g && g.theme !== 'none' && !g.sync && typeof g.h === 'number') { const sat = Math.max(30, Number(g.s) || 50); acc = `hsl(${g.h} ${sat}% 58%)`; txt = `hsl(${g.h} ${Math.round(sat * .45)}% 90%)`; }
+      const sg = txt + acc; if (sg === colSig) return; colSig = sg;
+      [document.getElementById('gi-rd-win'), document.getElementById('gi-rd-arrows')].forEach(n => { if (n) { n.style.setProperty('--rd-txt', txt); n.style.setProperty('--rd-acc', acc); } });
+    }
     if (!document.getElementById('gi-rd-css')) {
       const st = document.createElement('style'); st.id = 'gi-rd-css';
-      st.textContent = '#gi-rd-win.gi-rd-bare{background:none !important;border:0 !important;box-shadow:none !important;padding:0 !important;resize:none !important}#gi-rd-win.gi-rd-bare .gi-fhead{opacity:0;transition:opacity .2s;background:rgba(0,0,0,.6) !important}#gi-rd-win.gi-rd-bare:hover .gi-fhead{opacity:1}#gi-rd-win.gi-rd-bare .gi-fbody{background:none !important}.gi-rd-t{text-shadow:0 0 3px #000,0 0 3px #000,1px 1px 2px #000}';
+      st.textContent = '#gi-rd-win.gi-rd-bare{background:none !important;border:0 !important;box-shadow:none !important;padding:0 !important;resize:none !important}#gi-rd-win.gi-rd-bare .gi-fhead{opacity:0;transition:opacity .2s;background:rgba(0,0,0,.6) !important}#gi-rd-win.gi-rd-bare:hover .gi-fhead{opacity:1}#gi-rd-win.gi-rd-bare .gi-fbody{background:none !important}.gi-rd-t{color:var(--rd-txt,#fff);text-shadow:0 0 2px #000,0 0 4px #000,1px 1px 1px #000}.gi-rd-p{border:2px solid var(--rd-acc,#d9b13a) !important;box-shadow:0 0 5px #000 !important;border-radius:6px !important;background:rgba(0,0,0,.35) !important}.gi-rd-w{will-change:transform}';
       document.head.append(st);
     }
-    const head = el('div', { className: 'gi-rd-t', style: 'font-size:11px;color:#cfd8dc;padding:2px 4px' });
+    const head = el('div', { className: 'gi-rd-t', style: 'font-size:11px;opacity:.85;padding:2px 4px' });
     const list = el('div', { style: 'min-width:150px' });
     const root = el('div', { style: 'padding:2px;font-size:12px' }, head, list);
     let sig = '', refs = [], dbg = {}, last = null;
@@ -4281,7 +4290,7 @@
       return { h, out };
     }
     function tick() {
-      const w = document.getElementById('gi-rd-win'); if (w) w.classList.toggle('gi-rd-bare', !!cfg.bare);
+      const w = document.getElementById('gi-rd-win'); if (w) w.classList.toggle('gi-rd-bare', !!cfg.bare); applyCols();
       if (!rdEnabled || document.hidden) return;
       const r = scan(); if (!r) { head.textContent = 'Brak danych mapy (walka?)'; last = null; return; }
       const { h, out } = r, map = safe(() => W.Engine.map.d.name, '');
@@ -4295,14 +4304,14 @@
       if (ns !== sig) {
         sig = ns; refs = []; list.replaceChildren();
         shown.forEach(o => {
-          const pic = makeNpcPic(o.icon, o.tag, cfg.pic, cfg.pic), dist = el('b', { className: 'gi-rd-t', style: 'min-width:46px;text-align:right' }), arr = el('span', { className: 'gi-rd-t', style: 'font-size:20px;width:22px;text-align:center;color:' + (TC[o.tag] || '#ffd54f') });
-          if (cfg.bare) { pic.style.background = 'none'; pic.style.border = '0'; pic.style.filter = 'drop-shadow(0 0 3px #000)'; }
+          const pic = makeNpcPic(o.icon, o.tag, cfg.pic, cfg.pic), dist = el('b', { className: 'gi-rd-t', style: 'min-width:46px;text-align:right;color:var(--rd-acc,#d9b13a)' }), arr = el('span', { className: 'gi-rd-t', style: 'font-size:20px;width:22px;text-align:center;color:var(--rd-acc,#d9b13a)' });
+          pic.classList.add('gi-rd-p');
           const row = el('div', { style: 'display:flex;align-items:center;gap:6px;padding:2px 2px' + (cfg.bare ? '' : ';border-bottom:1px solid #fff1') }, pic,
-            el('div', { style: 'flex:1;min-width:0' }, el('div', { className: 'gi-rd-t', style: 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:bold;color:' + (TC[o.tag] || '#fff') }, '[' + o.tag + '] ' + o.nick), el('div', { className: 'gi-rd-t', style: 'font-size:10px;color:#cfd8dc' }, o.lvl ? o.lvl + ' lvl' : '')), arr, dist);
+            el('div', { style: 'flex:1;min-width:0' }, el('div', { className: 'gi-rd-t', style: 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:bold' }, el('span', { style: 'color:' + (TC[o.tag] || '#fff') }, '[' + o.tag + '] '), o.nick), el('div', { className: 'gi-rd-t', style: 'font-size:10px;opacity:.8' }, o.lvl ? o.lvl + ' lvl' : '')), arr, dist);
           list.append(row); refs.push({ dist, arr });
         });
       }
-      shown.forEach((o, i) => { const f = refs[i]; if (!f) return; f.dist.textContent = o.d < 1 ? 'tu' : Math.round(o.d) + ' kr.'; f.dist.style.color = o.d <= 8 ? '#69f0ae' : o.d <= 20 ? '#ffd54f' : '#e0e0e0'; f.arr.textContent = o.d < 1 ? '●' : ARR[((o.a % 8) + 8) % 8]; });
+      shown.forEach((o, i) => { const f = refs[i]; if (!f) return; f.dist.textContent = o.d < 1 ? 'tu' : Math.round(o.d) + ' kr.'; f.arr.textContent = o.d < 1 ? '●' : ARR[((o.a % 8) + 8) % 8]; });
       if (!shown.length && !list.firstChild) list.append(el('div', { className: 'gi-rd-t', style: 'padding:4px;color:#b0bec5' }, 'Spokojnie – nic groźnego w pobliżu.'));
     }
     setInterval(() => { try { tick(); } catch (e) { /* */ } }, 500);
@@ -4316,14 +4325,16 @@
       if (lay.previousElementSibling !== g || lay.dataset.z !== zs) { g.after(lay); lay.dataset.z = zs; lay.style.zIndex = zs; }
     };
     let dom = { t: 0, gc: null, box: null };
-    function arrows() {
+    let lastA = 0, domT = 0, plT = 0;
+    function arrows(ts) {
       requestAnimationFrame(arrows);
+      if (ts - lastA < 32) return; lastA = ts;
       if (!rdEnabled || !cfg.arrows || !last || inBattle() || document.hidden) { lay.style.display = 'none'; return; }
       const nowT = performance.now(); if (nowT - dom.t > 500 || !dom.box || !dom.box.isConnected) { const ly = document.querySelector('.game-layer'), gc = document.querySelector('#GAME_CANVAS') || (ly && ly.querySelector('canvas')); dom = { t: nowT, gc, box: gc || ly }; }
       const box = dom.box, h = safe(() => W.Engine.hero.d, null); hookHero();
       if (!box || !h) { lay.style.display = 'none'; return; }
       const r = box.getBoundingClientRect(); if (r.width < 50) { lay.style.display = 'none'; return; }
-      place(); lay.style.display = '';
+      if (nowT - plT > 800) { plT = nowT; place(); applyCols(); } lay.style.display = '';
       let px = r.left + r.width / 2, py = r.top + r.height / 2;
       if (HERO_SEEN.b && nowT - HERO_SEEN.t < 600) { const b = HERO_SEEN.b, sc = r.width / (b.cw || (dom.gc && dom.gc.width) || r.width); px = r.left + b.x * sc; py = r.top + (b.top + b.bot) / 2 * sc; }
       const want = last.filter(o => { const dx = o.live.x - h.x, dy = o.live.y - h.y; o.dd = Math.hypot(dx, dy); o.ang = Math.atan2(dy, dx); return o.dd >= 2; }).slice(0, cfg.arrowMax), keep = new Set();
@@ -4333,14 +4344,15 @@
         keep.add(o.k); let f = pool.get(o.k);
         if (!f) {
           const col = TC[o.tag] || '#ffd54f';
-          const arrow = el('div', { className: 'gi-rd-t', textContent: '➤', style: 'position:absolute;left:0;top:0;font-size:28px;line-height:28px;color:' + col });
-          const pic = makeNpcPic(o.icon, o.tag, 34, 34); pic.style.cssText += ';border-radius:50%;border:2px solid ' + col + ';box-shadow:0 0 6px #000';
-          const lab = el('div', { className: 'gi-rd-t', style: 'position:absolute;left:0;top:0;font:bold 11px Arial,sans-serif;color:#fff;white-space:nowrap' });
+          const arrow = el('div', { className: 'gi-rd-t', textContent: '➤', style: 'position:absolute;left:0;top:0;font-size:28px;line-height:28px;color:var(--rd-acc,#d9b13a)' });
+          const pic = makeNpcPic(o.icon, o.tag, 34, 34); pic.classList.add('gi-rd-p'); pic.style.borderRadius = '50%';
+          const lab = el('div', { className: 'gi-rd-t', style: 'position:absolute;left:0;top:0;font:bold 11px Arial,sans-serif;white-space:nowrap' });
           const pw = el('div', { style: 'position:absolute;left:0;top:0' }, pic);
-          const wrap = el('div', { style: 'position:absolute;left:0;top:0' }, arrow, pw, lab); lay.append(wrap);
+          const wrap = el('div', { className: 'gi-rd-w', style: 'position:absolute;left:0;top:0' }, arrow, pw, lab); lay.append(wrap);
           f = { wrap, arrow, pw, lab }; pool.set(o.k, f);
         }
         const c = Math.cos(o.ang), s2 = Math.sin(o.ang);
+        const key = Math.round(px) + ',' + Math.round(py) + ',' + o.ang.toFixed(2) + ',' + R + ',' + Math.round(o.dd); if (f.key === key) return; f.key = key;
         f.wrap.style.transform = `translate(${px.toFixed(1)}px,${py.toFixed(1)}px)`;
         f.arrow.style.transform = `translate(${(c * R * .6 - 14).toFixed(1)}px,${(s2 * R * .6 - 14).toFixed(1)}px) rotate(${o.ang}rad)`;
         f.pw.style.transform = `translate(${(c * R - 17).toFixed(1)}px,${(s2 * R - 17).toFixed(1)}px)`;
@@ -6325,7 +6337,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.160.0');
+    log('Załadowano v2.161.0');
   }
 
   let tries = 0;
