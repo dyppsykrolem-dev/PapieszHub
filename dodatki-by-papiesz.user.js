@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.181.0
+// @version      2.182.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -4942,24 +4942,55 @@
   // ===== Wyszukiwarka MargoWorld (potwory i przedmioty) =====
   const SR_ON_KEY = 'gi_sr_on_v1';
   let srEnabled = (() => { try { return localStorage.getItem(SR_ON_KEY) === '1'; } catch (e) { return false; } })();
+  // typy potworów wprost z formularza MargoWorld (select „wt”) – etykiety i wartości zawsze zgodne z serwisem
+  let MW_WT_P = null;
+  function mwWtOptions() {
+    if (MW_WT_P) return MW_WT_P;
+    MW_WT_P = (async () => {
+      const c = readLS('gi_mw_wt_v1', null); if (c && c.list && c.list.length && Date.now() - c.t < 7 * 86400000) return c.list;
+      try {
+        const doc = new DOMParser().parseFromString(await httpGet(MW + '/npc'), 'text/html'), sel = doc.querySelector('select[name="wt"]'), list = [];
+        if (sel) sel.querySelectorAll('option').forEach(o => { const v = o.getAttribute('value'), t = (o.textContent || '').replace(/\s+/g, ' ').trim(); if (v && t) list.push({ v, t }); });
+        if (list.length) writeLS('gi_mw_wt_v1', { t: Date.now(), list }); else MW_WT_P = null;
+        return list;
+      } catch (e) { MW_WT_P = null; return []; }
+    })();
+    return MW_WT_P;
+  }
+  async function mwQuery(name, wt, min, max) {
+    const url = `${MW}/npc?name=${encodeURIComponent(name || '')}&minLvl=${min || ''}&maxLvl=${max || ''}&wt=${encodeURIComponent(wt || '')}&type=1`;
+    const doc = new DOMParser().parseFromString(await httpGet(url), 'text/html'), items = [], seen = new Set();
+    doc.querySelectorAll('a[href*="/npc/view/"]').forEach(a => {
+      const m = /\/npc\/view\/(\d+)\/?([^\/?#]*)/.exec(a.getAttribute('href') || ''), text = (a.textContent || '').replace(/\s+/g, ' ').trim(), lm = /^(.*?)\s*\((\d+)\s*lvl\)/i.exec(text);
+      if (!m || !lm || seen.has(m[1])) return; seen.add(m[1]);
+      const row = a.closest('tr'), rt = row ? String(row.textContent || '').toLowerCase() : '', rk = row ? [/tytan/, /kolos/, /heros/, /elita iii/, /elita ii/, /elita/, /zwykł\w*/].map(r => r.exec(rt)).find(Boolean) : null;
+      let img = ''; try { const im = (row || a).querySelector('img'), sr = im && (im.getAttribute('data-src') || im.getAttribute('src') || ''); if (sr) img = new URL(sr, MW + '/').href; } catch (e) { /* */ }
+      items.push({ kind: 'npc', id: m[1], name: lm[1].trim(), lvl: Number(lm[2]), rank: rk ? rk[0] : '', img, url: `${MW}/npc/view/${m[1]}/${m[2]}` });
+    });
+    return items;
+  }
   function buildSearchView() {
     const RK = [['', 'Wszystko', '#cfd8dc'], ['elita', 'Elity', '#8bc34a'], ['heros', 'Herosi', '#c39bff'], ['tytan', 'Tytani', '#ef5350'], ['kolos', 'Kolosy', '#ff5252']];
     const rankOf = r => /tytan/.test(r) ? 'tytan' : /kolos/.test(r) ? 'kolos' : /heros/.test(r) ? 'heros' : /elit/.test(r) ? 'elita' : '';
+    const filtersOn = () => tab === 'npc' && !!(wtOpts && wtOpts.length && rank || lvMin || lvMax);
     const rankCol = r => (RK.find(x => x[0] === rankOf(r)) || [])[2] || '#cfd8dc';
-    let tab = 'npc', rank = '', seq = 0, timer = 0, serverTok = '', serverList = [], serverFull = false, shown = [];
+    let tab = 'npc', rank = '', wtOpts = null, lvMin = '', lvMax = '', seq = 0, timer = 0, serverTok = '', serverList = [], serverFull = false, shown = [];
     const sCache = new Map();
     const inp = el('input', { type: 'text', placeholder: 'Szukaj: nazwa lub fraza (np. „pan nico”, „205”)…', style: 'width:100%;box-sizing:border-box;padding:6px 8px;border-radius:5px;border:1px solid #555;background:#111;color:#eee;font-size:13px', autocomplete: 'off', spellcheck: 'false' });
     isolate(inp);
     const tabBtn = (k, t) => { const b = el('button', { textContent: t, style: 'flex:1;padding:4px;cursor:pointer;border:1px solid #555;background:#1b1b1b;color:#ddd;border-radius:4px;font-size:12px' }); b.addEventListener('click', () => { tab = k; rank = ''; paintTabs(); run(true); }); b.dataset.k = k; return b; };
     const tabs = el('div', { style: 'display:flex;gap:4px;margin:6px 0' }, tabBtn('npc', 'Potwory'), tabBtn('item', 'Przedmioty'));
     const chips = el('div', { style: 'display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px' });
+    const mkLv = (ph, set) => { const i = isolate(el('input', { type: 'number', min: 1, max: 600, placeholder: ph, style: 'width:64px;padding:3px 5px;border-radius:4px;border:1px solid #555;background:#111;color:#eee;font-size:12px' })); let tm = 0; i.addEventListener('input', () => { set(i.value.replace(/\D/g, '')); clearTimeout(tm); tm = setTimeout(() => run(true), 350); }); return i; };
+    const lvRow = el('div', { style: 'display:flex;align-items:center;gap:6px;margin-bottom:6px;color:#90a4ae;font-size:11px' }, 'Poziom od', mkLv('min', v => { lvMin = v; }), 'do', mkLv('max', v => { lvMax = v; }));
     const status = el('div', { style: 'color:#90a4ae;font-size:11px;min-height:14px;margin-bottom:4px' });
     const list = el('div', { style: 'max-height:46vh;overflow:auto' });
-    const root = el('div', { style: 'padding:8px;min-width:300px;font-size:12px;color:#e8e8e8' }, inp, tabs, chips, status, list);
+    const root = el('div', { style: 'padding:8px;min-width:300px;font-size:12px;color:#e8e8e8' }, inp, tabs, chips, lvRow, status, list);
     function paintTabs() {
       tabs.querySelectorAll('button').forEach(b => { const on = b.dataset.k === tab; b.style.background = on ? '#3a3a1a' : '#1b1b1b'; b.style.borderColor = on ? '#d9b13a' : '#555'; });
-      chips.replaceChildren(); if (tab !== 'npc') return;
-      RK.forEach(([k, t, c]) => { const b = el('button', { textContent: t, style: 'padding:2px 8px;cursor:pointer;border-radius:10px;font-size:11px;border:1px solid ' + c + ';background:' + (rank === k ? c : 'transparent') + ';color:' + (rank === k ? '#111' : c) }); b.addEventListener('click', () => { rank = k; paintTabs(); render(); }); chips.append(b); });
+      lvRow.style.display = tab === 'npc' ? 'flex' : 'none'; chips.replaceChildren(); if (tab !== 'npc') return;
+      const CH = (wtOpts && wtOpts.length) ? [['', 'Wszystko', '#cfd8dc']].concat(wtOpts.map(o => [o.v, o.t, (RK.find(x => x[0] === rankOf(o.t.toLowerCase())) || [])[2] || '#cfd8dc'])) : RK;
+      CH.forEach(([k, t, c]) => { const b = el('button', { textContent: t, style: 'padding:2px 8px;cursor:pointer;border-radius:10px;font-size:11px;border:1px solid ' + c + ';background:' + (rank === k ? c : 'transparent') + ';color:' + (rank === k ? '#111' : c) }); b.addEventListener('click', () => { rank = k; paintTabs(); if (wtOpts && wtOpts.length) run(true); else render(); }); chips.append(b); });
     }
     const toks = q => normName(q).split(/\s+/).filter(Boolean);
     const longest = t => t.slice().sort((a, b) => b.length - a.length)[0] || '';
@@ -4970,7 +5001,8 @@
     async function fetchServer(tok, kind) {
       const key = kind + '|' + tok; if (sCache.has(key)) return sCache.get(key);
       let res;
-      if (kind === 'npc') { const r = await mwSearch(tok, 0); res = { list: r.items.map(i => ({ kind: 'npc', id: i.id, name: i.name, lvl: i.lvl, rank: i.rank, img: i.img, url: i.url })), full: r.items.length >= 25 }; }
+      if (kind === 'npcf') { const [nm, wt, mn, mx] = tok.split('\u0001'); const items = await mwQuery(nm, wt, mn, mx); res = { list: items, full: items.length >= 25 }; }
+      else if (kind === 'npc') { const r = await mwSearch(tok, 0); res = { list: r.items.map(i => ({ kind: 'npc', id: i.id, name: i.name, lvl: i.lvl, rank: i.rank, img: i.img, url: i.url })), full: r.items.length >= 25 }; }
       else {
         const doc = new DOMParser().parseFromString(await httpGet(MW + '/item?name=' + encodeURIComponent(tok)), 'text/html'), out = [], seen = new Set();
         doc.querySelectorAll('a[href*="/item/view/"]').forEach(a => { const m = /\/item\/view\/(\d+)\/?([^\/?#]*)/.exec(a.getAttribute('href') || ''), nm = (a.textContent || '').replace(/\s+/g, ' ').trim(); if (!m || !nm || seen.has(m[1])) return; seen.add(m[1]); let img = ''; try { const row = a.closest('tr') || a.parentElement, im = row && row.querySelector('img'), sr = im && (im.getAttribute('data-src') || im.getAttribute('src') || ''); if (sr) img = new URL(sr, MW + '/').href; } catch (e) { /* */ } out.push({ kind: 'item', id: m[1], slug: m[2], name: nm, img, url: MW + '/item/view/' + m[1] + '/' + m[2] }); });
@@ -4980,8 +5012,8 @@
     }
     function render() {
       const t = toks(inp.value); list.replaceChildren();
-      if (!t.length) { status.textContent = 'Wpisz fragment nazwy – wyniki pojawiają się podczas pisania.'; return; }
-      let arr = serverList.filter(r => matches(r, t)); if (tab === 'npc' && rank) arr = arr.filter(r => rankOf(r.rank) === rank);
+      if (!t.length && !filtersOn()) { status.textContent = 'Wpisz fragment nazwy albo wybierz typ / przedział poziomów.'; return; }
+      let arr = serverList.filter(r => matches(r, t)); if (tab === 'npc' && rank && !(wtOpts && wtOpts.length)) arr = arr.filter(r => rankOf(r.rank) === rank);
       arr.sort((a, b) => { const an = normName(a.name), bn = normName(b.name), q = t.join(' '); return (an.startsWith(q) ? 0 : 1) - (bn.startsWith(q) ? 0 : 1) || (b.lvl || 0) - (a.lvl || 0); });
       shown = arr.slice(0, 80);
       status.textContent = arr.length ? ('Wyniki: ' + arr.length + (serverFull ? ' (lista z serwisu jest ucięta – doprecyzuj frazę)' : '')) : (serverTok === '…' ? 'Szukam…' : 'Brak wyników.');
@@ -5022,6 +5054,15 @@
     }
     async function run(force) {
       const t = toks(inp.value); const my = ++seq;
+      if (filtersOn()) {
+        const tk = t.length ? longest(t) : '', fk = 'npcf|' + [tk, wtOpts && wtOpts.length ? rank : '', lvMin, lvMax].join('\u0001'), cc = sCache.get(fk);
+        if (!force && fk === serverTok) { render(); return; }
+        if (cc) { serverTok = fk; serverList = cc.list; serverFull = cc.full; render(); return; }
+        status.textContent = 'Szukam…';
+        try { const r = await fetchServer([tk, wtOpts && wtOpts.length ? rank : '', lvMin, lvMax].join('\u0001'), 'npcf'); if (my !== seq) return; sCache.set(fk, r); serverTok = fk; serverList = r.list; serverFull = r.full; render(); }
+        catch (e) { if (my !== seq) return; status.textContent = 'Błąd wyszukiwania: ' + String(e && e.message || e); }
+        return;
+      }
       if (!t.length) { serverTok = ''; serverList = []; render(); return; }
       const tok = longest(t), key = tab + '|' + tok;
       if (!force && key === serverTok) { render(); return; }               // ta sama fraza serwerowa – filtrowanie lokalne, bez sieci
@@ -5034,7 +5075,8 @@
     }
     inp.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => run(false), 220); render(); });
     inp.addEventListener('keydown', e => { if (e.key === 'Enter') { clearTimeout(timer); run(false); } });
-    paintTabs(); status.textContent = 'Wpisz fragment nazwy – wyniki pojawiają się podczas pisania.';
+    paintTabs(); status.textContent = 'Wpisz fragment nazwy albo wybierz typ / przedział poziomów.';
+    mwWtOptions().then(l => { if (l && l.length) { wtOpts = l; paintTabs(); } }).catch(() => { /* */ });
     root.focusInput = () => { try { inp.focus(); } catch (e) { /* */ } };
     return root;
   }
@@ -7476,7 +7518,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.181.0');
+    log('Załadowano v2.182.0');
   }
 
   let tries = 0;
