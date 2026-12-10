@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.184.0
+// @version      2.184.1
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -5244,7 +5244,7 @@
     const sel = isolate(el('select', {}, ...[['rel', 'wg relacji, potem odległość'], ['dist', 'wg odległości'], ['lvl', 'wg poziomu'], ['nick', 'alfabetycznie']].map(([v, t]) => el('option', { value: v, textContent: t, selected: cfg.sort === v }))));
     sel.addEventListener('change', () => { cfg.sort = sel.value; sig = ''; save(); });
     root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' }, el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Lista graczy na twojej mapie z kolorem relacji, poziomem, profesją i odległością. Tylko odczyt – to, co gra i tak pokazuje.'),
-      el('div', {}, cb('enemy', 'Wrogowie'), cb('group', 'Grupa'), cb('clan', 'Klan'), cb('friend', 'Przyjaciele'), cb('neutral', 'Pozostali')), el('div', { style: 'margin-top:6px' }, 'Sortowanie: ', sel));
+      el('div', {}, cb('enemy', 'Wrogowie'), cb('group', 'Grupa'), cb('clan', 'Klan'), cb('friend', 'Przyjaciele'), cb('neutral', 'Pozostali')), el('div', { style: 'margin-top:6px' }, 'Sortowanie: ', sel), playerDiagButton());
     return root;
   }
 
@@ -5713,6 +5713,26 @@
   const NK_ON_KEY = 'gi_nk_on_v1', NK_CFG_KEY = 'gi_nk_cfg_v1';
   let nkEnabled = (() => { try { return localStorage.getItem(NK_ON_KEY) === '1'; } catch (e) { return false; } })();
   // Nicki nad głowami: etykiety z nickiem (i poziomem) nad innymi graczami na mapie – czysto informacyjne, rysowane na własnej nakładce
+  // Diagnoza relacji graczy: pokazuje, jakie pola gra podaje o innych graczach, grupie i klanie (do dopasowania kolorów relacji)
+  function playerDiagButton(label) {
+    const out = isolate(el('textarea', { readOnly: true, rows: 8, style: 'width:100%;box-sizing:border-box;font-size:10px;display:none;margin-top:6px' }));
+    const sv = v => { try { if (v == null) return String(v); if (typeof v === 'object') return JSON.stringify(v).slice(0, 110); return String(v).slice(0, 60); } catch (e) { return '?'; } };
+    const btn = el('button', { textContent: label || '🔍 Diagnoza relacji graczy', style: 'margin-top:8px', onclick: () => {
+      const E = W.Engine, res = {};
+      try {
+        const oth = Object.values(safe(() => E.others.check(), null) || {}).slice(0, 5); res.gracze = oth.map(o => { const d = (o && o.d) || o, r = { _klucze: Object.keys(d || {}).join(',') }; Object.keys(d || {}).forEach(k => { r[k] = sv(d[k]); }); r._wrapperKlucze = Object.keys(o || {}).filter(k => k !== 'd').slice(0, 25).join(','); return r; });
+        const hd = E.hero.d || {}; res.bohater = {}; Object.keys(hd).filter(k => /clan|party|group|rel|friend|enemy|guild|rights|id|nick/i.test(k)).forEach(k => { res.bohater[k] = sv(hd[k]); });
+        res.engineKlucze = Object.keys(E).filter(k => /party|group|friend|enemy|clan|relation|chat|contextmenu|menu/i.test(k));
+        const fns = o => { const out2 = new Set(); let p0 = o, n = 0; while (p0 && n++ < 4) { Object.getOwnPropertyNames(p0).forEach(k => { try { if (typeof o[k] === 'function' && k !== 'constructor') out2.add(k); } catch (e) { /* */ } }); p0 = Object.getPrototypeOf(p0); if (p0 === Object.prototype) break; } return [...out2].slice(0, 60); };
+        res.party = E.party ? { klucze: Object.keys(E.party).slice(0, 40), funkcje: fns(E.party), members: sv(safe(() => E.party.getMembers && E.party.getMembers(), null)) } : null;
+        res.others = { funkcje: fns(E.others) };
+        res.globalne = Object.keys(W).filter(k => /^_g$|party|invite|friend/i.test(k)).slice(0, 20);
+        res.friends = ['friends', 'enemies'].map(k => k + ':' + sv(safe(() => E[k] && (E[k].list || E[k].d || Object.keys(E[k])), null)));
+      } catch (e) { res.blad = String(e); }
+      out.value = JSON.stringify(res, null, 1); out.style.display = 'block'; out.select();
+    } });
+    return el('div', {}, btn, out);
+  }
   const NK_PROF = { w: ['Woj', 'Wojownik', '#ff8a65'], m: ['Mag', 'Mag', '#82b1ff'], p: ['Pal', 'Paladyn', '#fff176'], t: ['Tro', 'Tropiciel', '#a5d6a7'], h: ['Łow', 'Łowca', '#80deea'], b: ['Tan', 'Tancerz ostrzy', '#ce93d8'] };
   function buildNicksView() {
     const cfg = Object.assign({ prof: true, profStyle: 'short', profCol: true, size: 13, lvl: true, own: false, offY: 0, col: '#ffffff', lvlCol: '#ffd54f', bg: true, top: false, cClan: '#69f0ae', cEnemy: '#ff5252', cGroup: '#40c4ff', cFriend: '#ffd740', cOwn: '#80d8ff' }, readLS(NK_CFG_KEY, {}));
@@ -5796,6 +5816,7 @@
       el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Pokazuje nicki innych graczy nad ich postaciami na mapie. Czysto informacyjne – nic nie klika ani nie wysyła.'),
       mkC('lvl', 'Pokazuj poziom'), mkC('prof', 'Pokazuj skrót profesji'), mkC('profCol', 'Koloruj profesję'), uiSel(cfg, 'profStyle', 'Zapis profesji', [['short', 'trzy litery (Woj, Mag…)'], ['letter', 'jedna litera (W, M…)'], ['full', 'pełna nazwa']], save), mkC('top', 'Rysuj nad wszystkim (jeśli nicków nie widać)'), mkC('own', 'Pokazuj też mój nick'), mkC('bg', 'Ciemne tło pod napisem'),
       el('div', { style: 'margin-top:6px' }, 'Rozmiar: ', sz), el('div', { style: 'margin-top:6px' }, 'Wysokość (przesunięcie): ', oy), el('div', { style: 'margin-top:8px;font-weight:bold' }, 'Kolory nicków'), colRow('Neutralny', 'col'), colRow('Klanowicz', 'cClan'), colRow('Wrogi (klan/gracz)', 'cEnemy'), colRow('Grupa', 'cGroup'), colRow('Sojusznik / znajomy', 'cFriend'), colRow('Mój nick', 'cOwn'),
+      playerDiagButton('🔍 Diagnoza relacji graczy (wklej mi wynik)'),
       el('button', { textContent: '🔍 Diagnoza', style: 'margin-top:8px', onclick: () => { out.value = 'Nicki: ' + (nkEnabled ? 'włączone' : 'wyłączone') + '\n' + info + (sample ? '\npola gracza: ' + Object.keys(sample.d || sample).join(',') + '\nrelation=' + String((sample.d || sample).relation) + ' clan=' + String((sample.d || sample).clan) : ''); out.style.display = 'block'; out.select(); } }), out);
     return root;
   }
@@ -7643,7 +7664,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.184.0');
+    log('Załadowano v2.184.1');
   }
 
   let tries = 0;
