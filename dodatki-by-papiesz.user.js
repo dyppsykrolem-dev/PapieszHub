@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.147.0
+// @version      2.148.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -1159,7 +1159,7 @@
 
     const TABS = [['all', 'All', ''], ['E2', 'E2', 'E2'], ['H', 'Heros', 'H'], ['T', 'Tytan', 'T']];
     if (!TABS.some(t => t[0] === cfg.tab)) cfg.tab = 'all';
-    const tabOk = e => cfg.tab === 'all' || rankTag(e) === cfg.tab;
+    const tabOk = e => cfg.tab === 'all' || e.kind === 'death' || rankTag(e) === cfg.tab;
     const vis = () => entries.filter(e => !e.hidden && tabOk(e));
     const tabBtns = new Map();
     const tabsBox = el('div', { className: 'gi-rtabs' });
@@ -4222,6 +4222,59 @@
   const KC_ON_KEY = 'gi_kc_on_v1', KC_CFG_KEY = 'gi_kc_cfg_v1';
   let kcEnabled = (() => { try { return localStorage.getItem(KC_ON_KEY) === '1'; } catch (e) { return false; } })();
   // Licznik zabić i lootu: zlicza pokonanych przeciwników, łupy według rzadkości, złoto i doświadczenie (sesja, tempo na godzinę, top potworów, wykres)
+  const RD_ON_KEY = 'gi_rd_on_v1', RD_CFG_KEY = 'gi_rd_cfg_v1';
+  let rdEnabled = (() => { try { return localStorage.getItem(RD_ON_KEY) === '1'; } catch (e) { return false; } })();
+  // Radar bossów: lista elit, herosów i tytanów na bieżącej mapie z odległością i kierunkiem (dane z Engine.npcs, tylko odczyt)
+  function buildRadarView() {
+    const cfg = Object.assign({ E: true, E2: true, E3: true, H: true, T: true, K: true, max: 12, sort: 'dist' }, readLS(RD_CFG_KEY, {}));
+    const save = () => writeLS(RD_CFG_KEY, cfg);
+    const TC = { E: '#8bc34a', E2: '#ff9800', E3: '#ba68c8', H: '#c39bff', T: '#ef5350', K: '#ff5252' };
+    const ARR = ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'];
+    const head = el('div', { style: 'font-size:11px;color:#90a4ae;padding:2px 4px' });
+    const list = el('div', { style: 'min-width:230px' });
+    const root = el('div', { style: 'padding:4px;font-size:12px' }, head, list);
+    let sig = '', refs = [];
+    function scan() {
+      const raw = safe(() => W.Engine.npcs.check(), null), h = safe(() => W.Engine.hero.d, null);
+      if (!raw || !h || typeof h.x !== 'number') return null;
+      const out = [];
+      Object.values(raw).map(n => (n && n.d) ? n.d : n).forEach(n => {
+        if (!n || !n.nick || typeof n.x !== 'number' || !(n.wt >= 1)) return;
+        const tag = TAG_BY_CAT[catByWt(n.wt)] || (n.wt >= 120 ? 'K' : ''); if (!tag || cfg[tag] === false) return;
+        out.push({ k: n.nick + '|' + n.x + '|' + n.y, nick: n.nick, lvl: n.lvl || 0, tag, x: n.x, y: n.y, icon: n.icon || n.img || '', wt: n.wt });
+      });
+      return { h, out };
+    }
+    function tick() {
+      if (!rdEnabled || document.hidden) return;
+      const r = scan(); if (!r) { head.textContent = 'Brak danych mapy (walka?)'; return; }
+      const { h, out } = r, map = safe(() => W.Engine.map.d.name, '');
+      out.forEach(o => { const dx = o.x - h.x, dy = o.y - h.y; o.d = Math.hypot(dx, dy); o.a = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)); });
+      const rk = { K: 6, T: 5, H: 4, E3: 3, E2: 2, E: 1 };
+      out.sort((a, b) => cfg.sort === 'rank' ? (rk[b.tag] - rk[a.tag]) || a.d - b.d : a.d - b.d);
+      const shown = out.slice(0, cfg.max);
+      head.textContent = (map ? map + ' · ' : '') + (out.length ? out.length + ' na mapie' : 'brak elit i herosów na mapie');
+      const ns = shown.map(o => o.k).join(',');
+      if (ns !== sig) {
+        sig = ns; refs = []; list.replaceChildren();
+        shown.forEach(o => {
+          const pic = makeNpcPic(o.icon, o.tag, 30, 30), dist = el('b', { style: 'min-width:46px;text-align:right' }), arr = el('span', { style: 'font-size:18px;width:22px;text-align:center;color:#ffd54f' });
+          const row = el('div', { style: 'display:flex;align-items:center;gap:6px;padding:3px 4px;border-bottom:1px solid #fff1' }, pic,
+            el('div', { style: 'flex:1;min-width:0' }, el('div', { style: 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:' + (TC[o.tag] || '#fff') }, '[' + o.tag + '] ' + o.nick), el('div', { style: 'font-size:10px;color:#90a4ae' }, (o.lvl ? o.lvl + ' lvl · ' : '') + 'x ' + o.x + ', y ' + o.y)), arr, dist);
+          list.append(row); refs.push({ o: o.k, dist, arr });
+        });
+      }
+      shown.forEach((o, i) => { const f = refs[i]; if (!f) return; f.dist.textContent = o.d < 1 ? 'tu' : Math.round(o.d) + ' kr.'; f.dist.style.color = o.d <= 8 ? '#69f0ae' : o.d <= 20 ? '#ffd54f' : '#b0bec5'; f.arr.textContent = o.d < 1 ? '●' : ARR[((o.a % 8) + 8) % 8]; });
+      if (!shown.length && !list.firstChild) list.append(el('div', { style: 'padding:8px;color:#78909c' }, 'Spokojnie – nic groźnego w pobliżu.'));
+    }
+    setInterval(() => { try { tick(); } catch (e) { /* */ } }, 500);
+    const mk = (k, label) => { const c = isolate(el('input', { type: 'checkbox', checked: cfg[k] !== false })); c.addEventListener('change', () => { cfg[k] = c.checked; save(); sig = ''; }); return el('label', { style: 'display:inline-block;margin:2px 8px 2px 0' }, c, ' ' + label); };
+    const maxIn = isolate(el('input', { type: 'number', min: 3, max: 40, value: cfg.max, style: 'width:60px' })); maxIn.addEventListener('change', () => { cfg.max = Math.max(3, Math.min(40, Number(maxIn.value) || 12)); save(); sig = ''; });
+    const sortSel = isolate(el('select', {}, el('option', { value: 'dist', textContent: 'od najbliższych' }), el('option', { value: 'rank', textContent: 'od najgroźniejszych' }))); sortSel.value = cfg.sort; sortSel.addEventListener('change', () => { cfg.sort = sortSel.value; save(); sig = ''; });
+    root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' }, el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Pokazuje elity, herosy i tytanów widocznych na obecnej mapie, z odległością w krokach i strzałką kierunku. Tylko odczyt – nic nie klika za Ciebie.'),
+      el('div', {}, mk('E', 'E'), mk('E2', 'E2'), mk('E3', 'E3'), mk('H', 'Herosi'), mk('T', 'Tytani'), mk('K', 'Kolosy')), el('div', { style: 'margin:6px 0' }, 'Maks. wierszy: ', maxIn), el('div', {}, 'Kolejność: ', sortSel));
+    return root;
+  }
   function buildKillCounterView() {
     const cfg = Object.assign({ gold: true, exp: true, drops: true, mobs: true, chart: true, radius: 7 }, readLS(KC_CFG_KEY, {}));
     const saveCfg = () => writeLS(KC_CFG_KEY, cfg);
@@ -5832,6 +5885,9 @@
     const ksSetWin = mkSetWin('gi-ks-set', 'Ustawienia – Statystyki ubić', 'gi_win_ksset_v1', ksView.settingsBox || el('div'), 330);
     const kcView = safeView('Licznik zabić i lootu', buildKillCounterView);
     const kcWin = (() => { try { return makeFloatWindow({ id: 'gi-kc-win', title: 'Licznik zabić i lootu', key: 'gi_win_kc_v1', content: kcView, width: 440, top: 80, mini: true, autoSize: true }); } catch (err) { log('błąd okna licznika', err); return { el: el('div'), toggle() {}, restore() {}, setOpen() {} }; } })();
+    const rdView = safeView('Radar bossów', buildRadarView);
+    const rdWin = (() => { try { return makeFloatWindow({ id: 'gi-rd-win', title: 'Radar bossów', key: 'gi_win_rd_v1', content: rdView, width: 300, top: 120, mini: true, autoSize: true }); } catch (err) { log('błąd okna radaru', err); return { el: el('div'), toggle() {}, restore() {}, setOpen() {} }; } })();
+    const rdSetWin = mkSetWin('gi-rd-set', 'Ustawienia – Radar bossów', 'gi_win_rdset_v1', rdView.settingsBox || el('div'), 330);
     const kcSetWin = mkSetWin('gi-kc-set', 'Ustawienia – Licznik zabić i lootu', 'gi_win_kcset_v1', kcView.settingsBox || el('div'), 330);
     const nkView = safeView('Nicki nad głowami', buildNicksView);
     const nkSetWin = mkSetWin('gi-nk-set', 'Ustawienia – Nicki nad głowami', 'gi_win_nkset_v1', nkView.settingsBox || el('div'), 330);
@@ -5881,6 +5937,10 @@
         settings: () => ksSetWin.toggle(),
         isOn: () => ksEnabled,
         setOn: v => { ksEnabled = v; try { localStorage.setItem(KS_ON_KEY, v ? '1' : '0'); } catch (e) {} if (v) { ksWin.restore(); ksView.apply && ksView.apply(); } else { ksWin.setOpen(false); ksSetWin.setOpen(false); } } },
+      { id: 'radar', icon: '📡', title: 'Radar bossów', desc: 'Okno z elitami, herosami i tytanami na obecnej mapie: ranga, poziom, odległość w krokach i strzałka kierunku od Twojej postaci. Tylko informacja, nic nie robi za Ciebie.', view: el('div'), action: () => { if (rdEnabled) rdWin.toggle(); },
+        settings: () => rdSetWin.toggle(),
+        isOn: () => rdEnabled,
+        setOn: v => { rdEnabled = v; try { localStorage.setItem(RD_ON_KEY, v ? '1' : '0'); } catch (e) {} if (v) { rdWin.restore(); } else { rdWin.setOpen(false); rdSetWin.setOpen(false); } } },
       { id: 'kcnt', icon: '⚔', title: 'Licznik zabić i lootu', desc: 'Zlicza zabitych przeciwników (zwykli, E, E2, E3, herosi, tytani), łupy według rzadkości, złoto i doświadczenie. Pokazuje tempo na godzinę, ostatnie dropy, najczęściej zabijanych i wykres zabić na minutę.', view: el('div'), action: () => { if (kcEnabled) kcWin.toggle(); },
         settings: () => kcSetWin.toggle(),
         isOn: () => kcEnabled,
@@ -6123,7 +6183,7 @@
       if (panel.style.display === 'block' && typeof win.x === 'number') placePanel(win.x, win.y);
     });
 
-    document.body.append(btn, panel, imgSetWin.el, respWin.el, dropsWin.el, relogWin.el, respSetWin.el, dropsSetWin.el, relogSetWin.el, auraSetWin.el, haSetWin.el, chSetWin.el, lgSetWin.el, upSetWin.el, nkSetWin.el, kcWin.el, kcSetWin.el, ksWin.el, ksSetWin.el, pcSetWin.el, ifSetWin.el, bgSetWin.el, dmSetWin.el, flameSetWin.el, gtSetWin.el);
+    document.body.append(btn, panel, imgSetWin.el, respWin.el, dropsWin.el, relogWin.el, respSetWin.el, dropsSetWin.el, relogSetWin.el, auraSetWin.el, haSetWin.el, chSetWin.el, lgSetWin.el, upSetWin.el, nkSetWin.el, kcWin.el, kcSetWin.el, rdWin.el, rdSetWin.el, ksWin.el, ksSetWin.el, pcSetWin.el, ifSetWin.el, bgSetWin.el, dmSetWin.el, flameSetWin.el, gtSetWin.el);
     respWin.restore();
     applyResp();
     dropsWin.restore();
