@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.185.2
+// @version      2.185.3
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -5223,10 +5223,10 @@
   const WA_ON_KEY = 'gi_wa_on_v1', WA_CFG_KEY = 'gi_wa_cfg_v1';
   let waEnabled = (() => { try { return lsGet(WA_ON_KEY) === '1'; } catch (e) { return false; } })();
   function buildWhoView() {
-    const cfg = Object.assign({ sort: 'rel', clan: true, group: true, friend: true, neutral: true, enemy: true }, readLS(WA_CFG_KEY, {}));
+    const cfg = Object.assign({ sort: 'rel', clan: true, group: true, ally: true, friend: true, neutral: true, enemy: true }, readLS(WA_CFG_KEY, {}));
     const save = () => writeLS(WA_CFG_KEY, cfg);
     const PF = { w: 'Wojownik', m: 'Mag', p: 'Paladyn', t: 'Tropiciel', h: 'Łowca', b: 'Tancerz ostrzy' };
-    const RL = { enemy: ['Wróg', '#ff5252', 0], group: ['Grupa', '#40c4ff', 1], clan: ['Klan', '#69f0ae', 2], friend: ['Przyjaciel', '#ffd740', 3], neutral: ['Gracz', '#e0e0e0', 4] };
+    const RL = { enemy: ['Wróg', '#ff5252', 0], group: ['Grupa', '#40c4ff', 1], clan: ['Klan', '#69f0ae', 2], ally: ['Sojusznik', '#26c6da', 3], friend: ['Przyjaciel', '#ffd740', 4], neutral: ['Gracz', '#e0e0e0', 5] };
     const relOf = playerRel;
     const list = el('div', { style: 'max-height:50vh;overflow:auto' }), head = el('div', { style: 'font-size:11px;color:#90a4ae;margin-bottom:4px' });
     const root = el('div', { style: 'padding:8px;min-width:240px;font-size:12px;color:#e8e8e8' }, head, list);
@@ -5265,7 +5265,7 @@
       menu = el('div', { style: 'position:fixed;z-index:100030;background:#16201a;border:1px solid #d9b13a;border-radius:5px;color:#eee;font-size:12px;box-shadow:0 4px 14px #000;padding:3px 0;left:' + Math.min(e.clientX, innerWidth - 190) + 'px;top:' + Math.min(e.clientY, innerHeight - 100) + 'px' },
         el('div', { style: 'padding:3px 12px;color:#ffd54f;font-weight:bold;border-bottom:1px solid #444' }, a.nick),
         el('div', { style: 'padding:3px 12px;color:#90a4ae;font-size:11px;border-top:1px solid #444;margin-top:2px' }, 'Kod relacji gry: ' + (a.relN != null ? a.relN : '–') + (REL_USER[a.relN] ? ' (ustawiony: ' + RL[REL_USER[a.relN]][0] + ')' : '')),
-        ...(a.relN != null ? [['enemy', '⚔ Ten kod = Wróg'], ['friend', '★ Ten kod = Przyjaciel'], ['clan', '🛡 Ten kod = Klan'], ['neutral', '○ Ten kod = Gracz (neutralny)']].map(([k, t]) => item(t, () => { relUserSet(a.relN, k); sig = ''; flash('Kod relacji ' + a.relN + ' → ' + RL[k][0]); })) : []),
+        ...(a.relN != null ? [['enemy', '⚔ Ten kod = Wróg'], ['ally', '🤝 Ten kod = Sojusznik'], ['friend', '★ Ten kod = Przyjaciel'], ['clan', '🛡 Ten kod = Klan'], ['neutral', '○ Ten kod = Gracz (neutralny)']].map(([k, t]) => item(t, () => { relUserSet(a.relN, k); sig = ''; flash('Kod relacji ' + a.relN + ' → ' + RL[k][0]); })) : []),
         ...(a.relN != null && REL_USER[a.relN] ? [item('↺ Przywróć domyślne dla kodu ' + a.relN, () => { relUserSet(a.relN, null); sig = ''; flash('Przywrócono domyślne'); })] : []),
         item('➕ Zaproś do grupy', () => { flash(invitePlayer(a.id) ? 'Wysłano zaproszenie do grupy: ' + a.nick : 'Nie udało się wysłać zaproszenia (brak funkcji gry).'); }),
         item('📋 Kopiuj nick', () => { try { navigator.clipboard.writeText(a.nick); flash('Skopiowano: ' + a.nick); } catch (er) { /* */ } }));
@@ -5276,7 +5276,7 @@
     const sel = isolate(el('select', {}, ...[['rel', 'wg relacji, potem alfabetycznie'], ['lvl', 'wg poziomu'], ['nick', 'alfabetycznie']].map(([v, t]) => el('option', { value: v, textContent: t, selected: cfg.sort === v }))));
     sel.addEventListener('change', () => { cfg.sort = sel.value; sig = ''; save(); });
     root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' }, el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Lista graczy na twojej mapie z kolorem relacji, poziomem i profesją. Tylko odczyt – to, co gra i tak pokazuje.'),
-      el('div', {}, cb('enemy', 'Wrogowie'), cb('group', 'Grupa'), cb('clan', 'Klan'), cb('friend', 'Przyjaciele'), cb('neutral', 'Pozostali')), el('div', { style: 'margin-top:6px' }, 'Sortowanie: ', sel), playerDiagButton());
+      el('div', {}, cb('enemy', 'Wrogowie'), cb('group', 'Grupa'), cb('clan', 'Klan'), cb('ally', 'Sojusznicy'), cb('friend', 'Przyjaciele'), cb('neutral', 'Pozostali')), el('div', { style: 'margin-top:6px' }, 'Sortowanie: ', sel), playerDiagButton());
     return root;
   }
 
@@ -5535,7 +5535,7 @@
     const cv = el('canvas', { style: 'display:block;border-radius:4px;cursor:default' }), info = el('div', { style: 'font-size:11px;color:#90a4ae;min-height:14px;margin-top:3px' });
     const root = el('div', { style: 'padding:4px' }, cv, info); const ctx = cv.getContext('2d');
     let wallsCv = null, wallsKey = '', ents = [], scl = 1, ox = 0, oy = 0;
-    const RELC = { enemy: '#ff5252', group: '#40c4ff', clan: '#69f0ae', friend: '#ffd740', neutral: '#e0e0e0' };
+    const RELC = { enemy: '#ff5252', group: '#40c4ff', clan: '#69f0ae', ally: '#26c6da', friend: '#ffd740', neutral: '#e0e0e0' };
     const relOf = playerRel;
     function buildWalls(md) {
       const key = md.name + '|' + md.x + 'x' + md.y + '|' + (typeof md.col === 'string' ? md.col.length : 0); if (key === wallsKey) return; wallsKey = key; wallsCv = null;
@@ -5760,7 +5760,8 @@
     const rel = String(raw || '').toLowerCase();
     if (/(^|-)en($|-)|enemy|wrog/.test(rel)) return 'enemy';
     if (rel === 'cl' || /^cl(?!-)/.test(rel)) return 'clan';
-    if (/fr|ally|sojusz/.test(rel)) return 'friend';
+    if (/ally|sojusz|cl-fr/.test(rel)) return 'ally';
+    if (/fr/.test(rel)) return 'friend';
     return 'neutral';
   }
   // zaproszenie do grupy – to samo polecenie, które wysyła menu gry; wywoływane wyłącznie kliknięciem gracza
@@ -5787,7 +5788,7 @@
   }
   const NK_PROF = { w: ['Woj', 'Wojownik', '#ff8a65'], m: ['Mag', 'Mag', '#82b1ff'], p: ['Pal', 'Paladyn', '#fff176'], t: ['Tro', 'Tropiciel', '#a5d6a7'], h: ['Łow', 'Łowca', '#80deea'], b: ['Tan', 'Tancerz ostrzy', '#ce93d8'] };
   function buildNicksView() {
-    const cfg = Object.assign({ prof: true, profStyle: 'short', profCol: true, size: 13, lvl: true, own: false, offY: 0, col: '#ffffff', lvlCol: '#ffd54f', bg: true, top: false, cClan: '#69f0ae', cEnemy: '#ff5252', cGroup: '#40c4ff', cFriend: '#ffd740', cOwn: '#80d8ff' }, readLS(NK_CFG_KEY, {}));
+    const cfg = Object.assign({ prof: true, profStyle: 'short', profCol: true, size: 13, lvl: true, own: false, offY: 0, col: '#ffffff', lvlCol: '#ffd54f', bg: true, top: false, cClan: '#69f0ae', cEnemy: '#ff5252', cGroup: '#40c4ff', cFriend: '#ffd740', cAlly: '#26c6da', cOwn: '#80d8ff' }, readLS(NK_CFG_KEY, {}));
     const save = () => writeLS(NK_CFG_KEY, cfg);
     let cv = null, ctx = null, raf = 0, last = 0, info = '', relSeen = {}, sample = null; const dom = {};
     const relOf = playerRel;
@@ -5841,7 +5842,7 @@
         const y = py - 50 * sc - 4 + (Number(cfg.offY) || 0), w1 = ctx.measureText(name).width, wp = pt ? ctx.measureText(pt).width : 0, w2 = lv ? ctx.measureText(lv).width : 0, tw = w1 + wp + w2, x0 = px - tw / 2;
         if (cfg.bg) { ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(x0 - 4, y - fs, tw + 8, fs + 4); }
         ctx.textAlign = 'left'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.lineJoin = 'round';
-        ctx.strokeText(name, x0, y); const rl = o.own ? 'own' : relOf(o, d, hd); relSeen[rl] = (relSeen[rl] || 0) + 1; ctx.fillStyle = rl === 'own' ? cfg.cOwn : rl === 'enemy' ? cfg.cEnemy : rl === 'clan' ? cfg.cClan : rl === 'group' ? cfg.cGroup : rl === 'friend' ? cfg.cFriend : cfg.col; ctx.fillText(name, x0, y);
+        ctx.strokeText(name, x0, y); const rl = o.own ? 'own' : relOf(o, d, hd); relSeen[rl] = (relSeen[rl] || 0) + 1; ctx.fillStyle = rl === 'own' ? cfg.cOwn : rl === 'enemy' ? cfg.cEnemy : rl === 'clan' ? cfg.cClan : rl === 'group' ? cfg.cGroup : rl === 'ally' ? cfg.cAlly : rl === 'friend' ? cfg.cFriend : cfg.col; ctx.fillText(name, x0, y);
         if (pt) { ctx.strokeText(pt, x0 + w1, y); ctx.fillStyle = cfg.profCol ? pn[2] : cfg.lvlCol; ctx.fillText(pt, x0 + w1, y); }
         if (lv) { ctx.strokeText(lv, x0 + w1 + wp, y); ctx.fillStyle = cfg.lvlCol; ctx.fillText(lv, x0 + w1 + wp, y); }
         n++;
@@ -5859,7 +5860,7 @@
     root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' },
       el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Pokazuje nicki innych graczy nad ich postaciami na mapie. Czysto informacyjne – nic nie klika ani nie wysyła.'),
       mkC('lvl', 'Pokazuj poziom'), mkC('prof', 'Pokazuj skrót profesji'), mkC('profCol', 'Koloruj profesję'), uiSel(cfg, 'profStyle', 'Zapis profesji', [['short', 'trzy litery (Woj, Mag…)'], ['letter', 'jedna litera (W, M…)'], ['full', 'pełna nazwa']], save), mkC('top', 'Rysuj nad wszystkim (jeśli nicków nie widać)'), mkC('own', 'Pokazuj też mój nick'), mkC('bg', 'Ciemne tło pod napisem'),
-      el('div', { style: 'margin-top:6px' }, 'Rozmiar: ', sz), el('div', { style: 'margin-top:6px' }, 'Wysokość (przesunięcie): ', oy), el('div', { style: 'margin-top:8px;font-weight:bold' }, 'Kolory nicków'), colRow('Neutralny', 'col'), colRow('Klanowicz', 'cClan'), colRow('Wrogi (klan/gracz)', 'cEnemy'), colRow('Grupa', 'cGroup'), colRow('Sojusznik / znajomy', 'cFriend'), colRow('Mój nick', 'cOwn'),
+      el('div', { style: 'margin-top:6px' }, 'Rozmiar: ', sz), el('div', { style: 'margin-top:6px' }, 'Wysokość (przesunięcie): ', oy), el('div', { style: 'margin-top:8px;font-weight:bold' }, 'Kolory nicków'), colRow('Neutralny', 'col'), colRow('Klanowicz', 'cClan'), colRow('Wrogi (klan/gracz)', 'cEnemy'), colRow('Grupa', 'cGroup'), colRow('Sojusznik (klanów)', 'cAlly'), colRow('Znajomy', 'cFriend'), colRow('Mój nick', 'cOwn'),
       playerDiagButton('🔍 Diagnoza relacji graczy (wklej mi wynik)'),
       el('button', { textContent: '🔍 Diagnoza', style: 'margin-top:8px', onclick: () => { out.value = 'Nicki: ' + (nkEnabled ? 'włączone' : 'wyłączone') + '\n' + info + (sample ? '\npola gracza: ' + Object.keys(sample.d || sample).join(',') + '\nrelation=' + String((sample.d || sample).relation) + ' clan=' + String((sample.d || sample).clan) : ''); out.style.display = 'block'; out.select(); } }), out);
     return root;
@@ -7708,7 +7709,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.185.2' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.185.3' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
