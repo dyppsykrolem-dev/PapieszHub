@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.180.3
+// @version      2.180.4
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -99,7 +99,7 @@
       if (!r.cs || Math.abs(ex - r.cs.x) > 40 || Math.abs(ey - r.cs.y) > 40) r.cs = { x: ex, y: ey };
       sx += ex - r.cs.x; sy += ey - r.cs.y; c++; r.cs.x = r.cs.x * 0.97 + ex * 0.03; r.cs.y = r.cs.y * 0.97 + ey * 0.03;
     });
-    CAM.j = c ? { dx: sx / c, dy: sy / c } : { dx: 0, dy: 0 }; return CAM.j;
+    CAM.j = c ? { dx: sx / c, dy: sy / c } : { dx: 0, dy: 0 }; CAM.c = c; CAM.nr = CAM.refs.size; return CAM.j;
   }
   let _mut = 0;
   try { new MutationObserver(() => { _mut++; }).observe(document.documentElement, { childList: true, subtree: true }); } catch (e) { /* */ }
@@ -4862,6 +4862,7 @@
       let rx = Number(hero.rx), ry = Number(hero.ry); if (!(rx > 0 && ry > 0) || Math.abs(rx - hd.x) > 2) { if (rx > 0 && Math.abs(rx / 32 - hd.x) <= 2) { rx /= 32; ry /= 32; } else { rx = hd.x; ry = hd.y; } }
       const an = hb ? heroAnchor(hb, rx, ry) : null; const hx = an ? rc.left + an.x * sc : rc.left + rc.width / 2, hfy = an ? rc.top + an.y * sc : rc.top + rc.height / 2 + 24 * sc;
       const half = Math.round(cfg.size * 1.35) / 2, jt = an ? camJitter(an, rx, ry) : { dx: 0, dy: 0 };
+      CAM.dbg = { jx: Math.round(jt.dx * 10) / 10, jy: Math.round(jt.dy * 10) / 10, fresh: CAM.c, refs: CAM.nr, ax: an && an.x, ay: an && an.y };
       wraps.forEach(f => {
         const o = f.o; let x, y, vis = true;
         if (o.ghost) { const gu = (an ? an.x : (hx - rc.left) / sc) + jt.dx, gv = (an ? an.y : (hfy - rc.top) / sc) + jt.dy; x = rc.left + Math.round(gu + (o.x - rx) * 32) * sc; y = rc.top + Math.round(gv + (o.y - ry - 0.5) * 32) * sc - 10; }
@@ -4896,7 +4897,7 @@
         const holder = root.settingsBox; holder.querySelectorAll('textarea.gi-jd').forEach(x => x.remove());
         const out = el('textarea', { className: 'gi-jd', readOnly: true, rows: 9, style: 'width:100%;box-sizing:border-box;font-size:10px;margin-top:6px' }); holder.append(out); out.value = 'Nagrywam 3 s – idź teraz postacią…';
         const E = W.Engine, rows = [], t0 = performance.now(), num = o => { const r = {}; try { Object.keys(o || {}).forEach(k => { const v = o[k]; if (typeof v === 'number') r[k] = v; }); } catch (e) { /* */ } return r; };
-        const cb = () => { const hb = HERO_SEEN.b, h = E.hero, m = E.map; rows.push({ t: Math.round(performance.now() - t0), hb: hb ? [Math.round(hb.x * 10) / 10, Math.round(hb.bot * 10) / 10, hb.cw] : null, rx: h && h.rx, ry: h && h.ry, dx: h && h.d && h.d.x, dy: h && h.d && h.d.y, mo: m && m.offset, mn: m && num(m) }); };
+        const cb = () => { const hb = HERO_SEEN.b, h = E.hero, m = E.map; rows.push({ t: Math.round(performance.now() - t0), hb: hb ? [Math.round(hb.x * 10) / 10, Math.round(hb.bot * 10) / 10, hb.cw] : null, rx: h && h.rx, ry: h && h.ry, dx: h && h.d && h.d.x, dy: h && h.d && h.d.y, mo: m && m.offset, mn: m && num(m), cam: CAM.dbg }); };
         HERO_SEEN.cbs.push(cb);
         setTimeout(() => {
           const i = HERO_SEEN.cbs.indexOf(cb); if (i >= 0) HERO_SEEN.cbs.splice(i, 1);
@@ -7472,7 +7473,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.180.3');
+    log('Załadowano v2.180.4');
   }
 
   let tries = 0;
