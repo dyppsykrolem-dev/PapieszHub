@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.162.0
+// @version      2.163.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -4383,6 +4383,106 @@
       mkB('bare', 'Okno bez tła i ramki'), mkB('arrows', 'Strzałki przy mojej postaci'), num('arrowMax', 1, 6, 1, 'Ile strzałek naraz'), num('arrowR', 40, 160, 5, 'Odległość strzałek od postaci (px)'), num('pic', 28, 72, 2, 'Rozmiar obrazków potworów'), num('max', 3, 20, 1, 'Maks. potworów w oknie'), el('div', {}, 'Kolejność: ', sortSel));
     return root;
   }
+  const QT_ON_KEY = 'gi_qt_on_v1', QT_CFG_KEY = 'gi_qt_cfg_v1';
+  let qtEnabled = (() => { try { return localStorage.getItem(QT_ON_KEY) === '1'; } catch (e) { return false; } })();
+  // Podgląd questów: lista questów do wyboru i pasek postępu (np. 50/100 = 50%). Dane z Engine / okna gry (tylko odczyt).
+  function buildQuestView() {
+    const cfg = Object.assign({ sel: '', all: false, onlyOpen: true }, readLS(QT_CFG_KEY, {}));
+    const save = () => writeLS(QT_CFG_KEY, cfg);
+    const CUR = ['cur', 'current', 'count', 'have', 'progress', 'done', 'val', 'value', 'now', 'killed', 'collected', 'c'];
+    const MAX = ['max', 'need', 'needed', 'required', 'goal', 'total', 'target', 'all', 'amount', 'limit', 'm'];
+    const num = v => (typeof v === 'number' && isFinite(v)) ? v : (typeof v === 'string' && /^\d+$/.test(v) ? Number(v) : null);
+    const strip = t => String(t == null ? '' : t).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+    const pairIn = t => { const m = /(\d+)\s*\/\s*(\d+)/.exec(String(t || '')); return m ? [Number(m[1]), Number(m[2])] : null; };
+    function objOf(o) {
+      if (o == null) return null;
+      if (typeof o === 'string') { const pr = pairIn(o); return { text: strip(o).replace(/\(?\s*\d+\s*\/\s*\d+\s*\)?/, '').trim(), cur: pr ? pr[0] : null, max: pr ? pr[1] : null }; }
+      if (typeof o !== 'object') return null;
+      let cur = null, max = null; for (const k of CUR) { const v = num(o[k]); if (v != null) { cur = v; break; } } for (const k of MAX) { const v = num(o[k]); if (v != null) { max = v; break; } }
+      const text = strip(o.text || o.desc || o.description || o.name || o.title || o.label || '');
+      if (cur == null || max == null) { const pr = pairIn(text); if (pr) { cur = pr[0]; max = pr[1]; } }
+      const done = o.done === true || o.completed === true || o.finished === true;
+      return { text: text.replace(/\(?\s*\d+\s*\/\s*\d+\s*\)?/, '').trim(), cur, max, done };
+    }
+    function fromQuest(q, idx) {
+      if (!q || typeof q !== 'object') return null;
+      const name = strip(q.name || q.title || q.n || q.label || '');
+      if (!name) return null;
+      let list = null; for (const k of ['tasks', 'goals', 'objectives', 'steps', 'needs', 'targets', 'conditions', 'stages', 'parts']) { const v = q[k]; if (Array.isArray(v)) { list = v; break; } if (v && typeof v === 'object') { list = Object.values(v); break; } }
+      let objs = (list || []).map(objOf).filter(Boolean);
+      if (!objs.length) { const o = objOf(q); const txt = strip(q.desc || q.description || q.text || q.content || ''); if (o && o.max) objs = [{ text: txt.slice(0, 80), cur: o.cur, max: o.max, done: o.done }]; else { const pr = pairIn(txt); if (pr) objs = [{ text: txt.replace(/\(?\s*\d+\s*\/\s*\d+\s*\)?/, '').trim().slice(0, 80), cur: pr[0], max: pr[1] }]; } }
+      const tracked = !!(q.tracked || q.track || q.watched || q.watch || q.selected || q.active || q.followed);
+      const finished = q.finished === true || q.completed === true || q.done === true || q.end === true;
+      return { id: String(q.id != null ? q.id : (q._id != null ? q._id : name + idx)), name, objs, tracked, finished };
+    }
+    function engineQuests() {
+      const E = W.Engine; if (!E) return [];
+      const out = [], seenN = new Set();
+      const take = v => { if (!v) return; const arr = Array.isArray(v) ? v : (typeof v === 'object' ? Object.values(v) : []); arr.forEach((q, i) => { const qq = (q && q.d && typeof q.d === 'object' && !q.name) ? q.d : q; const r = fromQuest(qq, i); if (r && !seenN.has(r.id)) { seenN.add(r.id); out.push(r); } }); };
+      Object.keys(E).filter(k => /quest|task|zadan/i.test(k)).forEach(k => {
+        let v; try { v = E[k]; } catch (e) { return; }
+        if (!v) return;
+        take(v); if (typeof v === 'object') { ['quests', 'list', 'questList', 'data', 'items', 'tracked', 'log', 'active', 'all'].forEach(sub => { try { take(v[sub]); } catch (e) { /* */ } }); ['getQuests', 'getAll', 'getList', 'getTracked', 'getActive'].forEach(fn => { try { if (typeof v[fn] === 'function') take(v[fn]()); } catch (e) { /* */ } }); }
+      });
+      return out.filter(q => q.name);
+    }
+    function domQuests() {
+      const out = [], seenN = new Set();
+      document.querySelectorAll('[class*="quest" i]').forEach(n => {
+        if (n.closest('.gi-float,#gi-panel') || n.offsetParent === null) return;
+        const t = strip(n.innerText || n.textContent || ''); if (!t || t.length > 400 || !/\d+\s*\/\s*\d+|\d+\s*%/.test(t)) return;
+        if ([...n.querySelectorAll('[class*="quest" i]')].some(c => c !== n && c.offsetParent !== null && /\d+\s*\/\s*\d+/.test(c.textContent || ''))) return;
+        const lines = (n.innerText || '').split('\n').map(strip).filter(Boolean); const name = lines[0] || ''; if (!name || seenN.has(name)) return; seenN.add(name);
+        const objs = lines.slice(1).map(objOf).filter(o => o && (o.max || o.text)); const pm = /(\d+)\s*%/.exec(t);
+        out.push({ id: 'dom:' + name, name, objs: objs.length ? objs : (pm ? [{ text: '', cur: Number(pm[1]), max: 100 }] : []), tracked: false, finished: false });
+      });
+      return out;
+    }
+    const readAll = () => { let q = []; try { q = engineQuests(); } catch (e) { /* */ } if (!q.length) { try { q = domQuests(); } catch (e) { /* */ } } return q; };
+    const pctOf = q => {
+      const w = q.objs.filter(o => o.max); if (!w.length) return q.finished ? 100 : (q.objs.length && q.objs.every(o => o.done) ? 100 : null);
+      const c = w.reduce((a, o) => a + Math.min(o.cur || 0, o.max), 0), m = w.reduce((a, o) => a + o.max, 0); return m ? Math.round(c / m * 100) : null;
+    };
+    const selEl = isolate(el('select', { style: 'width:100%' }));
+    const body = el('div', { style: 'margin-top:6px' });
+    const root = el('div', { style: 'padding:6px;font-size:12px;min-width:240px' }, selEl, body);
+    let sigL = '', cache = [];
+    const bar = (pct, label, big) => {
+      const fill = el('div', { style: 'height:100%;border-radius:inherit;width:' + (pct == null ? 0 : Math.max(0, Math.min(100, pct))) + '%;background:linear-gradient(90deg,var(--qt-a,#2e7d32),var(--qt-b,#9be15d))' });
+      return el('div', { style: 'position:relative;height:' + (big ? 20 : 13) + 'px;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.25);border-radius:6px;overflow:hidden;margin:3px 0' }, fill, el('div', { style: 'position:absolute;inset:0;text-align:center;font:bold ' + (big ? 12 : 10) + 'px/' + (big ? 20 : 13) + 'px Arial,sans-serif;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000' }, label));
+    };
+    function refresh() {
+      if (!qtEnabled || document.hidden) return;
+      const w = document.getElementById('gi-qt-win'); if (w && w.style.display === 'none') return;
+      cache = readAll().filter(q => !(cfg.onlyOpen && q.finished));
+      const ls = cache.map(q => q.id + q.name).join('|') + '|' + cfg.sel;
+      if (ls !== sigL) {
+        sigL = ls; selEl.replaceChildren(el('option', { value: '', textContent: cache.length ? '— wybierz questa —' : '— brak questów (zobacz ustawienia → diagnostyka) —' }), el('option', { value: '*', textContent: '★ Wszystkie widoczne' }), ...cache.map(q => el('option', { value: q.id, textContent: q.name + (pctOf(q) != null ? '  (' + pctOf(q) + '%)' : '') })));
+        selEl.value = cfg.all ? '*' : (cache.some(q => q.id === cfg.sel) ? cfg.sel : '');
+      }
+      const show = cfg.all ? cache.filter(q => pctOf(q) != null || q.objs.length) : cache.filter(q => q.id === cfg.sel);
+      body.replaceChildren();
+      if (!show.length) { body.append(el('div', { style: 'color:#90a4ae;padding:4px' }, cache.length ? 'Wybierz questa z listy, aby śledzić jego postęp.' : 'Dodatek nie widzi żadnych questów.')); return; }
+      show.forEach(q => {
+        const p = pctOf(q), box = el('div', { style: 'margin:6px 0' }, el('div', { style: 'font-weight:bold' }, q.name), bar(p, p == null ? 'brak licznika' : p + '%', true));
+        q.objs.forEach(o => { const op = o.max ? Math.round(Math.min(o.cur || 0, o.max) / o.max * 100) : (o.done ? 100 : null); box.append(el('div', { style: 'font-size:11px;opacity:.9' }, (o.text || '') + (o.max ? '  ' + (o.cur || 0) + '/' + o.max : (o.done ? '  ✔' : '')), op == null ? '' : bar(op, op + '%', false))); });
+        body.append(box);
+      });
+    }
+    selEl.addEventListener('change', () => { cfg.all = selEl.value === '*'; if (!cfg.all) cfg.sel = selEl.value; save(); sigL = ''; refresh(); });
+    setInterval(() => { try { refresh(); } catch (e) { /* */ } }, 800);
+    const out = isolate(el('textarea', { readOnly: true, rows: 9, style: 'width:100%;box-sizing:border-box;font-size:10px;display:none' }));
+    const diag = el('button', { textContent: '🔍 Diagnoza questów (skopiuj i wklej mi)', onclick: () => {
+      const E = W.Engine || {}, info = { engineKlucze: Object.keys(E).filter(k => /quest|task|zadan/i.test(k)), zrodla: {} };
+      info.engineKlucze.forEach(k => { try { const v = E[k]; const o = { typ: Array.isArray(v) ? 'array' : typeof v, klucze: v && typeof v === 'object' ? Object.keys(v).slice(0, 30) : undefined }; if (v && typeof v === 'object') { const first = Array.isArray(v) ? v[0] : v[Object.keys(v)[0]]; try { o.przyklad = JSON.stringify(first && first.d ? first.d : first).slice(0, 700); } catch (e) { o.przyklad = '(cykl)'; } } info.zrodla[k] = o; } catch (e) { info.zrodla[k] = String(e); } });
+      info.rozpoznane = cache.slice(0, 6).map(q => ({ nazwa: q.name, proc: pctOf(q), cele: q.objs.slice(0, 4) }));
+      info.dom = [...document.querySelectorAll('[class*="quest" i]')].filter(n => !n.closest('.gi-float,#gi-panel') && n.offsetParent !== null).slice(0, 12).map(n => String(n.className).slice(0, 60) + ' => ' + strip(n.innerText).slice(0, 140));
+      out.value = JSON.stringify(info, null, 1); out.style.display = 'block'; out.select(); try { navigator.clipboard.writeText(out.value); } catch (e) { /* */ }
+    } });
+    const mkB = (k, label) => { const c = isolate(el('input', { type: 'checkbox', checked: !!cfg[k] })); c.addEventListener('change', () => { cfg[k] = c.checked; save(); sigL = ''; }); return el('label', { style: 'display:block;margin:3px 0' }, c, ' ' + label); };
+    root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' }, el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Pokazuje postęp wybranego questa w procentach i liczbach (np. 50/100 zabitych = 50%). Dane czyta z gry (tylko odczyt). Jeśli lista jest pusta albo postęp się nie zgadza, użyj diagnostyki i wklej wynik.'), mkB('onlyOpen', 'Ukryj ukończone questy'), el('div', { style: 'margin-top:8px' }, diag), out);
+    return root;
+  }
   function buildKillCounterView() {
     const cfg = Object.assign({ gold: true, exp: true, drops: true, mobs: true, chart: true, radius: 7 }, readLS(KC_CFG_KEY, {}));
     const saveCfg = () => writeLS(KC_CFG_KEY, cfg);
@@ -6018,6 +6118,9 @@
     const rdView = safeView('Radar bossów', buildRadarView);
     const rdWin = (() => { try { return makeFloatWindow({ id: 'gi-rd-win', title: 'Radar bossów', key: 'gi_win_rd_v1', content: rdView, width: 300, top: 120, mini: true, autoSize: true }); } catch (err) { log('błąd okna radaru', err); return { el: el('div'), toggle() {}, restore() {}, setOpen() {} }; } })();
     const rdSetWin = mkSetWin('gi-rd-set', 'Ustawienia – Radar bossów', 'gi_win_rdset_v1', rdView.settingsBox || el('div'), 330);
+    const qtView = safeView('Podgląd questów', buildQuestView);
+    const qtWin = (() => { try { return makeFloatWindow({ id: 'gi-qt-win', title: 'Podgląd questów', key: 'gi_win_qt_v1', content: qtView, width: 320, top: 160, mini: true, autoSize: true }); } catch (err) { log('błąd okna questów', err); return { el: el('div'), toggle() {}, restore() {}, setOpen() {} }; } })();
+    const qtSetWin = mkSetWin('gi-qt-set', 'Ustawienia – Podgląd questów', 'gi_win_qtset_v1', qtView.settingsBox || el('div'), 330);
     const kcSetWin = mkSetWin('gi-kc-set', 'Ustawienia – Licznik zabić i lootu', 'gi_win_kcset_v1', kcView.settingsBox || el('div'), 330);
     const nkView = safeView('Nicki nad głowami', buildNicksView);
     const nkSetWin = mkSetWin('gi-nk-set', 'Ustawienia – Nicki nad głowami', 'gi_win_nkset_v1', nkView.settingsBox || el('div'), 330);
@@ -6110,7 +6213,11 @@
       { id: 'radar', icon: '📡', title: 'Radar bossów', desc: 'Okno z elitami, herosami i tytanami na obecnej mapie: ranga, poziom, odległość w krokach i strzałka kierunku od Twojej postaci. Tylko informacja, nic nie robi za Ciebie.', view: el('div'), action: () => { if (rdEnabled) rdWin.toggle(); },
         settings: () => rdSetWin.toggle(),
         isOn: () => rdEnabled,
-        setOn: v => { rdEnabled = v; try { localStorage.setItem(RD_ON_KEY, v ? '1' : '0'); } catch (e) {} if (v) { rdWin.setOpen(true); } else { rdWin.setOpen(false); rdSetWin.setOpen(false); } } }
+        setOn: v => { rdEnabled = v; try { localStorage.setItem(RD_ON_KEY, v ? '1' : '0'); } catch (e) {} if (v) { rdWin.setOpen(true); } else { rdWin.setOpen(false); rdSetWin.setOpen(false); } } },
+      { id: 'quests', icon: '📜', title: 'Podgląd questów', desc: 'Okno z listą questów do wyboru i paskiem postępu w procentach (np. zabite 50 ze 100 = 50%), także dla questów z kilkoma celami. Tylko odczyt danych z gry.', view: el('div'), action: () => { if (qtEnabled) qtWin.toggle(); },
+        settings: () => qtSetWin.toggle(),
+        isOn: () => qtEnabled,
+        setOn: v => { qtEnabled = v; try { localStorage.setItem(QT_ON_KEY, v ? '1' : '0'); } catch (e) {} if (v) { qtWin.setOpen(true); } else { qtWin.setOpen(false); qtSetWin.setOpen(false); } } }
     ];
 
     const WIN_KEY = 'gi_win_v1';
@@ -6313,9 +6420,10 @@
       if (panel.style.display === 'block' && typeof win.x === 'number') placePanel(win.x, win.y);
     });
 
-    document.body.append(btn, panel, imgSetWin.el, respWin.el, dropsWin.el, relogWin.el, respSetWin.el, dropsSetWin.el, relogSetWin.el, auraSetWin.el, haSetWin.el, chSetWin.el, lgSetWin.el, upSetWin.el, nkSetWin.el, kcWin.el, kcSetWin.el, rdWin.el, rdSetWin.el, ksWin.el, ksSetWin.el, pcSetWin.el, ifSetWin.el, bgSetWin.el, dmSetWin.el, flameSetWin.el, gtSetWin.el);
+    document.body.append(btn, panel, imgSetWin.el, respWin.el, dropsWin.el, relogWin.el, respSetWin.el, dropsSetWin.el, relogSetWin.el, auraSetWin.el, haSetWin.el, chSetWin.el, lgSetWin.el, upSetWin.el, nkSetWin.el, kcWin.el, kcSetWin.el, rdWin.el, rdSetWin.el, qtWin.el, qtSetWin.el, ksWin.el, ksSetWin.el, pcSetWin.el, ifSetWin.el, bgSetWin.el, dmSetWin.el, flameSetWin.el, gtSetWin.el);
     respWin.restore();
     if (rdEnabled) rdWin.restore();
+    if (qtEnabled) qtWin.restore();
     applyResp();
     dropsWin.restore();
     applyDrops();
@@ -6350,7 +6458,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.162.0');
+    log('Załadowano v2.163.0');
   }
 
   let tries = 0;
