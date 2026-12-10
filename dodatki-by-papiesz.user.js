@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.178.4
+// @version      2.179.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -5334,6 +5334,62 @@
       uiChk(cfg, 'walls', 'Pokaż przeszkody (jeśli gra podaje dane)', save), uiChk(cfg, 'gates', 'Przejścia', save), uiChk(cfg, 'bosses', 'Elity, herosi, tytani', save), uiChk(cfg, 'mobs', 'Zwykłe potwory', save), uiChk(cfg, 'players', 'Gracze', save), uiChk(cfg, 'view', 'Ramka widoku gry', save));
     return root;
   }
+  // ===== Tempo expienia: exp/h z ruchomego okna, postęp poziomu, szacowany czas do następnego poziomu =====
+  const XP_ON_KEY = 'gi_xp_on_v1', XP_CFG_KEY = 'gi_xp_cfg_v1';
+  let xpEnabled = (() => { try { return localStorage.getItem(XP_ON_KEY) === '1'; } catch (e) { return false; } })();
+  function buildExpPaceView() {
+    const cfg = Object.assign({ win: 15, showPct: true, showEta: true, showTotal: true, showLvls: true }, readLS(XP_CFG_KEY, {}));
+    const save = () => writeLS(XP_CFG_KEY, cfg);
+    const fmt = n => { n = Math.round(n); const a = Math.abs(n); return a >= 1e9 ? (n / 1e9).toFixed(2) + ' mld' : a >= 1e6 ? (n / 1e6).toFixed(2) + ' mln' : a >= 1e4 ? (n / 1e3).toFixed(1) + ' tys.' : String(n); };
+    const fmtD = ms => { if (!isFinite(ms) || ms < 0) return '–'; const m = Math.round(ms / 60000), h = Math.floor(m / 60), d = Math.floor(h / 24); return d >= 1 ? d + ' d ' + (h % 24) + ' h' : h >= 1 ? h + ' h ' + (m % 60) + ' min' : Math.max(1, m) + ' min'; };
+    // pasek expa w interfejsie gry: odczyt procentu (kilka prób, bo struktura może się różnić)
+    function barPct() {
+      const e = document.querySelector('.exp-progress'); if (!e) return null;
+      const cands = [e, ...e.querySelectorAll('*')];
+      for (const n of cands) { const w = n.style && n.style.width; if (w && /%$/.test(w)) { const v = parseFloat(w); if (v >= 0 && v <= 100) return v; } }
+      const pr = e.getBoundingClientRect(); if (pr.width > 20) for (const n of e.querySelectorAll('*')) { const r = n.getBoundingClientRect(); if (r.height > 0 && r.width > 0 && r.width < pr.width - 0.5 && r.left <= pr.left + 2) return Math.min(100, r.width / pr.width * 100); }
+      return null;
+    }
+    let S = readLS('gi_xp_state_v1', null); const fresh = () => ({ t0: Date.now(), gain: 0, lvl0: null, lvls: 0, samples: [] });
+    if (!S || !Array.isArray(S.samples)) S = fresh();
+    let last = null, lastSave = 0;
+    function tick() {
+      if (!xpEnabled) return; const hd = safe(() => W.Engine.hero.d, null); if (!hd || typeof hd.exp !== 'number') return;
+      const now = Date.now(), pct = barPct(); if (S.lvl0 == null) S.lvl0 = hd.lvl;
+      if (last && last.lvl === hd.lvl && hd.exp > last.exp) S.gain += hd.exp - last.exp;
+      if (last && hd.lvl > last.lvl) S.lvls += hd.lvl - last.lvl;
+      const prog = pct == null ? null : hd.lvl * 100 + pct;
+      S.samples.push({ t: now, e: S.gain, p: prog, l: hd.lvl }); const cut = now - 60 * 60000; while (S.samples.length && S.samples[0].t < cut) S.samples.shift();
+      last = { exp: hd.exp, lvl: hd.lvl, pct };
+      if (now - lastSave > 10000) { lastSave = now; writeLS('gi_xp_state_v1', S); }
+    }
+    const box = el('div', { style: 'padding:6px 8px;font-size:12px;min-width:210px;line-height:1.5' });
+    function render() {
+      if (!xpEnabled || !box.isConnected) return; tick();
+      const now = Date.now(), wMs = cfg.win * 60000, from = Math.max(now - wMs, S.t0 || 0), sm = S.samples.filter(x => x.t >= from);
+      const a = sm[0], b = sm[sm.length - 1], dt = a && b ? b.t - a.t : 0, ok = dt > 20000;
+      const perH = ok ? (b.e - a.e) / dt * 3600000 : null;
+      const hd = safe(() => W.Engine.hero.d, null) || {}, pct = last && last.pct;
+      const pa = sm.find(x => x.p != null), pb = [...sm].reverse().find(x => x.p != null), pdt = pa && pb ? pb.t - pa.t : 0;
+      const pph = pdt > 20000 ? (pb.p - pa.p) / pdt * 3600000 : null; // punkty procentowe poziomu na godzinę
+      const eta = (pph && pph > 0.01 && pct != null) ? (100 - pct) / pph * 3600000 : null;
+      const row = (k, v) => el('div', { style: 'display:flex;justify-content:space-between;gap:12px' }, el('span', { style: 'color:#90a4ae' }, k), el('b', {}, v));
+      const rows = [row('Tempo (' + cfg.win + ' min)', perH == null ? 'zbieram dane…' : fmt(perH) + ' exp/h')];
+      if (cfg.showPct && pct != null) rows.push(row('Poziom ' + (hd.lvl || ''), pct.toFixed(1) + '%'), el('div', { style: 'height:5px;background:rgba(255,255,255,.12);border-radius:3px;margin:2px 0 4px' }, el('div', { style: 'height:100%;width:' + pct + '%;background:' + moThemeAcc() + ';border-radius:3px' })));
+      if (cfg.showPct && pph != null) rows.push(row('Postęp poziomu', (pph >= 0 ? '+' : '') + pph.toFixed(1) + ' pp/h'));
+      if (cfg.showEta) rows.push(row('Do następnego poziomu', eta == null ? (perH === 0 || pph === 0 ? 'brak przyrostu' : '–') : fmtD(eta)));
+      if (cfg.showTotal) rows.push(row('Zdobyte w sesji', fmt(S.gain) + ' exp (' + fmtD(now - S.t0) + ')'));
+      if (cfg.showLvls) rows.push(row('Poziomów w sesji', '+' + S.lvls));
+      box.replaceChildren(...rows, el('button', { textContent: 'Zeruj sesję', style: 'margin-top:6px', onclick: () => { S = fresh(); last = null; writeLS('gi_xp_state_v1', S); render(); } }));
+    }
+    setInterval(() => { try { render(); } catch (e) { /* */ } }, 1000);
+    const root = el('div', {}, box);
+    root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' }, el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Tempo zdobywania doświadczenia liczone z ruchomego okna czasu. Czas do następnego poziomu wynika z postępu paska expa. Tylko odczyt, nic nie klika.'),
+      uiSel(cfg, 'win', 'Okno pomiaru', [['5', '5 minut'], ['15', '15 minut'], ['30', '30 minut'], ['60', '60 minut']], save, () => { cfg.win = Number(cfg.win); save(); }),
+      uiChk(cfg, 'showPct', 'Pasek i tempo postępu poziomu', save), uiChk(cfg, 'showEta', 'Czas do następnego poziomu', save), uiChk(cfg, 'showTotal', 'Zdobyte w sesji', save), uiChk(cfg, 'showLvls', 'Zdobyte poziomy', save));
+    return root;
+  }
+
   function buildKillCounterView() {
     const cfg = Object.assign({ gold: true, exp: true, drops: true, mobs: true, chart: true, radius: 7 }, readLS(KC_CFG_KEY, {}));
     const saveCfg = () => writeLS(KC_CFG_KEY, cfg);
@@ -6987,6 +7043,9 @@
     const pmView = safeView('Podręczna mapa', buildPocketMapView);
     const pmWin = (() => { try { return makeFloatWindow({ id: 'gi-pm-win', title: 'Podręczna mapa', key: 'gi_win_pm_v1', content: pmView, width: 290, top: 140, mini: true, autoSize: true }); } catch (err) { log('błąd okna mapy', err); return { el: el('div'), toggle() {}, restore() {}, setOpen() {} }; } })();
     const pmSetWin = mkSetWin('gi-pm-set', 'Ustawienia – Podręczna mapa', 'gi_win_pmset_v1', pmView.settingsBox || el('div'), 330);
+    const xpView = safeView('Tempo expienia', buildExpPaceView);
+    const xpWin = (() => { try { return makeFloatWindow({ id: 'gi-xp-win', title: 'Tempo expienia', key: 'gi_win_xp_v1', content: xpView, width: 250, top: 200, mini: true, autoSize: true }); } catch (err) { log('błąd okna expa', err); return { el: el('div'), toggle() {}, restore() {}, setOpen() {} }; } })();
+    const xpSetWin = mkSetWin('gi-xp-set', 'Ustawienia – Tempo expienia', 'gi_win_xpset_v1', xpView.settingsBox || el('div'), 330);
     const qtSetWin = mkSetWin('gi-qt-set', 'Ustawienia – Podgląd questów', 'gi_win_qtset_v1', qtView.settingsBox || el('div'), 330);
     const ltView = safeView('Łupy bossów na mapie', buildLootView);
     const ltSetWin = mkSetWin('gi-lt-set', 'Ustawienia – Łupy bossów na mapie', 'gi_win_ltset_v1', ltView.settingsBox || el('div'), 330);
@@ -7117,7 +7176,11 @@
       { id: 'booster', icon: '⚡', title: 'Margo Booster', desc: 'Odciąża procesor i kartę graficzną: limit FPS gry, wyłączanie animacji interfejsu, gotowe profile wydajności i licznik FPS. Pomaga przy lagach.', view: el('div'), action: () => { boSetWin.toggle(); },
         settings: () => boSetWin.toggle(),
         isOn: () => boEnabled,
-        setOn: v => { boEnabled = v; try { localStorage.setItem(BO_ON_KEY, v ? '1' : '0'); } catch (e) {} if (boView.apply) boView.apply(); if (v) boSetWin.setOpen(true); else boSetWin.setOpen(false); } }
+        setOn: v => { boEnabled = v; try { localStorage.setItem(BO_ON_KEY, v ? '1' : '0'); } catch (e) {} if (boView.apply) boView.apply(); if (v) boSetWin.setOpen(true); else boSetWin.setOpen(false); } },
+      { id: 'exppace', icon: '📈', title: 'Tempo expienia', desc: 'Exp na godzinę z ruchomego okna (5–60 min), postęp poziomu, szacowany czas do następnego poziomu i podsumowanie sesji. Tylko odczyt danych z gry.', view: el('div'), action: () => { if (xpEnabled) xpWin.toggle(); },
+        settings: () => xpSetWin.toggle(),
+        isOn: () => xpEnabled,
+        setOn: v => { xpEnabled = v; try { localStorage.setItem(XP_ON_KEY, v ? '1' : '0'); } catch (e) {} if (v) xpWin.setOpen(true); else { xpWin.setOpen(false); xpSetWin.setOpen(false); } } }
     ];
 
     const WIN_KEY = 'gi_win_v1';
@@ -7320,13 +7383,14 @@
       if (panel.style.display === 'block' && typeof win.x === 'number') placePanel(win.x, win.y);
     });
 
-    document.body.append(btn, panel, imgSetWin.el, respWin.el, dropsWin.el, relogWin.el, respSetWin.el, dropsSetWin.el, relogSetWin.el, auraSetWin.el, haSetWin.el, chSetWin.el, lgSetWin.el, upSetWin.el, nkSetWin.el, kcWin.el, kcSetWin.el, rdWin.el, rdSetWin.el, qtWin.el, qtSetWin.el, ltSetWin.el, srWin.el, waWin.el, waSetWin.el, pmWin.el, pmSetWin.el, e2SetWin.el, ghSetWin.el, mbSetWin.el, boSetWin.el, ksWin.el, ksSetWin.el, pcSetWin.el, ifSetWin.el, bgSetWin.el, dmSetWin.el, flameSetWin.el, gtSetWin.el);
+    document.body.append(btn, panel, imgSetWin.el, respWin.el, dropsWin.el, relogWin.el, respSetWin.el, dropsSetWin.el, relogSetWin.el, auraSetWin.el, haSetWin.el, chSetWin.el, lgSetWin.el, upSetWin.el, nkSetWin.el, kcWin.el, kcSetWin.el, rdWin.el, rdSetWin.el, qtWin.el, qtSetWin.el, ltSetWin.el, srWin.el, waWin.el, waSetWin.el, pmWin.el, pmSetWin.el, xpWin.el, xpSetWin.el, e2SetWin.el, ghSetWin.el, mbSetWin.el, boSetWin.el, ksWin.el, ksSetWin.el, pcSetWin.el, ifSetWin.el, bgSetWin.el, dmSetWin.el, flameSetWin.el, gtSetWin.el);
     respWin.restore();
     if (rdEnabled) rdWin.restore();
     if (qtEnabled) qtWin.restore();
     if (srEnabled) srWin.restore();
     if (waEnabled) waWin.restore();
     if (pmEnabled) pmWin.restore();
+    if (xpEnabled) xpWin.restore();
     [e2View, ghView, mbView, boView].forEach(v => { try { if (v.apply) v.apply(); } catch (e) { /* */ } });
     applyResp();
     dropsWin.restore();
@@ -7362,7 +7426,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.178.4');
+    log('Załadowano v2.179.0');
   }
 
   let tries = 0;
