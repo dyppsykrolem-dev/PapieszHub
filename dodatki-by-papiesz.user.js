@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.138.0
+// @version      2.139.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -4028,6 +4028,124 @@
     ['cyber', 'Cyber neon', '🕹', 'linear-gradient(135deg,#00202a,#00e5ff,#ff00e5)', { fx: ['lightning', 'fireworks', 'rays', 'banner'], pal: 'neon', dur: 6, snd: 'fanfare', sound: true }],
     ['sakura', 'Sakura', '🌸', 'linear-gradient(160deg,#4a0a2a,#ff80ab,#ffd1dc)', { fx: ['confetti', 'stars', 'sparks', 'banner'], pal: 'rose', dur: 6, snd: 'chime', sound: true }]
   ];
+  const KC_ON_KEY = 'gi_kc_on_v1', KC_CFG_KEY = 'gi_kc_cfg_v1';
+  let kcEnabled = (() => { try { return localStorage.getItem(KC_ON_KEY) === '1'; } catch (e) { return false; } })();
+  // Licznik zabić i lootu: zlicza pokonanych przeciwników, łupy według rzadkości, złoto i doświadczenie (sesja, tempo na godzinę, top potworów, wykres)
+  function buildKillCounterView() {
+    const cfg = Object.assign({ gold: true, exp: true, drops: true, mobs: true, chart: true, radius: 7 }, readLS(KC_CFG_KEY, {}));
+    const saveCfg = () => writeLS(KC_CFG_KEY, cfg);
+    const fmtN = n => { n = Math.round(Number(n) || 0); return n >= 1e9 ? (n / 1e9).toFixed(2) + ' mld' : n >= 1e6 ? (n / 1e6).toFixed(2) + 'M' : n >= 1e4 ? (n / 1e3).toFixed(1) + 'k' : String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' '); };
+    const fmtT = s => { s = Math.max(0, Math.floor(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ':' : '') + String(m).padStart(2, '0') + ':' + String(x).padStart(2, '0'); };
+    const RK = [['n', 'Zwykli', '#b0bec5'], ['E', 'E', '#8bc34a'], ['E2', 'E2', '#ff9800'], ['E3', 'E3', '#ba68c8'], ['H', 'Herosi', '#c39bff'], ['T', 'Tytani', '#ef5350']];
+    const LR = [['n', 'Zwykłe', '#9e9e9e'], ['upg', 'Ulepszone', '#26c6da'], ['uni', 'Unikaty', '#ffd54f'], ['her', 'Heroiki', '#4fc3f7'], ['leg', 'Legendy', '#ff7a1a']];
+    const blank = () => ({ t0: Date.now(), pausedMs: 0, pauseAt: 0, kills: 0, by: {}, loot: {}, gold: 0, exp: 0, mobs: {}, drops: [], hist: {}, seen: [], day: { d: '', kills: 0, gold: 0, exp: 0 } });
+    let hid = 0, S = blank(), lastSave = 0;
+    const keyFor = id => 'gi_kc_s_v1_' + id;
+    const load = id => { const v = readLS(keyFor(id), null); return v && typeof v === 'object' ? Object.assign(blank(), v) : blank(); };
+    const save = () => { if (hid) writeLS(keyFor(hid), Object.assign({}, S, { seen: S.seen.slice(-300), drops: S.drops.slice(-30) })); };
+    const today = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
+    const activeSec = () => ((S.pauseAt || Date.now()) - S.t0 - (S.pausedMs || 0)) / 1000;
+    const dayRoll = () => { if (S.day.d !== today()) S.day = { d: today(), kills: 0, gold: 0, exp: 0 }; };
+    let prevNpcs = new Map(), fightSeen = false, lastFight = 0, mapId = null, lastPos = null, lastGold = null, lastExp = null, lastLvl = null, diagInfo = '';
+    const tagOf = d => { const wt = Number(d.wt) || 0; if (wt <= 0) return 'n'; const c = catByWt(wt); return TAG_BY_CAT[c] || 'n'; };
+    const isMob = d => d && d.nick && (d.type === 2 || d.type === 3 || Number(d.wt) >= 1 || d.grp);
+    const npcsNow = () => { const raw = safe(() => W.Engine.npcs.check(), null); if (!raw) return null; const m = new Map(); Object.entries(raw).forEach(([k, n]) => { const d = (n && n.d) ? n.d : n; if (isMob(d) && typeof d.x === 'number') m.set(k, { nick: d.nick, lvl: d.lvl || 0, wt: d.wt || 0, x: d.x, y: d.y, tag: tagOf(d) }); }); return m; };
+    const addKill = (n, now) => {
+      if (S.pauseAt) return; S.kills++; S.day.kills++; S.by[n.tag] = (S.by[n.tag] || 0) + 1;
+      const mk = n.nick; const r = S.mobs[mk] || (S.mobs[mk] = { k: 0, lvl: n.lvl, tag: n.tag }); r.k++; r.lvl = n.lvl || r.lvl;
+      const b = Math.floor(now / 60000); S.hist[b] = (S.hist[b] || 0) + 1; Object.keys(S.hist).forEach(k => { if (Number(k) < b - 70) delete S.hist[k]; });
+    };
+    const RARC = /(?:^|\s)t-(leg|her|uni)\w*/;
+    function lootNow() {
+      const out = [];
+      document.querySelectorAll('[class*="item-id-"]').forEach(node => {
+        if (node.closest('#gi-panel,.gi-float,[class*="tip" i]')) return;
+        const inLoot = !!node.closest('[class*="loot" i]'); if (!inLoot) return;
+        const id = idOf(node); if (!id) return; const d = itemData(id);
+        let r = '';
+        for (const c of [node, ...node.querySelectorAll('*')]) { const m = RARC.exec(String(c.className && c.className.baseVal != null ? c.className.baseVal : c.className || '') + ' ' + (c.getAttribute && c.getAttribute('data-item-type') || '')); if (m) { r = m[1]; break; } }
+        if (!r) { const m = /rarity=(unique|heroic|legendary|upgraded)/.exec(String((d && d.stat) || '')); if (m) r = { unique: 'uni', heroic: 'her', legendary: 'leg', upgraded: 'upg' }[m[1]]; }
+        out.push({ id: String(id), r: r || 'n', name: String((d && d.name) || 'Przedmiot') });
+      });
+      return out;
+    }
+    function tick() {
+      if (!kcEnabled) return;
+      const id = safe(() => W.Engine.hero.d.id, 0); if (!id) return;
+      if (id !== hid) { if (hid) save(); hid = id; S = load(id); prevNpcs = new Map(); lastGold = lastExp = lastLvl = null; }
+      dayRoll();
+      const now = Date.now(), h = safe(() => W.Engine.hero.d, null) || {};
+      const b = inBattle(); if (b) { fightSeen = true; lastFight = now; }
+      if (typeof h.x === 'number') lastPos = { x: h.x, y: h.y };
+      const mid = safe(() => W.Engine.map.d.id, null); if (mid !== mapId) { mapId = mid; prevNpcs = new Map(); fightSeen = false; }
+      if (!b) {
+        const cur = npcsNow();
+        if (cur) {
+          if (fightSeen && prevNpcs.size) {
+            const R = Math.max(2, Number(cfg.radius) || 7);
+            prevNpcs.forEach((n, k) => { if (cur.has(k)) return; if (lastPos && Math.max(Math.abs(n.x - lastPos.x), Math.abs(n.y - lastPos.y)) > R) return; addKill(n, now); });
+            fightSeen = false;
+          }
+          prevNpcs = cur;
+        }
+        if (typeof h.gold === 'number') { if (lastGold != null && h.gold > lastGold && now - lastFight < 25000 && cfg.gold && !S.pauseAt) { S.gold += h.gold - lastGold; S.day.gold += h.gold - lastGold; } lastGold = h.gold; }
+        if (typeof h.exp === 'number') { if (lastExp != null && lastLvl === h.lvl && h.exp > lastExp && now - lastFight < 25000 && cfg.exp && !S.pauseAt) { S.exp += h.exp - lastExp; S.day.exp += h.exp - lastExp; } lastExp = h.exp; lastLvl = h.lvl; }
+      }
+      const seen = new Set(S.seen); let nl = 0;
+      lootNow().forEach(x => { if (seen.has(x.id)) return; seen.add(x.id); S.seen.push(x.id); if (S.pauseAt) return; S.loot[x.r] = (S.loot[x.r] || 0) + 1; nl++; if (x.r !== 'n') S.drops.push({ n: x.name, r: x.r, t: now }); });
+      diagInfo = 'bohater ' + id + ', potwory na mapie: ' + prevNpcs.size + ', walka: ' + b + ', łupy: ' + nl;
+      if (now - lastSave > 5000) { lastSave = now; save(); }
+    }
+    setInterval(() => { try { tick(); } catch (e) { diagInfo = 'błąd: ' + e.message; } }, 600);
+
+    if (!document.getElementById('gi-kc-css')) { const st = document.createElement('style'); st.id = 'gi-kc-css'; st.textContent = `
+.gi-kc{font:12px/1.35 Arial,sans-serif;color:#dfe9ef;padding:8px;min-width:380px}
+.gi-kc .kc-g{display:grid;gap:6px}.gi-kc .kc-g4{grid-template-columns:repeat(4,1fr)}.gi-kc .kc-g3{grid-template-columns:repeat(3,1fr)}.gi-kc .kc-g5{grid-template-columns:repeat(5,1fr)}.gi-kc .kc-g6{grid-template-columns:repeat(6,1fr)}
+.gi-kc .kc-t{border:1px solid #2b6c8a;border-radius:7px;background:linear-gradient(160deg,#10293a,#0a1822);padding:6px 4px;text-align:center;min-width:0}
+.gi-kc .kc-t b{display:block;font-size:19px;line-height:1.15;font-variant-numeric:tabular-nums}.gi-kc .kc-t small{display:block;color:#8fb2c4;font-size:10px}.gi-kc .kc-t .l{font-size:10px;color:#9fc3d6}
+.gi-kc .kc-c{border:1px solid var(--c);border-radius:6px;background:linear-gradient(0deg,color-mix(in srgb,var(--c) 22%,#0a1118),#0a1118);padding:4px 2px;text-align:center}
+.gi-kc .kc-c b{display:block;font-size:15px;color:var(--c);font-variant-numeric:tabular-nums}.gi-kc .kc-c span{font-size:10px;color:#cfd8dc}
+.gi-kc h4{margin:8px 0 3px;font-size:11px;color:#8fb2c4;text-transform:uppercase;letter-spacing:.06em}
+.gi-kc .kc-d{display:flex;justify-content:space-between;gap:6px;padding:1px 4px;border-left:3px solid var(--c);margin:2px 0;background:#0d1a24}
+.gi-kc .kc-d span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--c)}.gi-kc .kc-d span:last-child{color:#78909c;font-size:10px;flex:none}
+.gi-kc .kc-m{position:relative;margin:2px 0;padding:1px 6px;background:#0d1a24;border-radius:3px;overflow:hidden}
+.gi-kc .kc-m i{position:absolute;left:0;top:0;bottom:0;background:color-mix(in srgb,var(--c) 38%,transparent);z-index:0}
+.gi-kc .kc-m span{position:relative;z-index:1;display:flex;justify-content:space-between}
+.gi-kc .kc-ch{display:flex;align-items:flex-end;gap:1px;height:34px;margin-top:2px}.gi-kc .kc-ch i{flex:1;background:linear-gradient(0deg,#1e88e5,#4fc3f7);min-height:1px;border-radius:1px 1px 0 0}
+.gi-kc .kc-b{display:flex;gap:6px;margin-top:8px}.gi-kc button{cursor:pointer}
+`; document.head.append(st); }
+    const root = el('div', { className: 'gi-kc' });
+    function render() {
+      if (!kcEnabled) return;
+      const sec = Math.max(1, activeSec()), hr = sec / 3600, nowM = Math.floor(Date.now() / 60000);
+      const tile = (ic, lab, val, sub) => el('div', { className: 'kc-t' }, el('div', { className: 'l', textContent: ic + ' ' + lab }), el('b', { textContent: val }), el('small', { textContent: sub || ' ' }));
+      const top = el('div', { className: 'kc-g kc-g4' }, tile('⚔', 'Zabici', fmtN(S.kills), fmtN(S.kills / hr) + ' / h'), tile('💰', 'Złoto', fmtN(S.gold), cfg.gold ? fmtN(S.gold / hr) + ' / h' : 'wyłączone'), tile('✨', 'Exp', fmtN(S.exp), cfg.exp ? fmtN(S.exp / hr) + ' / h' : 'wyłączone'), tile(S.pauseAt ? '⏸' : '⏱', 'Czas', fmtT(sec), 'od ' + new Date(S.t0).toTimeString().slice(0, 5)));
+      const ranks = el('div', { className: 'kc-g kc-g6' }, ...RK.map(([k, l, c]) => el('div', { className: 'kc-c', style: '--c:' + c }, el('b', { textContent: String(S.by[k] || 0) }), el('span', { textContent: l }))));
+      const loot = el('div', { className: 'kc-g kc-g5' }, ...LR.map(([k, l, c]) => el('div', { className: 'kc-c', style: '--c:' + c }, el('b', { textContent: String(S.loot[k] || 0) }), el('span', { textContent: l }))));
+      const parts = [top, el('h4', { textContent: 'Przeciwnicy' }), ranks, el('h4', { textContent: 'Łupy' }), loot];
+      if (cfg.drops) { parts.push(el('h4', { textContent: 'Ostatnie wartościowe dropy' })); const dr = S.drops.slice(-6).reverse(); parts.push(...(dr.length ? dr.map(d => el('div', { className: 'kc-d', style: '--c:' + ((LR.find(x => x[0] === d.r) || [])[2] || '#ddd') }, el('span', { textContent: d.n }), el('span', { textContent: fmtT((Date.now() - d.t) / 1000) + ' temu' }))) : [el('div', { style: 'color:#78909c;font-size:11px', textContent: 'Brak – unikaty, heroiki i legendy pojawią się tutaj.' })])); }
+      if (cfg.mobs) { parts.push(el('h4', { textContent: 'Najczęściej zabijani' })); const tm = Object.entries(S.mobs).sort((a, b) => b[1].k - a[1].k).slice(0, 5), mx = tm.length ? tm[0][1].k : 1; parts.push(...(tm.length ? tm.map(([nm, r]) => el('div', { className: 'kc-m', style: '--c:' + ((RK.find(x => x[0] === r.tag) || [])[2] || '#90a4ae') }, el('i', { style: 'width:' + Math.round(r.k / mx * 100) + '%' }), el('span', {}, el('span', { textContent: nm + (r.lvl ? ' (' + r.lvl + ')' : '') }), el('span', { textContent: String(r.k) })))) : [el('div', { style: 'color:#78909c;font-size:11px', textContent: 'Brak danych.' })])); }
+      if (cfg.chart) { parts.push(el('h4', { textContent: 'Zabici na minutę (ostatnie 30 min)' })); let mxh = 1; const vals = []; for (let i = 29; i >= 0; i--) { const v = S.hist[nowM - i] || 0; vals.push(v); mxh = Math.max(mxh, v); } parts.push(el('div', { className: 'kc-ch' }, ...vals.map(v => { const i = el('i'); i.style.height = Math.round(v / mxh * 100) + '%'; i.title = v + ''; return i; }))); }
+      const dy = S.day || {}; parts.push(el('div', { style: 'margin-top:6px;color:#78909c;font-size:10px', textContent: 'Dziś łącznie: ' + fmtN(dy.kills) + ' zabitych · ' + fmtN(dy.gold) + ' zł · ' + fmtN(dy.exp) + ' exp' }));
+      parts.push(el('div', { className: 'kc-b' },
+        el('button', { textContent: S.pauseAt ? '▶ Wznów' : '⏸ Pauza', onclick: () => { if (S.pauseAt) { S.pausedMs += Date.now() - S.pauseAt; S.pauseAt = 0; } else S.pauseAt = Date.now(); save(); render(); } }),
+        el('button', { textContent: '↺ Reset sesji', onclick: () => { if (!confirm('Wyzerować licznik tej sesji?')) return; const dd = S.day; S = blank(); S.day = dd; save(); render(); } }),
+        el('button', { textContent: '📋 Kopiuj', onclick: () => { const tx = `Sesja ${fmtT(sec)}: ${S.kills} zabitych (${fmtN(S.kills / hr)}/h), złoto ${fmtN(S.gold)} (${fmtN(S.gold / hr)}/h), exp ${fmtN(S.exp)} (${fmtN(S.exp / hr)}/h); unikaty ${S.loot.uni || 0}, heroiki ${S.loot.her || 0}, legendy ${S.loot.leg || 0}`; try { navigator.clipboard.writeText(tx); } catch (e) { /* */ } } })));
+      root.replaceChildren(...parts);
+    }
+    setInterval(() => { try { if (kcEnabled && root.isConnected) render(); } catch (e) { /* */ } }, 1000);
+    const mkC = (key, label) => { const c = isolate(el('input', { type: 'checkbox', checked: !!cfg[key] })); c.addEventListener('change', () => { cfg[key] = c.checked; saveCfg(); render(); }); return el('label', { style: 'display:block;margin:3px 0' }, c, ' ' + label); };
+    const rad = isolate(el('input', { type: 'number', min: 2, max: 20, value: cfg.radius, style: 'width:50px' })); rad.addEventListener('change', () => { cfg.radius = Math.max(2, Math.min(20, Number(rad.value) || 7)); saveCfg(); });
+    const out = isolate(el('textarea', { readOnly: true, rows: 3, style: 'width:100%;box-sizing:border-box;font-size:10px;display:none' }));
+    root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' },
+      el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Zlicza przeciwników znikających z mapy po walce, przedmioty z okna łupów oraz przyrost złota i doświadczenia. Dane osobno dla każdej postaci.'),
+      mkC('gold', 'Licz złoto z walk'), mkC('exp', 'Licz doświadczenie z walk'), mkC('drops', 'Pokazuj ostatnie dropy'), mkC('mobs', 'Pokazuj najczęściej zabijanych'), mkC('chart', 'Pokazuj wykres zabić'),
+      el('div', { style: 'margin-top:6px' }, 'Zasięg zabić od postaci (pól): ', rad),
+      el('button', { textContent: '🔍 Diagnoza', style: 'margin-top:8px', onclick: () => { out.value = diagInfo; out.style.display = 'block'; out.select(); } }), out);
+    root.apply = () => { if (kcEnabled) render(); };
+    root.render = render; render();
+    return root;
+  }
   const NK_ON_KEY = 'gi_nk_on_v1', NK_CFG_KEY = 'gi_nk_cfg_v1';
   let nkEnabled = (() => { try { return localStorage.getItem(NK_ON_KEY) === '1'; } catch (e) { return false; } })();
   // Nicki nad głowami: etykiety z nickiem (i poziomem) nad innymi graczami na mapie – czysto informacyjne, rysowane na własnej nakładce
@@ -5500,6 +5618,9 @@
     const chSetWin = mkSetWin('gi-ch-set', 'Ustawienia – Zmieniacz czatu', 'gi_win_chset_v1', chView.settingsBox || el('div'), 340);
     const pcView = safeView('Postacie gracza', buildPlayerCharsView);
     const pcSetWin = mkSetWin('gi-pc-set', 'Ustawienia – Postacie gracza', 'gi_win_pcset_v1', pcView.settingsBox || el('div'), 330);
+    const kcView = safeView('Licznik zabić i lootu', buildKillCounterView);
+    const kcWin = (() => { try { return makeFloatWindow({ id: 'gi-kc-win', title: 'Licznik zabić i lootu', key: 'gi_win_kc_v1', content: kcView, width: 440, top: 80, mini: true, autoSize: true }); } catch (err) { log('błąd okna licznika', err); return { el: el('div'), toggle() {}, restore() {}, setOpen() {} }; } })();
+    const kcSetWin = mkSetWin('gi-kc-set', 'Ustawienia – Licznik zabić i lootu', 'gi_win_kcset_v1', kcView.settingsBox || el('div'), 330);
     const nkView = safeView('Nicki nad głowami', buildNicksView);
     const nkSetWin = mkSetWin('gi-nk-set', 'Ustawienia – Nicki nad głowami', 'gi_win_nkset_v1', nkView.settingsBox || el('div'), 330);
     const upView = safeView('Podgląd ulepszania', buildUpgradeView);
@@ -5544,6 +5665,10 @@
         settings: () => lgSetWin.toggle(),
         isOn: () => lgEnabled,
         setOn: v => { lgEnabled = v; try { localStorage.setItem(LG_ON_KEY, v ? '1' : '0'); } catch (e) {} if (!v) lgSetWin.setOpen(false); } },
+      { id: 'kcnt', icon: '⚔', title: 'Licznik zabić i lootu', desc: 'Zlicza zabitych przeciwników (zwykli, E, E2, E3, herosi, tytani), łupy według rzadkości, złoto i doświadczenie. Pokazuje tempo na godzinę, ostatnie dropy, najczęściej zabijanych i wykres zabić na minutę.', view: el('div'), action: () => { if (kcEnabled) kcWin.toggle(); },
+        settings: () => kcSetWin.toggle(),
+        isOn: () => kcEnabled,
+        setOn: v => { kcEnabled = v; try { localStorage.setItem(KC_ON_KEY, v ? '1' : '0'); } catch (e) {} if (v) { kcWin.restore(); kcView.apply && kcView.apply(); } else { kcWin.setOpen(false); kcSetWin.setOpen(false); } } },
       { id: 'nicks', icon: '🏷', title: 'Nicki nad głowami', desc: 'Wyświetla nicki (i poziomy) innych graczy nad ich postaciami na mapie. Czysto informacyjny dodatek, rysowany na własnej nakładce.', view: el('div'), action: () => {},
         settings: () => nkSetWin.toggle(),
         isOn: () => nkEnabled,
@@ -5782,7 +5907,7 @@
       if (panel.style.display === 'block' && typeof win.x === 'number') placePanel(win.x, win.y);
     });
 
-    document.body.append(btn, panel, imgSetWin.el, respWin.el, dropsWin.el, relogWin.el, respSetWin.el, dropsSetWin.el, relogSetWin.el, auraSetWin.el, haSetWin.el, chSetWin.el, lgSetWin.el, upSetWin.el, nkSetWin.el, pcSetWin.el, ifSetWin.el, bgSetWin.el, dmSetWin.el, flameSetWin.el, gtSetWin.el);
+    document.body.append(btn, panel, imgSetWin.el, respWin.el, dropsWin.el, relogWin.el, respSetWin.el, dropsSetWin.el, relogSetWin.el, auraSetWin.el, haSetWin.el, chSetWin.el, lgSetWin.el, upSetWin.el, nkSetWin.el, kcWin.el, kcSetWin.el, pcSetWin.el, ifSetWin.el, bgSetWin.el, dmSetWin.el, flameSetWin.el, gtSetWin.el);
     respWin.restore();
     applyResp();
     dropsWin.restore();
@@ -5818,7 +5943,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.138.0');
+    log('Załadowano v2.139.0');
   }
 
   let tries = 0;
