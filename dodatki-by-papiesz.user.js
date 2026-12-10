@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.145.0
+// @version      2.146.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -4442,16 +4442,28 @@
     let samples = [], strat = '-';
     const parseChars = html => {
       const doc = new DOMParser().parseFromString(html, 'text/html'), out = [], seen = new Set(); samples = []; strat = '-';
-      const add = (nick, lvl, w) => { nick = String(nick || '').replace(/\s+/g, ' ').trim(); w = String(w || '').trim().toLowerCase().replace(/^#/, ''); if (!nick || nick.length > 40) return; const k = nick.toLowerCase() + '|' + w; if (seen.has(k)) return; seen.add(k); out.push({ nick, lvl: Number(lvl) || 0, world: w }); };
+      const PROFN = { w: 'Wojownik', m: 'Mag', p: 'Paladyn', h: 'Łowca', t: 'Tropiciel', b: 'Tancerz ostrzy' };
+      const profOf = r => {
+        if (!r || !r.getAttribute) return '';
+        let v = r.getAttribute('data-prof') || (r.querySelector('[data-prof]') || { getAttribute: () => '' }).getAttribute('data-prof') || ((r.querySelector('input[name="prof"]') || {}).value) || '';
+        v = String(v).trim().toLowerCase(); if (PROFN[v]) return v;
+        const tx = (r.textContent || '') + ' ' + (r.getAttribute('title') || '') + ' ' + [...r.querySelectorAll('[title],[alt]')].map(x => (x.getAttribute('title') || '') + ' ' + (x.getAttribute('alt') || '')).join(' ');
+        const names = [['Wojownik', 'w'], ['Mag', 'm'], ['Paladyn', 'p'], ['Łowca', 'h'], ['Lowca', 'h'], ['Tropiciel', 't'], ['Tancerz', 'b']];
+        for (const [n, k] of names) if (new RegExp('(^|[^A-Za-zĄ-ž])' + n, 'i').test(tx)) return k;
+        const im = /\/postacie\/[^'")]*?\/([a-z]*?)([wmphtb])([mk])\.gif/i.exec(r.innerHTML) || /\/noob\/([wmphtb])([mk])\.gif/i.exec(r.innerHTML);
+        if (im) return String(im[im.length - 2]).toLowerCase();
+        return '';
+      };
+      const add = (nick, lvl, w, pr) => { nick = String(nick || '').replace(/\s+/g, ' ').trim(); w = String(w || '').trim().toLowerCase().replace(/^#/, ''); if (!nick || nick.length > 40) return; const k = nick.toLowerCase() + '|' + w; if (seen.has(k)) return; seen.add(k); out.push({ nick, lvl: Number(lvl) || 0, world: w, prof: pr || '' }); };
       const lvlOf = r => { const dl = r.getAttribute && (r.getAttribute('data-lvl') || (r.querySelector('[data-lvl]') || { getAttribute: () => '' }).getAttribute('data-lvl')); if (dl && /^\d{1,3}$/.test(dl)) return dl; const e = r.querySelector('[class*="lvl" i],[class*="level" i]'); let m = e && /\d{1,3}/.exec(e.textContent); if (m) return m[0]; m = /(\d{1,3})\s*(?:lvl|lv|poz|p\.)/i.exec(r.textContent); return m ? m[1] : 0; };
       const nickOf = r => { const dn = r.getAttribute('data-nick') || (r.querySelector('[data-nick]') || { getAttribute: () => '' }).getAttribute('data-nick'); if (dn) return dn; const hi = r.querySelector('input[name="nick"]'); if (hi && hi.value) return hi.value; const e = r.querySelector('[class*="nick" i],[class*="name" i],b,strong'); return r.getAttribute('data-nick') || (e && e.textContent) || (r.textContent || '').trim().split('\n')[0]; };
       const A = doc.querySelectorAll('[data-world],[id^="char_"],[data-nick],[data-char-nick]');
       // profil zawiera też listę postaci zalogowanego użytkownika (bez „#” w nazwie świata) – postacie właściciela profilu mają świat z „#”
       const Ah = [...A].filter(n => /^#/.test(n.getAttribute('data-world') || '')), AL = Ah.length ? Ah : [...A];
-      AL.forEach(n => { const w = n.getAttribute('data-world') || ((/char_\d+,(\w+)/.exec(n.id || '') || [])[1]); add(nickOf(n), lvlOf(n), w); if (samples.length < 3) samples.push(n.outerHTML.slice(0, 450)); });
+      AL.forEach(n => { const w = n.getAttribute('data-world') || ((/char_\d+,(\w+)/.exec(n.id || '') || [])[1]); add(nickOf(n), lvlOf(n), w, profOf(n)); if (samples.length < 3) samples.push(n.outerHTML.slice(0, 900)); });
       if (out.length) strat = 'A';
-      if (!out.length) { doc.querySelectorAll('a[href*="char_"]').forEach(n => { const m = /char_\d+,(\w+)/.exec(n.getAttribute('href') || ''); const par = n.closest('li,tr,div') || n; add(n.textContent, lvlOf(par), m && m[1]); if (samples.length < 3) samples.push(par.outerHTML.slice(0, 450)); }); if (out.length) strat = 'B'; }
-      if (!out.length) { doc.querySelectorAll('.inside_char_stats').forEach(n => { const bs = n.querySelectorAll('b'); if (bs.length) add(bs[0].textContent, lvlOf(n), bs[bs.length - 1].textContent); if (samples.length < 3) samples.push(n.outerHTML.slice(0, 450)); }); if (out.length) strat = 'C(panel – możliwe, że to Twoje postacie)'; }
+      if (!out.length) { doc.querySelectorAll('a[href*="char_"]').forEach(n => { const m = /char_\d+,(\w+)/.exec(n.getAttribute('href') || ''); const par = n.closest('li,tr,div') || n; add(n.textContent, lvlOf(par), m && m[1], profOf(par)); if (samples.length < 3) samples.push(par.outerHTML.slice(0, 450)); }); if (out.length) strat = 'B'; }
+      if (!out.length) { doc.querySelectorAll('.inside_char_stats').forEach(n => { const bs = n.querySelectorAll('b'); if (bs.length) add(bs[0].textContent, lvlOf(n), bs[bs.length - 1].textContent, profOf(n)); if (samples.length < 3) samples.push(n.outerHTML.slice(0, 450)); }); if (out.length) strat = 'C(panel – możliwe, że to Twoje postacie)'; }
       return out;
     };
     const queue = []; let busy = false;
@@ -4465,6 +4477,7 @@
       busy = false;
     };
     const need = acc => { const c = cache.get(acc); if (c && Date.now() - c.t < cfg.ttl * 60000) return c; if (!c || Date.now() - c.t >= cfg.ttl * 60000) { if (!queue.includes(acc) && !(c && c.loading)) { cache.set(acc, Object.assign({ t: 0, chars: [], loading: true }, c && c.chars ? { chars: c.chars } : {})); queue.push(acc); pump(); } } return cache.get(acc); };
+    const PROFN2 = { w: 'Wojownik', m: 'Mag', p: 'Paladyn', h: 'Łowca', t: 'Tropiciel', b: 'Tancerz ostrzy' };
     const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const render = (p, acc) => {
       if (!acc) return '<div class="uh"><span>Postacie gracza</span></div><div class="nt">Gra nie podaje ID konta tego gracza – użyj diagnostyki w ustawieniach dodatku.</div>';
@@ -4476,7 +4489,7 @@
       if (hacc && hacc !== acc) { const o = need(hacc); if (o.loading && !o.chars.length) return h + '<div class="nt">Wczytuję profil…</div>'; const mine = new Set(o.chars.map(x => x.nick.toLowerCase() + '|' + x.world)); list = list.filter(x => !mine.has(x.nick.toLowerCase() + '|' + x.world)); }
       if (cfg.sameWorld) list = list.filter(x => !x.world || x.world === world);
       list.sort((a, b) => b.lvl - a.lvl); if (!list.length) return h + '<div class="nt">Brak innych postaci na tym świecie.</div>';
-      list.slice(0, cfg.max).forEach(x => { h += '<div class="ln"><span' + (x.nick.toLowerCase() === String(p.nick).toLowerCase() ? ' style="color:#ffb74d"' : '') + '>' + esc(x.nick) + (!cfg.sameWorld && x.world ? ' <i style="color:#777">(' + esc(x.world) + ')</i>' : '') + '</span><b>' + (x.lvl ? x.lvl + ' lvl' : '') + '</b></div>'; });
+      list.slice(0, cfg.max).forEach(x => { h += '<div class="ln"><span' + (x.nick.toLowerCase() === String(p.nick).toLowerCase() ? ' style="color:#ffb74d"' : '') + '>' + esc(x.nick) + (!cfg.sameWorld && x.world ? ' <i style="color:#777">(' + esc(x.world) + ')</i>' : '') + '</span><b>' + (x.prof && PROFN2[x.prof] ? '<i style="color:#9ad;font-weight:normal">' + PROFN2[x.prof] + '</i> ' : '') + (x.lvl ? x.lvl + ' lvl' : '') + '</b></div>'; });
       if (list.length > cfg.max) h += '<div class="nt">…i ' + (list.length - cfg.max) + ' więcej</div>';
       return h;
     };
