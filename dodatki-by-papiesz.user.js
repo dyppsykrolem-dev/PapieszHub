@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.169.0
+// @version      2.170.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -4531,6 +4531,7 @@
   // Łupy bossów na mapie: ikonka nad E2/E3/herosem/tytanem/kolosem; po kliknięciu lista zdobyczy z MargoWorld.
   // Dla bossów z Minutnika, których nie ma na mapie, przygaszona ikonka stoi w miejscu respawnu z MargoWorld.
   function buildLootView() {
+    const LT_SEEN_KEY = 'gi_lt_seen_v1'; let seenStore = readLS(LT_SEEN_KEY, {}); if (!seenStore || typeof seenStore !== 'object') seenStore = {}; let lastSaveSeen = 0;
     const cfg = Object.assign({ E: false, E2: true, E3: true, H: true, T: true, K: true, ghosts: true, size: 24 }, readLS(LT_CFG_KEY, {}));
     const save = () => writeLS(LT_CFG_KEY, cfg);
     const TC = { E: '#8bc34a', E2: '#ff9800', E3: '#ba68c8', H: '#c39bff', T: '#ef5350', K: '#ff5252' };
@@ -4563,12 +4564,25 @@
       });
       live = lv;
       const gh = [];
+      // pamięć bossów widzianych na tej mapie: po zabiciu zostaje przygaszona ikonka w miejscu respawnu
+      let SS = seenStore; const mk0 = normName(mapName);
+      if (mk0) {
+        const sm = SS[mk0] || (SS[mk0] = {}); let chg = false;
+        lv.forEach(o => { const key = normName(o.nick) + '|' + o.lvl, p0 = sm[key]; if (!p0 || p0.x !== o.x || p0.y !== o.y) { sm[key] = { nick: o.nick, lvl: o.lvl, tag: o.tag, x: o.x, y: o.y }; chg = true; } });
+        if (chg) { const ks = Object.keys(sm); if (ks.length > 40) delete sm[ks[0]]; const mk = Object.keys(SS); if (mk.length > 60) delete SS[mk[0]]; if (performance.now() - lastSaveSeen > 4000) { lastSaveSeen = performance.now(); writeLS(LT_SEEN_KEY, SS); } }
+        if (cfg.ghosts) Object.keys(sm).forEach(key => {
+          const q = sm[key]; if (cfg[q.tag] === false || lv.some(o => normName(o.nick) + '|' + o.lvl === key)) return;
+          const f = need(getInfo(q.nick, q.lvl)), sp = (f.st === 'ok' && f.data && f.data.spots) ? f.data.spots.filter(z => normName(z.map) === mk0) : [];
+          if (sp.length) sp.forEach((z, i) => gh.push({ k: 'G' + f.k + i, nick: q.nick, lvl: q.lvl, tag: q.tag, x: z.x, y: z.y, ghost: true }));
+          else gh.push({ k: 'G' + f.k + 's', nick: q.nick, lvl: q.lvl, tag: q.tag, x: q.x, y: q.y, ghost: true });
+        });
+      }
       if (cfg.ghosts) {
         const ent = readLS(RESP_KEY, []) || [];
         ent.forEach(e => {
           if (!e || e.kind === 'death' || e.hidden || !e.name || normName(e.map) !== normName(mapName)) return;
           const tag = TAG_BY_CAT[catByWt(e.wt || 0)] || ''; if (!tag || cfg[tag] === false) return;
-          if (live.some(o => normName(o.nick) === normName(e.name))) return;
+          if (live.some(o => normName(o.nick) === normName(e.name)) || gh.some(g => normName(g.nick) === normName(e.name))) return;
           const f = need(getInfo(e.name, e.lvl));
           if (f.st === 'ok' && f.data && f.data.spots) f.data.spots.filter(sp => normName(sp.map) === normName(mapName)).forEach((sp, i) => gh.push({ k: 'G' + f.k + i, nick: e.name, lvl: e.lvl, tag, x: sp.x, y: sp.y, ghost: true }));
         });
@@ -6675,7 +6689,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.169.0');
+    log('Załadowano v2.170.0');
   }
 
   let tries = 0;
