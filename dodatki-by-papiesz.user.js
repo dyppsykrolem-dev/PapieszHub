@@ -6219,7 +6219,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.143.0');
+    log('Załadowano v2.148.0');
   }
 
   let tries = 0;
