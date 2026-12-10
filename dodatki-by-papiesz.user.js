@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.151.0
+// @version      2.152.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -2899,9 +2899,12 @@
     let thinTimer = 0;
     const THIN_SKIP = /scroll|bar|progress|slider|handle|track|thumb|cursor|resize|hp|exp|timer|cooldown|loader/i;
     const RIDDLE_RE = /zagadk|riddle|puzzle/i;
+    // małe okna potwierdzeń/komunikatów (np. „Wylogowywanie”, „Anuluj”) zostawiamy w oryginalnym wyglądzie – przefarbowane wyglądały źle
+    const POP_RE = /wylogowywani|przelogowan|czy na pewno|potwierd|anuluj|komunikat/i;
+    const isPopupWin = w => { try { if (!w.offsetWidth || w.offsetWidth > 480) return false; const t = (w.textContent || '').replace(/\s+/g, ' ').trim(); return t.length < 260 && POP_RE.test(t); } catch (e) { return false; } };
     function thinScan() {
       const root = document.querySelector('.interface-layer.layer') || document.body, mark = new Set();
-      const riddle = [...document.querySelectorAll('.border-window')].filter(w => RIDDLE_RE.test(((w.querySelector('.header-label,.header-label-positioner,.text') || {}).textContent || '') + ' ' + (w.className || '')));
+      const riddle = [...document.querySelectorAll('.border-window')].filter(w => RIDDLE_RE.test(((w.querySelector('.header-label,.header-label-positioner,.text') || {}).textContent || '') + ' ' + (w.className || '')) || isPopupWin(w));
       const inRiddle = n => riddle.some(w => w.contains(n));
       document.querySelectorAll('[data-gi-rd]').forEach(w => { if (!riddle.includes(w)) w.removeAttribute('data-gi-rd'); }); riddle.forEach(w => w.setAttribute('data-gi-rd', '1'));
       root.querySelectorAll('*').forEach(n => {
@@ -6256,7 +6259,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.151.0');
+    log('Załadowano v2.152.0');
   }
 
   let tries = 0;
