@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.175.0
+// @version      2.175.1
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -362,16 +362,21 @@
     doc.querySelectorAll('a[href*="/world/view/"]').forEach(a => {
       if (hs && (hs.compareDocumentPosition(a) & 4)) return;
       let c = a;
-      for (let i = 0; i < 3 && c; i++) { let nn = c.nextSibling, txt = ''; while (nn && txt.length < 14) { txt += nn.textContent || ''; nn = nn.nextSibling; } const mm = /^\s*:?\s*\((\d{1,3})\s*[,;]\s*(\d{1,3})\)/.exec(txt); if (mm) { spots.push({ map: (a.textContent || '').replace(/\s+/g, ' ').trim(), x: Number(mm[1]), y: Number(mm[2]) }); break; } c = c.parentElement; }
+      for (let i = 0; i < 3 && c; i++) {
+        let nn = c.nextSibling, txt = '';
+        while (nn && txt.length < 300) { if (nn.nodeType === 1 && nn.querySelector && (nn.matches('a[href*="/world/view/"]') || nn.querySelector('a[href*="/world/view/"]'))) break; txt += nn.textContent || ''; nn = nn.nextSibling; }
+        if (/^\s*:?\s*\(\s*\d{1,3}\s*[,;]\s*\d{1,3}\s*\)/.test(txt)) { const re = /\(\s*(\d{1,3})\s*[,;]\s*(\d{1,3})\s*\)/g, nm = (a.textContent || '').replace(/\s+/g, ' ').trim(); let mm, lastEnd = -1; while ((mm = re.exec(txt))) { if (lastEnd >= 0 && /[^\s,;]/.test(txt.slice(lastEnd, mm.index))) break; spots.push({ map: nm, x: Number(mm[1]), y: Number(mm[2]) }); lastEnd = re.lastIndex; } break; }
+        c = c.parentElement;
+      }
     });
     const h1 = doc.querySelector('h1');
     const title = h1 ? (h1.textContent || '').replace(/\s*\(\d+\s*lvl\)\s*/i, ' ').replace(/\s+/g, ' ').trim() : '';
-    return { title, respawn: rm ? rm[1].trim() : '', groups, spots, v: 2 };
+    return { title, respawn: rm ? rm[1].trim() : '', groups, spots, v: 3 };
   }
 
   async function mwNpc(m) {
     const key = 'mw' + m.id, c = dropCache[key];
-    if (c && c.data && c.data.v === 2 && Date.now() - c.t < DROP_TTL) return c.data;
+    if (c && c.data && c.data.v === 3 && Date.now() - c.t < DROP_TTL) return c.data;
     const data = parseMwNpc(await httpGet(m.url));
     if (data.groups.some(g => g.items.length)) { dropCache[key] = { t: Date.now(), data }; saveDropCache(); }
     return data;
@@ -4575,7 +4580,7 @@
           if (list.length) { idx = { t: Date.now(), list }; writeLS('gi_lt_heroes_v1', idx); }
         }
         if (idx && idx.list) for (const h of idx.list) {
-          const c = dropCache['mw' + h.id], cached = !!(c && c.data && c.data.v === 2 && Date.now() - c.t < DROP_TTL);
+          const c = dropCache['mw' + h.id], cached = !!(c && c.data && c.data.v === 3 && Date.now() - c.t < DROP_TTL);
           try { const d = await mwNpc(h); heroData.set(h.id, { h, d }); } catch (e) { /* */ }
           if (!cached) await new Promise(r => setTimeout(r, 1200));
         }
@@ -4618,6 +4623,7 @@
         });
       }
       if (cfg.ghosts && cfg.H !== false) {
+        if (!heroSt) { heroSt = 'run'; heroPump(); }
         const mn = normName(mapName);
         heroData.forEach(({ h: hh, d }) => {
           const sp = (d && d.spots ? d.spots : []).filter(z => normName(z.map) === mn); if (!sp.length) return;
@@ -6824,7 +6830,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.175.0');
+    log('Załadowano v2.175.1');
   }
 
   let tries = 0;
