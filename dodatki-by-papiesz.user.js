@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.165.0
+// @version      2.166.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -4387,7 +4387,7 @@
   let qtEnabled = (() => { try { return localStorage.getItem(QT_ON_KEY) === '1'; } catch (e) { return false; } })();
   // Podgląd questów: lista questów do wyboru i pasek postępu (np. 50/100 = 50%). Dane z Engine / okna gry (tylko odczyt).
   function buildQuestView() {
-    const cfg = Object.assign({ sel: '', all: false, onlyOpen: true }, readLS(QT_CFG_KEY, {}));
+    const cfg = Object.assign({ sel: '', all: false, onlyOpen: true, scale: 0.75 }, readLS(QT_CFG_KEY, {}));
     const save = () => writeLS(QT_CFG_KEY, cfg);
     const CUR = ['cur', 'current', 'count', 'have', 'progress', 'done', 'val', 'value', 'now', 'killed', 'collected', 'c'];
     const MAX = ['max', 'need', 'needed', 'required', 'goal', 'total', 'target', 'all', 'amount', 'limit', 'm'];
@@ -4470,9 +4470,9 @@
       const w = q.objs.filter(o => o.max); if (!w.length) return q.finished ? 100 : (q.objs.length && q.objs.every(o => o.done) ? 100 : null);
       const c = w.reduce((a, o) => a + Math.min(o.cur || 0, o.max), 0), m = w.reduce((a, o) => a + o.max, 0); return m ? Math.round(c / m * 100) : null;
     };
-    const selEl = isolate(el('select', { style: 'width:100%' }));
+    const selEl = isolate(el('select', { style: 'width:100%;font-size:12px !important;padding:2px 4px !important;height:24px;box-sizing:border-box' }));
     const body = el('div', { style: 'margin-top:6px' });
-    const root = el('div', { style: 'padding:6px;font-size:12px;min-width:240px' }, selEl, body);
+    const root = el('div', { style: 'padding:4px;font-size:12px;min-width:200px;zoom:' + cfg.scale }, selEl, body);
     let sigL = '', cache = [];
     const bar = (pct, label, big) => {
       const fill = el('div', { style: 'height:100%;border-radius:inherit;width:' + (pct == null ? 0 : Math.max(0, Math.min(100, pct))) + '%;background:linear-gradient(90deg,var(--qt-a,#2e7d32),var(--qt-b,#9be15d))' });
@@ -4510,7 +4510,7 @@
       out.value = JSON.stringify(info, null, 1); out.style.display = 'block'; out.select(); try { navigator.clipboard.writeText(out.value); } catch (e) { /* */ }
     } });
     const mkB = (k, label) => { const c = isolate(el('input', { type: 'checkbox', checked: !!cfg[k] })); c.addEventListener('change', () => { cfg[k] = c.checked; save(); sigL = ''; }); return el('label', { style: 'display:block;margin:3px 0' }, c, ' ' + label); };
-    root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' }, el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Pokazuje postęp wybranego questa w procentach i liczbach (np. 50/100 zabitych = 50%). Dane czyta z gry (tylko odczyt). Jeśli lista jest pusta albo postęp się nie zgadza, użyj diagnostyki i wklej wynik.'), mkB('onlyOpen', 'Ukryj ukończone questy'), el('div', { style: 'margin-top:8px' }, diag), out);
+    root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' }, el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Pokazuje postęp wybranego questa w procentach i liczbach (np. 50/100 zabitych = 50%). Dane czyta z gry (tylko odczyt). Jeśli lista jest pusta albo postęp się nie zgadza, użyj diagnostyki i wklej wynik.'), mkB('onlyOpen', 'Ukryj ukończone questy'), (() => { const v = el('span', { textContent: Math.round(cfg.scale * 100) + '%', style: 'color:#90a4ae;margin-left:6px' }), i = isolate(el('input', { type: 'range', min: 0.5, max: 1.4, step: 0.05, value: cfg.scale, style: 'width:100%' })); i.addEventListener('input', () => { cfg.scale = Number(i.value); v.textContent = Math.round(cfg.scale * 100) + '%'; root.style.zoom = String(cfg.scale); save(); }); return el('div', { style: 'margin:6px 0' }, el('div', {}, 'Rozmiar okna', v), i); })(), el('div', { style: 'margin-top:8px' }, diag), out);
     return root;
   }
   function buildKillCounterView() {
@@ -6488,7 +6488,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.165.0');
+    log('Załadowano v2.166.0');
   }
 
   let tries = 0;
