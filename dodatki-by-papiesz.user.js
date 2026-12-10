@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.180.4
+// @version      2.181.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -82,6 +82,8 @@
   }
   // Śledzenie kamery po stałych obiektach: sprite'y kilku pobliskich NPC-ów są rysowane dokładnie tam, gdzie kamera jest w tej klatce.
   // Różnica (faktyczna pozycja − pozycja liczona z bohatera) po odjęciu wolnozmiennej średniej to drgania, które odejmujemy od markerów respawnów.
+  // Dokładna kamera gry: Engine.map.offset = [px, py]; środek kafla (x,y) leży na ekranie w (x*32+16−off[0], (y+1)*32−off[1]) (u dołu kafla).
+  function camOff() { try { const o = W.Engine.map.offset; if (o && isFinite(o[0]) && isFinite(o[1])) return o; } catch (e) { /* */ } return null; }
   const CAM = { refs: new Map(), t: 0, fT: -1, j: { dx: 0, dy: 0 } };
   function camJitter(an, rx, ry) {
     const now = performance.now();
@@ -4861,11 +4863,12 @@
       const sc = rc.width / ((hb && hb.cw) || (dom.gc && dom.gc.width) || rc.width);
       let rx = Number(hero.rx), ry = Number(hero.ry); if (!(rx > 0 && ry > 0) || Math.abs(rx - hd.x) > 2) { if (rx > 0 && Math.abs(rx / 32 - hd.x) <= 2) { rx /= 32; ry /= 32; } else { rx = hd.x; ry = hd.y; } }
       const an = hb ? heroAnchor(hb, rx, ry) : null; const hx = an ? rc.left + an.x * sc : rc.left + rc.width / 2, hfy = an ? rc.top + an.y * sc : rc.top + rc.height / 2 + 24 * sc;
-      const half = Math.round(cfg.size * 1.35) / 2, jt = an ? camJitter(an, rx, ry) : { dx: 0, dy: 0 };
+      const co = camOff(), half = Math.round(cfg.size * 1.35) / 2, jt = (an && !co) ? camJitter(an, rx, ry) : { dx: 0, dy: 0 };
       CAM.dbg = { jx: Math.round(jt.dx * 10) / 10, jy: Math.round(jt.dy * 10) / 10, fresh: CAM.c, refs: CAM.nr, ax: an && an.x, ay: an && an.y };
       wraps.forEach(f => {
         const o = f.o; let x, y, vis = true;
-        if (o.ghost) { const gu = (an ? an.x : (hx - rc.left) / sc) + jt.dx, gv = (an ? an.y : (hfy - rc.top) / sc) + jt.dy; x = rc.left + Math.round(gu + (o.x - rx) * 32) * sc; y = rc.top + Math.round(gv + (o.y - ry - 0.5) * 32) * sc - 10; }
+        if (o.ghost && co) { x = rc.left + Math.round(o.x * 32 + 16 - co[0]) * sc; y = rc.top + (Math.round((o.y + 1) * 32 - co[1]) - 16) * sc - 10; }
+        else if (o.ghost) { const gu = (an ? an.x : (hx - rc.left) / sc) + jt.dx, gv = (an ? an.y : (hfy - rc.top) / sc) + jt.dy; x = rc.left + Math.round(gu + (o.x - rx) * 32) * sc; y = rc.top + Math.round(gv + (o.y - ry - 0.5) * 32) * sc - 10; }
         else { const nb = NPCB.get(o.k); if (!nb || nowT - nb.t > 300) { x = hx + (o.x - rx) * 32 * sc; y = hfy + (o.y - ry - 0.5) * 32 * sc - 28 * sc; } else { x = rc.left + nb.b.x * sc; y = rc.top + nb.b.top * sc - 8; } }
         if (vis && (x < rc.left || x > rc.right || y < rc.top || y > rc.bottom)) vis = false;
         if (!vis) { if (f.hid !== 1) { f.hid = 1; f.b.style.display = 'none'; if (f.s) f.s.style.display = 'none'; } return; }
@@ -4876,7 +4879,7 @@
             const sk = cfg.echoA + '|' + cfg.echoB; if (f.ss !== sk) { f.ss = sk; f.s.style.opacity = cfg.echoA; f.s.style.filter = 'grayscale(1) brightness(' + cfg.echoB / 100 + ')'; }
             let w = f.s.naturalWidth * sc, h = f.s.naturalHeight * sc;
             if (o.mw) { const m = 56 * sc / Math.max(w, h); w *= m; h *= m; }
-            const bot = rc.top + Math.round(((an ? an.y : (hfy - rc.top) / sc) + jt.dy + (o.y - ry) * 32)) * sc + 4 * sc;
+            const bot = co ? rc.top + Math.round((o.y + 1) * 32 - co[1]) * sc + 4 * sc : rc.top + Math.round(((an ? an.y : (hfy - rc.top) / sc) + jt.dy + (o.y - ry) * 32)) * sc + 4 * sc;
             f.s.style.width = w.toFixed(1) + 'px'; f.s.style.height = h.toFixed(1) + 'px'; f.s.style.display = ''; f.s.style.transform = 'translate(' + (x - w / 2).toFixed(1) + 'px,' + (bot - h).toFixed(1) + 'px)';
             y = Math.min(y, bot - h - half - 1);
           } else if (f.s) f.s.style.display = 'none';
@@ -5139,7 +5142,7 @@
       let rx = Number(hero.rx), ry = Number(hero.ry); if (!(rx > 0 && ry > 0) || Math.abs(rx - hd.x) > 2) { if (rx > 0 && Math.abs(rx / 32 - hd.x) <= 2) { rx /= 32; ry /= 32; } else { rx = hd.x; ry = hd.y; } }
       const an = hb ? heroAnchor(hb, rx, ry) : null, hx = an ? an.x * sc : rc.width / 2, hfy = an ? an.y * sc : rc.height / 2 + 24 * sc;
       const tile = 32 * sc, ux = an ? an.x : rc.width / 2 / sc, uy = an ? an.y : (rc.height / 2 + 24 * sc) / sc;
-      const tx = n => Math.round(ux + (n.x - rx) * 32) * sc, tb = n => Math.round(uy + (n.y - ry) * 32) * sc;
+      const co = camOff(), tx = n => co ? Math.round(n.x * 32 + 16 - co[0]) * sc : Math.round(ux + (n.x - rx) * 32) * sc, tb = n => co ? Math.round((n.y + 1) * 32 - co[1]) * sc : Math.round(uy + (n.y - ry) * 32) * sc;
       const g = { sc, tile, now, w: wpx, h: hpx,
         tileRect: n => { const bx = boxes.get(String(n.id)); if (bx && bx.b.img && now - bx.t < 90) { const b = bx.b; return { x: Math.round(b.l) * sc + b.w * sc / 2 - tile / 2, y: Math.round(b.t) * sc + b.h * sc - tile + 4 * sc, w: tile, h: tile }; } return { x: tx(n) - tile / 2, y: tb(n) - tile, w: tile, h: tile }; },
         rectOf: n => { const bx = boxes.get(String(n.id)); if (bx && bx.b.img && now - bx.t < 90) return { x: Math.round(bx.b.l) * sc, y: Math.round(bx.b.t) * sc, w: bx.b.w * sc, h: bx.b.h * sc }; if (bx && now - bx.t < 600) { const h = Math.max(tile, (bx.b.bot - bx.b.top) * sc), w = Math.max(tile, h * 0.7), bot = tb(n) + 4 * sc; return { x: tx(n) - w / 2, y: bot - h, w, h }; } return { x: tx(n) - tile / 2, y: tb(n) - tile, w: tile, h: tile }; } };
@@ -7473,7 +7476,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.180.4');
+    log('Załadowano v2.181.0');
   }
 
   let tries = 0;
