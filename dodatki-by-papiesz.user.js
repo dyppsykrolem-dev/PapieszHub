@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.156.0
+// @version      2.157.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -5986,10 +5986,6 @@
         settings: () => ksSetWin.toggle(),
         isOn: () => ksEnabled,
         setOn: v => { ksEnabled = v; try { localStorage.setItem(KS_ON_KEY, v ? '1' : '0'); } catch (e) {} if (v) { ksWin.setOpen(true); ksView.apply && ksView.apply(); } else { ksWin.setOpen(false); ksSetWin.setOpen(false); } } },
-      { id: 'radar', icon: '📡', title: 'Radar bossów', desc: 'Okno z elitami, herosami i tytanami na obecnej mapie: ranga, poziom, odległość w krokach i strzałka kierunku od Twojej postaci. Tylko informacja, nic nie robi za Ciebie.', view: el('div'), action: () => { if (rdEnabled) rdWin.toggle(); },
-        settings: () => rdSetWin.toggle(),
-        isOn: () => rdEnabled,
-        setOn: v => { rdEnabled = v; try { localStorage.setItem(RD_ON_KEY, v ? '1' : '0'); } catch (e) {} if (v) { rdWin.setOpen(true); } else { rdWin.setOpen(false); rdSetWin.setOpen(false); } } },
       { id: 'kcnt', icon: '⚔', title: 'Licznik zabić i lootu', desc: 'Zlicza zabitych przeciwników (zwykli, E, E2, E3, herosi, tytani), łupy według rzadkości, złoto i doświadczenie. Pokazuje tempo na godzinę, ostatnie dropy, najczęściej zabijanych i wykres zabić na minutę.', view: el('div'), action: () => { if (kcEnabled) kcWin.toggle(); },
         settings: () => kcSetWin.toggle(),
         isOn: () => kcEnabled,
@@ -6029,7 +6025,11 @@
       { id: 'relog', icon: '👥', title: 'Przelogowanie', desc: 'Własny pasek postaci z outfitami, nickiem i poziomem. Klik (lub dwuklik) przełącza postać. Można filtrować po świecie, ustawić liczbę rzędów i tryb „ultra clear” (same outfity).', view: el('div'), action: () => { if (relogEnabled) relogWin.toggle(); },
         settings: () => relogSetWin.toggle(),
         isOn: () => relogEnabled,
-        setOn: v => { relogEnabled = v; try { localStorage.setItem(RELOG_ON_KEY, v ? '1' : '0'); } catch (e) {} applyRelog(); } }
+        setOn: v => { relogEnabled = v; try { localStorage.setItem(RELOG_ON_KEY, v ? '1' : '0'); } catch (e) {} applyRelog(); } },
+      { id: 'radar', icon: '📡', title: 'Radar bossów', desc: 'Okno z elitami, herosami i tytanami na obecnej mapie: ranga, poziom, odległość w krokach i strzałka kierunku od Twojej postaci. Tylko informacja, nic nie robi za Ciebie.', view: el('div'), action: () => { if (rdEnabled) rdWin.toggle(); },
+        settings: () => rdSetWin.toggle(),
+        isOn: () => rdEnabled,
+        setOn: v => { rdEnabled = v; try { localStorage.setItem(RD_ON_KEY, v ? '1' : '0'); } catch (e) {} if (v) { rdWin.setOpen(true); } else { rdWin.setOpen(false); rdSetWin.setOpen(false); } } }
     ];
 
     const WIN_KEY = 'gi_win_v1';
@@ -6269,7 +6269,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.156.0');
+    log('Załadowano v2.157.0');
   }
 
   let tries = 0;
