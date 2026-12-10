@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.150.0
+// @version      2.151.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -2396,7 +2396,7 @@
   function buildGameThemeView() {
     const root = el('div');
     const box = el('div');
-    const PRE = [['lod', 'Lodowy', 205, 55], ['szkarlat', 'Szkarłat', 2, 60], ['las', 'Leśny', 130, 45], ['fiolet', 'Fiolet', 272, 45], ['zloto', 'Złoty', 42, 70], ['roz', 'Różowy', 330, 50], ['mrok', 'Mroczny (szary)', 0, 0]];
+    const PRE = [['lod', 'Lodowy', 205, 55], ['szkarlat', 'Szkarłat', 2, 60], ['las', 'Leśny', 130, 45], ['fiolet', 'Fiolet', 272, 45], ['zloto', 'Złoty', 42, 70], ['roz', 'Różowy', 330, 50], ['mrok', 'Mroczny (szary)', 0, 0], ['morze', 'Morski', 190, 60], ['turkus', 'Turkusowy', 170, 55], ['limonka', 'Limonkowy', 80, 60], ['pomarancz', 'Pomarańczowy', 25, 75], ['bordo', 'Bordowy', 345, 55], ['lawenda', 'Lawendowy', 255, 35], ['mietowy', 'Miętowy', 150, 35], ['granat', 'Granatowy', 225, 60], ['purpura', 'Purpurowy', 290, 55], ['rdza', 'Rdzawy', 15, 45], ['piasek', 'Piaskowy', 38, 30], ['grafit', 'Grafitowy', 215, 10]];
     const cfg = Object.assign({ theme: 'lod', h: 205, s: 55, l: 1, frame: true, panels: true, btns: true, fst: 'none', fw: 8, fcol: 'theme', fT: { chat: true, right: true, grid: false, stats: false, game: true, top: false, bottom: false, map: false, addons: true, gwins: true, other: true }, fpal: 'theme', fc1: '#ffe9a8', fc2: '#ffb300', fc3: '#8a4b00', fspd: 1, fglow: 0.8, hideOrig: false, fsync: false, hideIn: false, hideBars: false, hideSel: [], fgrad: false, fgf: 34, keepTempo: false, keepColors: false, themeOther: true, lootState: false, addonTheme: true, hideThin: true, fclip: true, fstatic: false, fout: 0, gAvoid: true, gcut: 6, fgap: 5, sync: false, fpt: {}, fpd: 1, fUrl: '', fSlice: 30, bgChat: '', bgRight: '', bgTop: '' }, readLS(GT_CFG_KEY, {}));
     cfg.fT = Object.assign({ chat: true, right: true, grid: false, stats: false, game: true, top: false, bottom: false, map: false, addons: true, gwins: true, other: true }, cfg.fT);
     if (cfg.fst === 'ripple') cfg.fst = 'ring';
@@ -2457,6 +2457,7 @@
         html .gi-float select option:checked,html #gi-panel select option:checked{background:${c(.6, 34)} !important;color:#fff !important}
         html .gi-float:not(.gi-bare) .gi-fhead button,html #gi-head button,html .gi-themebtn{background:none !important;border:0 !important}
         html .gi-float input[type=text],html .gi-float input[type=number],html .gi-float textarea,html #gi-panel input[type=text],html #gi-panel textarea{background:${c(.45, 7)} !important;border:1px solid ${c(.5, 32)} !important}\n`;
+      if (rc && (cfg.winOp < 100 || cfg.winGlow > 0 || cfg.winRad > 0)) o += `html .c-window.border-window:not(.gi-float){${cfg.winOp < 100 ? `opacity:${(cfg.winOp / 100).toFixed(2)} !important;` : ''}${cfg.winGlow > 0 ? `box-shadow:0 0 ${cfg.winGlow}px ${Math.round(cfg.winGlow / 3)}px hsl(${H} ${Math.round(Math.max(S, 20))}% 55% / .75) !important;` : ''}${cfg.winRad > 0 ? `border-radius:${cfg.winRad}px !important;` : ''}}\n`;
       if (rc && cfg.btns) o += `html .widget-button.green,html .button.green{background-image:linear-gradient(${c(1, 40)},${c(1, 13)}) !important}\n`;
       const bgu = u => { const x = cleanUrl(u || ''); return x ? x.replace(/["\\()\s]/g, encodeURIComponent) : ''; };
       const uc = bgu(cfg.bgChat), ur = bgu(cfg.bgRight), ut = bgu(cfg.bgTop);
@@ -3033,6 +3034,16 @@
       { n: 'Toksyczny', d: 'Bicie serca, bąbelki i dym', theme: 'las', h: 105, s: 65, fst: 'heartbeat', fpal: 'green', t: TG('game', 'top', 'bottom', 'chat', 'right'), pt: PT0('bubbles', 'smoke'), fw: 5, fspd: 1, fglow: 1, fout: 4, fpd: 1 },
       { n: 'Tęczowa impreza', d: 'Pryzmat i konfetti', theme: 'roz', h: 330, s: 50, fst: 'prism', fpal: 'theme', t: TG('game', 'top', 'bottom', 'chat', 'right'), pt: PT0('confetti', 'stars'), fw: 5, fspd: 1.3, fglow: 0.9, fout: 5, fpd: 1 },
       { n: 'Cyber (obwody)', d: 'Obwody, glitch i iskry', theme: 'lod', h: 175, s: 70, fst: 'circuit', fpal: 'custom', fc1: '#b9fff0', fc2: '#00e5c0', fc3: '#006b5a', t: TG('game', 'top', 'bottom', 'chat', 'right'), pt: PT0('sparks', 'orbit'), fw: 4, fspd: 1.2, fglow: 0.8, fout: 3, fpd: 1 },
+      { n: 'Pustynna burza', d: 'Piasek, żar i dym', theme: 'piasek', h: 38, s: 30, fst: 'sweep', fpal: 'gold', t: TG('game', 'top', 'bottom', 'chat', 'right'), pt: PT0('embers', 'smoke'), fw: 5, fspd: 0.9, fglow: 0.8, fout: 3, fpd: 1 },
+      { n: 'Głębiny oceanu', d: 'Zorza i bąbelki', theme: 'morze', h: 190, s: 60, fst: 'aurora', fpal: 'ice', t: TG('game', 'top', 'bottom', 'chat', 'right'), pt: PT0('bubbles'), fw: 5, fspd: 0.8, fglow: 0.9, fout: 4, fpd: 1 },
+      { n: 'Wampirzy zamek', d: 'Bicie serca, dym i runy', theme: 'bordo', h: 345, s: 55, fst: 'heartbeat', fpal: 'blood', t: TG('game', 'top', 'bottom', 'chat', 'right'), pt: PT0('smoke', 'runes'), fw: 5, fspd: 0.9, fglow: 0.9, fout: 4, fpd: 1 },
+      { n: 'Złota godzina', d: 'Kometa i iskry', theme: 'pomarancz', h: 25, s: 75, fst: 'comet', fpal: 'gold', t: TG('game', 'top', 'bottom', 'chat', 'right'), pt: PT0('sparks'), fw: 5, fspd: 1, fglow: 0.9, fout: 4, fpd: 1 },
+      { n: 'Zimowa noc', d: 'Śnieg i gwiazdy', theme: 'granat', h: 225, s: 60, fst: 'twin', fpal: 'ice', t: TG('game', 'top', 'bottom', 'chat', 'right'), pt: PT0('snow', 'stars'), fw: 4, fspd: 0.8, fglow: 0.85, fout: 3, fpd: 1 },
+      { n: 'Mglisty cmentarz', d: 'Dym i deszcz, ciemny szary', theme: 'grafit', h: 215, s: 10, fst: 'pulse', fpal: 'storm', t: TG('game', 'top', 'bottom', 'chat', 'right'), pt: PT0('smoke', 'rain'), fw: 4, fspd: 0.7, fglow: 0.6, fout: 2, fpd: 1 },
+      { n: 'Czarodziejska wieża', d: 'Narożniki, magia i orbity', theme: 'purpura', h: 290, s: 55, fst: 'corners', fpal: 'magic', t: TG('game', 'top', 'bottom', 'chat', 'right'), pt: PT0('magic', 'stars', 'orbit'), fw: 5, fspd: 1, fglow: 0.9, fout: 4, fpd: 1 },
+      { n: 'Wiosenna łąka', d: 'Pościg światła, liście i świetliki', theme: 'limonka', h: 80, s: 60, fst: 'chase', fpal: 'green', t: TG('game', 'top', 'bottom', 'chat', 'right'), pt: PT0('leaves', 'fireflies'), fw: 5, fspd: 0.9, fglow: 0.8, fout: 3, fpd: 1 },
+      { n: 'Piekielny rozbłysk', d: 'Ogień, żar i iskry', theme: 'pomarancz', h: 18, s: 80, fst: 'fire', fpal: 'fire', t: TG('game', 'top', 'bottom', 'chat', 'right'), pt: PT0('embers', 'sparks'), fw: 6, fspd: 1.3, fglow: 1, fout: 6, fpd: 1.1 },
+      { n: 'Morska bryza', d: 'Fale światła i bąbelki', theme: 'turkus', h: 170, s: 55, fst: 'ring', fpal: 'ice', t: TG('game', 'top', 'bottom', 'chat', 'right'), pt: PT0('bubbles', 'orbit'), fw: 4, fspd: 0.9, fglow: 0.8, fout: 3, fpd: 1 },
       { n: 'Elegancki minimalizm', d: 'Jedna cienka ramka, bez cząsteczek', theme: 'mrok', h: 0, s: 0, fst: 'royal', fpal: 'theme', fsync: true, t: TG('game'), pt: {}, fw: 3, fspd: 0.8, fglow: 0.5, fout: 0, fpd: 1 },
       { n: 'Zgodny z motywem głównym', d: 'Ramka w kolorach motywu okien, bez zmian w grze', theme: 'none', fsync: true, fst: 'ring', fpal: 'theme', t: TG('game', 'top', 'bottom'), pt: {}, fw: 4, fspd: 1, fglow: 0.8, fout: 2, fpd: 1 },
       { n: 'Wyłącz wszystko', d: 'Oryginalny wygląd gry', theme: 'none', fst: 'none', t: TG(), pt: {} }
@@ -3075,6 +3086,10 @@
     };
     const sS = slide('Siła koloru', 0, 90, 1, 's', x => x + '%');
     const sL = slide('Jasność', 0.6, 1.5, 0.05, 'l', x => Math.round(x * 100) + '%');
+    if (cfg.winOp === undefined) cfg.winOp = 100; if (cfg.winGlow === undefined) cfg.winGlow = 0; if (cfg.winRad === undefined) cfg.winRad = 0;
+    const sWO = slide('Przezroczystość okien gry (ekwipunek, minutnik, mapa…)', 40, 100, 5, 'winOp', x => x + '%');
+    const sWG = slide('Poświata okien gry w kolorze motywu', 0, 24, 1, 'winGlow', x => x ? x + ' px' : 'brak');
+    const sWR = slide('Zaokrąglenie rogów okien gry', 0, 16, 1, 'winRad', x => x ? x + ' px' : 'brak');
     const showCol = () => { colRow.style.display = cfg.theme === 'custom' ? '' : 'none'; };
     sel.addEventListener('change', () => {
       cfg.theme = sel.value;
@@ -3215,7 +3230,7 @@
     const hideAllChk = (() => { const c = isolate(el('input', { type: 'checkbox', checked: !!(cfg.hideOrig && cfg.hideIn && cfg.hideThin) })); c.addEventListener('change', () => { cfg.hideOrig = c.checked; cfg.hideIn = c.checked; cfg.hideThin = c.checked; chg(); }); return el('label', { style: 'display:block;margin:2px 0;cursor:pointer' }, c, ' Ukryj oryginalne ramki gry (zewnętrzną, wewnętrzne i cienkie linie)'); })();
     const tabs = setTabs([
       ['Zestawy', [el('div', { style: 'font-size:11px;color:#90a4ae;margin:2px 0 4px' }, 'Jeden klik ustawia kolory, ramkę i efekty. Potem możesz poprawić szczegóły w pozostałych zakładkach.'), tileify(pSel, v => { if (v === '') return null; const pr = PRESETS[Number(v)]; const c = pr && PAL[pr.fpal]; return c ? `background:linear-gradient(135deg,${c[2]},${c[1]},${c[0]})` : 'background:#222'; }, 3), offNote, el('div', { style: 'font-weight:bold;margin-top:10px' }, 'Co ma zmieniać zestaw'), chk('Zachowaj moje tempo (prędkość, jasność, gęstość, grubość ramki) przy zmianie zestawu', 'keepTempo'), chk('Zestaw zmienia tylko efekty – zostaw kolory motywu bez zmian', 'keepColors')]],
-      ['Kolory', [h5('Interfejs gry'), ...syncNote, tileify(sel, v => { if (v === 'none') return 'background:repeating-linear-gradient(45deg,#2a2a2a 0 6px,#1d1d1d 6px 12px)'; if (v === 'custom') return 'background:' + CONIC; const q = PRE.find(x => x[0] === v); return q ? `background:linear-gradient(135deg,hsl(${q[2]} ${Math.max(q[3], 8)}% 22%),hsl(${q[2]} ${Math.max(q[3], 8)}% 52%))` : null; }, 4), colRow, sS.row, sL.row, h5('Okna dodatków'), addonChk, otherChk]],
+      ['Kolory', [h5('Interfejs gry'), ...syncNote, tileify(sel, v => { if (v === 'none') return 'background:repeating-linear-gradient(45deg,#2a2a2a 0 6px,#1d1d1d 6px 12px)'; if (v === 'custom') return 'background:' + CONIC; const q = PRE.find(x => x[0] === v); return q ? `background:linear-gradient(135deg,hsl(${q[2]} ${Math.max(q[3], 8)}% 22%),hsl(${q[2]} ${Math.max(q[3], 8)}% 52%))` : null; }, 4), colRow, sS.row, sL.row, h5('Okna gry'), sWO.row, sWG.row, sWR.row, h5('Okna dodatków'), addonChk, otherChk]],
       ['Ramki', [warn, tileify(fSel, v => { const c = frColors()[1] || '#fff', an = ['plasma', 'rainbow', 'prism', 'aurora'].includes(v) ? ';animation:gitHue 6s linear infinite' : ['pulse', 'heartbeat', 'flicker', 'glitch', 'energy'].includes(v) ? ';animation:gitpulse 1.1s ease-in-out infinite alternate' : ''; return v === 'none' ? 'background:#15151c' : `background:#15151c;box-shadow:inset 0 0 0 2px ${c},0 0 7px ${c}${an}`; }, 3),
         el('div', { style: 'font-weight:bold;margin-top:6px' }, 'Gdzie rysować (dotyczy też efektów):'), tgtBox, el('div', {}, mkBtn('Zaznacz wszystko', () => setAllT(true)), mkBtn('Odznacz wszystko', () => setAllT(false))),
         el('div', { style: 'font-weight:bold;margin-top:6px' }, 'Kolor ramek i cząsteczek:'), tileify(fCol, v => PAL[v] ? `background:linear-gradient(135deg,${PAL[v][0]},${PAL[v][1]},${PAL[v][2]})` : (v === 'custom' ? 'background:' + CONIC : 'background:linear-gradient(135deg,#2a2a35,#6a6a80)'), 3), ccRow,
@@ -6241,7 +6256,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.150.0');
+    log('Załadowano v2.151.0');
   }
 
   let tries = 0;
