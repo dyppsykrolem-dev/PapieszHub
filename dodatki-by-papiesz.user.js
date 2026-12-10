@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.186.0
+// @version      2.186.1
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -5631,9 +5631,9 @@
   const QP_ON_KEY = 'gi_qp_on_v1', QP_CFG_KEY = 'gi_qp_cfg_v1';
   let qpEnabled = (() => { try { return localStorage.getItem(QP_ON_KEY) === '1'; } catch (e) { return false; } })();
   function buildQuickPartyView() {
-    const cfg = Object.assign({ clan: true, ally: true, friend: true, delay: 600, max: 10 }, readLS(QP_CFG_KEY, {})), save = () => writeLS(QP_CFG_KEY, cfg);
+    const cfg = Object.assign({ clan: true, ally: true, friend: true, delay: 600, max: 10, size: 28, cols: '3' }, readLS(QP_CFG_KEY, {})), save = () => writeLS(QP_CFG_KEY, cfg);
     let busy = false, last = [];
-    const status = el('div', { style: 'font-size:11px;color:#90a4ae;min-height:30px;margin-top:6px;line-height:1.4' }, 'Kliknij liczbę, aby zaprosić tylu losowych graczy z tej mapy.');
+    const status = el('div', { style: 'font-size:10px;color:#90a4ae;max-width:190px;margin-top:3px;line-height:1.3' });
     function candidates() {
       const E = W.Engine, hd = safe(() => E.hero.d, null); if (!hd) return { list: [], inParty: 0 };
       const pm = safe(() => E.party.getMembers(), null) || {}, inParty = Object.keys(pm).length;
@@ -5661,13 +5661,19 @@
       busy = false;
       status.textContent = (last.length ? 'Zaproszono ' + last.length + ': ' + last.join(', ') : 'Nie udało się wysłać zaproszeń (brak funkcji gry).') + (pick.length < n ? ' (dostępnych było tylko ' + pick.length + ')' : '');
     }
-    const grid = el('div', { style: 'display:grid;grid-template-columns:repeat(3,52px);gap:6px;justify-content:center' });
-    for (let n = 1; n <= 9; n++) grid.append(el('button', { textContent: String(n), title: 'Zaproś ' + n + ' losowych graczy', style: 'height:44px;font-size:20px;font-weight:bold;cursor:pointer;border-radius:6px;border:1px solid #d9b13a;background:#2a2412;color:#ffd54f', onclick: () => go(n) }));
-    const cnt = el('div', { style: 'font-size:11px;color:#b0bec5;text-align:center;margin-bottom:6px' });
-    const root = el('div', { style: 'padding:8px;min-width:200px;font-size:12px;color:#e8e8e8' }, cnt, grid, status);
-    setInterval(() => { try { if (!qpEnabled || !root.isConnected || !root.offsetParent) return; const c = candidates(); cnt.textContent = 'Dostępnych na mapie: ' + c.list.length + ' · w grupie: ' + c.inParty; } catch (e) { /* */ } }, 1000);
+    const grid = el('div', {});
+    const paintGrid = () => {
+      const sz = Math.max(18, Number(cfg.size) || 28), cols = cfg.cols === '9' ? 9 : cfg.cols === '5' ? 5 : 3;
+      grid.style.cssText = 'display:grid;grid-template-columns:repeat(' + cols + ',' + sz + 'px);gap:3px;justify-content:center';
+      grid.replaceChildren(); for (let n = 1; n <= 9; n++) grid.append(el('button', { textContent: String(n), title: 'Zaproś ' + n + ' losowych graczy', style: 'width:' + sz + 'px;height:' + sz + 'px;padding:0;font-size:' + Math.round(sz * 0.55) + 'px;font-weight:bold;line-height:1;cursor:pointer;border-radius:4px;border:1px solid #d9b13a;background:#2a2412;color:#ffd54f', onclick: () => go(n) }));
+    };
+    paintGrid();
+    const cnt = el('div', { style: 'font-size:10px;color:#b0bec5;text-align:center;margin-bottom:3px;white-space:nowrap' });
+    const root = el('div', { style: 'padding:4px 6px;font-size:11px;color:#e8e8e8' }, cnt, grid, status);
+    setInterval(() => { try { if (!qpEnabled || !root.isConnected || !root.offsetParent) return; const c = candidates(); cnt.textContent = 'na mapie: ' + c.list.length + ' · w grupie: ' + c.inParty; } catch (e) { /* */ } }, 1000);
     root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' }, el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Kliknięcie kafelka wysyła zaproszenia do grupy losowym graczom z twojej mapy (tym samym poleceniem, co menu gry), jedno po drugim. Zaprasza tylko osoby z wybranych relacji, które nie są jeszcze w grupie.'),
       uiChk(cfg, 'clan', 'Klanowicze', save), uiChk(cfg, 'ally', 'Sojusznicy', save), uiChk(cfg, 'friend', 'Przyjaciele', save),
+      uiRng(cfg, 'size', 'Rozmiar kafelków', 18, 60, 2, save, paintGrid, ' px'), uiSel(cfg, 'cols', 'Układ kafelków', [['3', '3 × 3'], ['5', '5 + 4'], ['9', 'jeden rząd']], save, paintGrid),
       uiRng(cfg, 'delay', 'Odstęp między zaproszeniami', 300, 2000, 100, save, null, ' ms'), uiRng(cfg, 'max', 'Maksymalna wielkość grupy', 2, 10, 1, save));
     return root;
   }
@@ -7369,7 +7375,7 @@
     const hhWin = (() => { try { return makeFloatWindow({ id: 'gi-hh-win', title: 'Poszukiwacz herosów', key: 'gi_win_hh_v1', content: hhView, width: 290, top: 150, mini: true, autoSize: true }); } catch (err) { log('błąd okna herosów', err); return { el: el('div'), toggle() {}, restore() {}, setOpen() {} }; } })();
     const hhSetWin = mkSetWin('gi-hh-set', 'Ustawienia – Poszukiwacz herosów', 'gi_win_hhset_v1', hhView.settingsBox || el('div'), 330);
     const qpView = safeView('Szybka grupa', buildQuickPartyView);
-    const qpWin = (() => { try { return makeFloatWindow({ id: 'gi-qp-win', title: 'Szybka grupa', key: 'gi_win_qp_v1', content: qpView, width: 230, top: 160, mini: true, autoSize: true }); } catch (err) { log('błąd okna grupy', err); return { el: el('div'), toggle() {}, restore() {}, setOpen() {} }; } })();
+    const qpWin = (() => { try { return makeFloatWindow({ id: 'gi-qp-win', title: 'Szybka grupa', key: 'gi_win_qp_v1', content: qpView, width: 120, top: 160, mini: true, autoSize: true }); } catch (err) { log('błąd okna grupy', err); return { el: el('div'), toggle() {}, restore() {}, setOpen() {} }; } })();
     const qpSetWin = mkSetWin('gi-qp-set', 'Ustawienia – Szybka grupa', 'gi_win_qpset_v1', qpView.settingsBox || el('div'), 330);
     const qtSetWin = mkSetWin('gi-qt-set', 'Ustawienia – Podgląd questów', 'gi_win_qtset_v1', qtView.settingsBox || el('div'), 330);
     const ltView = safeView('Łupy bossów na mapie', buildLootView);
@@ -7762,7 +7768,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.186.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.186.1' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
