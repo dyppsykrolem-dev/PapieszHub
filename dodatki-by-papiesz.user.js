@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.180.2
+// @version      2.180.3
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -79,6 +79,27 @@
     if (HANC.t !== HERO_SEEN.t) { HANC.t = HERO_SEEN.t; HANC.ax.push(hb.x); HANC.ay.push(hb.bot); if (HANC.ax.length > 7) { HANC.ax.shift(); HANC.ay.shift(); } }
     const med = a => { const c = a.slice().sort((p, q) => p - q); return c[c.length >> 1]; };
     return { x: med(HANC.ax), y: med(HANC.ay) };
+  }
+  // Śledzenie kamery po stałych obiektach: sprite'y kilku pobliskich NPC-ów są rysowane dokładnie tam, gdzie kamera jest w tej klatce.
+  // Różnica (faktyczna pozycja − pozycja liczona z bohatera) po odjęciu wolnozmiennej średniej to drgania, które odejmujemy od markerów respawnów.
+  const CAM = { refs: new Map(), t: 0, fT: -1, j: { dx: 0, dy: 0 } };
+  function camJitter(an, rx, ry) {
+    const now = performance.now();
+    if (now - CAM.t > 500) {
+      CAM.t = now; const raw = safe(() => W.Engine.npcs.check(), null) || {}, hd = safe(() => W.Engine.hero.d, null); if (!hd) return CAM.j;
+      const arr = Object.values(raw).map(wo => ({ wo, n: wo && wo.d })).filter(q => q.n && typeof q.n.x === 'number' && q.wo && typeof q.wo.draw === 'function').sort((a, b) => Math.hypot(a.n.x - hd.x, a.n.y - hd.y) - Math.hypot(b.n.x - hd.x, b.n.y - hd.y)).slice(0, 4);
+      const keep = new Set(); arr.forEach(q => { const id = String(q.n.id != null ? q.n.id : q.n.x + ',' + q.n.y); keep.add(id); let r = CAM.refs.get(id); if (!r) { r = { n: q.n, b: null, t: 0, cs: null }; CAM.refs.set(id, r); } r.n = q.n; if (!q.wo.draw.__giDW) hookDraw(q.wo, b => { r.b = b; r.t = performance.now(); }); });
+      CAM.refs.forEach((r, k) => { if (!keep.has(k) && now - r.t > 2000) CAM.refs.delete(k); });
+    }
+    if (CAM.fT === HERO_SEEN.t) return CAM.j; CAM.fT = HERO_SEEN.t;
+    let sx = 0, sy = 0, c = 0;
+    CAM.refs.forEach(r => {
+      const b = r.b; if (!b || !b.img || now - r.t > 60) return;
+      const ex = b.l + b.w / 2 - (an.x + (r.n.x - rx) * 32), ey = b.t + b.h - (an.y + (r.n.y - ry) * 32);
+      if (!r.cs || Math.abs(ex - r.cs.x) > 40 || Math.abs(ey - r.cs.y) > 40) r.cs = { x: ex, y: ey };
+      sx += ex - r.cs.x; sy += ey - r.cs.y; c++; r.cs.x = r.cs.x * 0.97 + ex * 0.03; r.cs.y = r.cs.y * 0.97 + ey * 0.03;
+    });
+    CAM.j = c ? { dx: sx / c, dy: sy / c } : { dx: 0, dy: 0 }; return CAM.j;
   }
   let _mut = 0;
   try { new MutationObserver(() => { _mut++; }).observe(document.documentElement, { childList: true, subtree: true }); } catch (e) { /* */ }
@@ -4840,10 +4861,10 @@
       const sc = rc.width / ((hb && hb.cw) || (dom.gc && dom.gc.width) || rc.width);
       let rx = Number(hero.rx), ry = Number(hero.ry); if (!(rx > 0 && ry > 0) || Math.abs(rx - hd.x) > 2) { if (rx > 0 && Math.abs(rx / 32 - hd.x) <= 2) { rx /= 32; ry /= 32; } else { rx = hd.x; ry = hd.y; } }
       const an = hb ? heroAnchor(hb, rx, ry) : null; const hx = an ? rc.left + an.x * sc : rc.left + rc.width / 2, hfy = an ? rc.top + an.y * sc : rc.top + rc.height / 2 + 24 * sc;
-      const half = Math.round(cfg.size * 1.35) / 2;
+      const half = Math.round(cfg.size * 1.35) / 2, jt = an ? camJitter(an, rx, ry) : { dx: 0, dy: 0 };
       wraps.forEach(f => {
         const o = f.o; let x, y, vis = true;
-        if (o.ghost) { const gu = an ? an.x : (hx - rc.left) / sc, gv = an ? an.y : (hfy - rc.top) / sc; x = rc.left + Math.round(gu + (o.x - rx) * 32) * sc; y = rc.top + Math.round(gv + (o.y - ry - 0.5) * 32) * sc - 10; }
+        if (o.ghost) { const gu = (an ? an.x : (hx - rc.left) / sc) + jt.dx, gv = (an ? an.y : (hfy - rc.top) / sc) + jt.dy; x = rc.left + Math.round(gu + (o.x - rx) * 32) * sc; y = rc.top + Math.round(gv + (o.y - ry - 0.5) * 32) * sc - 10; }
         else { const nb = NPCB.get(o.k); if (!nb || nowT - nb.t > 300) { x = hx + (o.x - rx) * 32 * sc; y = hfy + (o.y - ry - 0.5) * 32 * sc - 28 * sc; } else { x = rc.left + nb.b.x * sc; y = rc.top + nb.b.top * sc - 8; } }
         if (vis && (x < rc.left || x > rc.right || y < rc.top || y > rc.bottom)) vis = false;
         if (!vis) { if (f.hid !== 1) { f.hid = 1; f.b.style.display = 'none'; if (f.s) f.s.style.display = 'none'; } return; }
@@ -4854,7 +4875,7 @@
             const sk = cfg.echoA + '|' + cfg.echoB; if (f.ss !== sk) { f.ss = sk; f.s.style.opacity = cfg.echoA; f.s.style.filter = 'grayscale(1) brightness(' + cfg.echoB / 100 + ')'; }
             let w = f.s.naturalWidth * sc, h = f.s.naturalHeight * sc;
             if (o.mw) { const m = 56 * sc / Math.max(w, h); w *= m; h *= m; }
-            const bot = rc.top + Math.round(((an ? an.y : (hfy - rc.top) / sc) + (o.y - ry) * 32)) * sc + 4 * sc;
+            const bot = rc.top + Math.round(((an ? an.y : (hfy - rc.top) / sc) + jt.dy + (o.y - ry) * 32)) * sc + 4 * sc;
             f.s.style.width = w.toFixed(1) + 'px'; f.s.style.height = h.toFixed(1) + 'px'; f.s.style.display = ''; f.s.style.transform = 'translate(' + (x - w / 2).toFixed(1) + 'px,' + (bot - h).toFixed(1) + 'px)';
             y = Math.min(y, bot - h - half - 1);
           } else if (f.s) f.s.style.display = 'none';
@@ -4863,7 +4884,7 @@
         f.b.style.transform = 'translate(' + (x - half).toFixed(1) + 'px,' + (y - half).toFixed(1) + 'px)';
       });
     }
-    HERO_SEEN.cbs.push(paint);
+    let lpend = false; HERO_SEEN.cbs.push(() => { if (lpend) return; lpend = true; queueMicrotask(() => { lpend = false; try { paint(); } catch (e) { /* */ } }); });
     setInterval(() => { try { setup(); } catch (e) { /* */ } }, 500);
     (function fb() { giRaf(fb); if (ltEnabled && performance.now() - HERO_SEEN.t > 120) { try { paint(); } catch (e) { /* */ } } })();
     const mk = (k, label) => { const c = isolate(el('input', { type: 'checkbox', checked: !!cfg[k] })); c.addEventListener('change', () => { cfg[k] = c.checked; save(); }); return el('label', { style: 'display:inline-block;margin:2px 8px 2px 0' }, c, ' ' + label); };
@@ -7451,7 +7472,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.180.2');
+    log('Załadowano v2.180.3');
   }
 
   let tries = 0;
