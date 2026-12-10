@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.171.0
+// @version      2.172.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -4721,15 +4721,18 @@
     const root = el('div');
     root.apply = () => { if (!ltEnabled) { lay.style.display = 'none'; closePop(); } };
     root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' }, el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Ikonka 🎁 nad elitą II/III, herosem, tytanem i kolosem na mapie; kliknij ją, aby zobaczyć łupy tego potwora (dane z MargoWorld, zapamiętywane na tydzień). Przygaszona ikonka z przerywaną ramką to miejsce respawnu potwora z Minutnika, którego nie ma teraz na mapie (współrzędne z MargoWorld).'),
-      el('div', {}, mk('E', 'E'), mk('E2', 'E2'), mk('E3', 'E3'), mk('H', 'Herosi'), mk('T', 'Tytani'), mk('K', 'Kolosy')), mk('ghosts', 'Pokazuj miejsca respawnu (przygaszone)'), el('div', { style: 'margin:6px 0' }, 'Rozmiar ikonki', sz), el('div', { style: 'margin-top:8px' }, el('button', { textContent: '🔍 Diagnoza przedmiotów (skopiuj i wklej mi)', onclick: async () => {
-        const out = el('textarea', { readOnly: true, rows: 9, style: 'width:100%;box-sizing:border-box;font-size:10px;margin-top:6px' }); const holder = root.settingsBox; holder.querySelectorAll('textarea').forEach(x => x.remove()); holder.append(out); out.value = 'Szukam…';
-        try {
-          const f = [...info.values()].find(x => x.st === 'ok' && x.m); if (!f) { out.value = 'Najpierw kliknij ikonkę 🎁 przy bossie, żeby wczytały się jego łupy.'; return; }
-          const html = await httpGet(f.m.url), d = new DOMParser().parseFromString(html, 'text/html'), a = d.querySelector('a[href*="/item/view/"]');
-          const res = { npc: f.m.url, linkPrzedmiotu: a ? a.outerHTML.slice(0, 700) : null, rodzic: a && a.parentElement ? a.parentElement.outerHTML.replace(/\s+/g, ' ').slice(0, 900) : null };
-          if (a) { const ih = await httpGet(new URL(a.getAttribute('href'), MW + '/').href), id = new DOMParser().parseFromString(ih, 'text/html'); res.przedmiot = { url: a.getAttribute('href'), h1: ((id.querySelector('h1') || {}).textContent || '').trim(), img: [...id.querySelectorAll('img')].slice(0, 8).map(x => x.getAttribute('src') || x.getAttribute('data-src')), tla: [...id.querySelectorAll('[style*="url("]')].slice(0, 6).map(x => String(x.getAttribute('style')).slice(0, 160)), bloki: [...id.querySelectorAll('[class*="stat" i],[class*="bonus" i],[class*="tip" i],[class*="attr" i],[class*="item" i],[data-tip],[data-stat],[data-item]')].slice(0, 10).map(x => x.outerHTML.replace(/\s+/g, ' ').slice(0, 350)), skrypty: [...id.querySelectorAll('script:not([src])')].map(x => x.textContent.replace(/\s+/g, ' ')).filter(t => /item|stat|bonus/i.test(t)).slice(0, 3).map(t => t.slice(0, 400)), tekst: ((id.querySelector('main') || id.body).textContent || '').replace(/\s+/g, ' ').slice(0, 700) }; }
-          out.value = JSON.stringify(res, null, 1); out.select(); try { navigator.clipboard.writeText(out.value); } catch (e) { /* */ }
-        } catch (e) { out.value = 'Błąd: ' + String(e && e.message || e); }
+      el('div', {}, mk('E', 'E'), mk('E2', 'E2'), mk('E3', 'E3'), mk('H', 'Herosi'), mk('T', 'Tytani'), mk('K', 'Kolosy')), mk('ghosts', 'Pokazuj miejsca respawnu (przygaszone)'), el('div', { style: 'margin:6px 0' }, 'Rozmiar ikonki', sz), el('div', { style: 'margin-top:8px' }, el('button', { textContent: '📋 Skopiuj wygląd tooltipa z gry (kliknij i najedź na przedmiot)', onclick: () => {
+        const holder = root.settingsBox; holder.querySelectorAll('textarea').forEach(x => x.remove());
+        const out = el('textarea', { readOnly: true, rows: 9, style: 'width:100%;box-sizing:border-box;font-size:10px;margin-top:6px' }); holder.append(out); out.value = 'Najedź teraz myszką na dowolny przedmiot w ekwipunku gry (np. legendarny)…';
+        const t0 = Date.now(); let done = false;
+        const cs = n => { const c = getComputedStyle(n), o = {}; ['position', 'width', 'background', 'backgroundColor', 'backgroundImage', 'border', 'borderImage', 'boxShadow', 'padding', 'color', 'fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'textAlign', 'textShadow'].forEach(k => { o[k] = String(c[k]).slice(0, 200); }); return o; };
+        const iv = setInterval(() => {
+          if (done) return; if (Date.now() - t0 > 60000) { clearInterval(iv); out.value = 'Nie wykryłem tooltipa – spróbuj jeszcze raz.'; return; }
+          const tw = [...document.querySelectorAll('.tip-wrapper,[class*="item-tip" i],[class*="tooltip" i]')].filter(n => !n.closest('.gi-float,#gi-panel,.gi-dtip,#gi-lt-pop,#gi-lt-tip') && n.offsetWidth > 60 && n.textContent.trim().length > 15).sort((a, b) => b.textContent.length - a.textContent.length)[0];
+          if (!tw) return; done = true; clearInterval(iv);
+          const kids = [...tw.querySelectorAll('*')].slice(0, 40).map(n => ({ cls: String(n.className).slice(0, 70), txt: (n.children.length ? '' : n.textContent.trim().slice(0, 40)), st: { color: getComputedStyle(n).color, fs: getComputedStyle(n).fontSize, fw: getComputedStyle(n).fontWeight, ta: getComputedStyle(n).textAlign } }));
+          out.value = JSON.stringify({ html: tw.outerHTML.replace(/\s+/g, ' ').slice(0, 6000), css: cs(tw), parentCls: tw.parentElement ? String(tw.parentElement.className) : '', kids }, null, 1); out.select(); try { navigator.clipboard.writeText(out.value); } catch (e) { /* */ }
+        }, 150);
       } }, )));
     return root;
   }
@@ -6714,7 +6717,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.171.0');
+    log('Załadowano v2.172.0');
   }
 
   let tries = 0;
