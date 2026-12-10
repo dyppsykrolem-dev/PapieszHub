@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.185.4
+// @version      2.186.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -5627,6 +5627,51 @@
     return root;
   }
 
+  // ===== Szybka grupa: kafelki 1–9, klik zaprasza tylu losowych graczy z mapy (klan / sojusz / przyjaciele) =====
+  const QP_ON_KEY = 'gi_qp_on_v1', QP_CFG_KEY = 'gi_qp_cfg_v1';
+  let qpEnabled = (() => { try { return localStorage.getItem(QP_ON_KEY) === '1'; } catch (e) { return false; } })();
+  function buildQuickPartyView() {
+    const cfg = Object.assign({ clan: true, ally: true, friend: true, delay: 600, max: 10 }, readLS(QP_CFG_KEY, {})), save = () => writeLS(QP_CFG_KEY, cfg);
+    let busy = false, last = [];
+    const status = el('div', { style: 'font-size:11px;color:#90a4ae;min-height:30px;margin-top:6px;line-height:1.4' }, 'Kliknij liczbę, aby zaprosić tylu losowych graczy z tej mapy.');
+    function candidates() {
+      const E = W.Engine, hd = safe(() => E.hero.d, null); if (!hd) return { list: [], inParty: 0 };
+      const pm = safe(() => E.party.getMembers(), null) || {}, inParty = Object.keys(pm).length;
+      const raw = safe(() => E.others.check(), null) || {}, seen = new Set(), list = [];
+      Object.values(raw).forEach(o => {
+        const d = (o && o.d) ? o.d : o; if (!d || !d.nick || d.id == null || d.nick === hd.nick || seen.has(String(d.id))) return; seen.add(String(d.id));
+        const rl = playerRel(o || {}, d, hd); if (rl === 'group' || pm[d.id] || pm[String(d.id)]) return;
+        if (cfg[rl] === true) list.push({ id: d.id, nick: d.nick, rl });
+      });
+      return { list, inParty };
+    }
+    async function go(n) {
+      if (busy) return; const { list, inParty } = candidates();
+      const room = Math.max(0, (Number(cfg.max) || 10) - Math.max(1, inParty)), want = Math.min(n, room);
+      if (!list.length) { status.textContent = 'Brak odpowiednich graczy na tej mapie (klan / sojusz / przyjaciele, jeszcze nie w grupie).'; return; }
+      if (!want) { status.textContent = 'Grupa jest już pełna (limit ' + cfg.max + ').'; return; }
+      for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
+      const pick = list.slice(0, want); busy = true; last = [];
+      status.textContent = 'Zapraszam… (0/' + pick.length + ')';
+      for (let i = 0; i < pick.length; i++) {
+        const ok = invitePlayer(pick[i].id); if (ok) last.push(pick[i].nick);
+        status.textContent = 'Zapraszam… (' + (i + 1) + '/' + pick.length + '): ' + last.join(', ');
+        if (i < pick.length - 1) await new Promise(r => setTimeout(r, Math.max(250, Number(cfg.delay) || 600)));
+      }
+      busy = false;
+      status.textContent = (last.length ? 'Zaproszono ' + last.length + ': ' + last.join(', ') : 'Nie udało się wysłać zaproszeń (brak funkcji gry).') + (pick.length < n ? ' (dostępnych było tylko ' + pick.length + ')' : '');
+    }
+    const grid = el('div', { style: 'display:grid;grid-template-columns:repeat(3,52px);gap:6px;justify-content:center' });
+    for (let n = 1; n <= 9; n++) grid.append(el('button', { textContent: String(n), title: 'Zaproś ' + n + ' losowych graczy', style: 'height:44px;font-size:20px;font-weight:bold;cursor:pointer;border-radius:6px;border:1px solid #d9b13a;background:#2a2412;color:#ffd54f', onclick: () => go(n) }));
+    const cnt = el('div', { style: 'font-size:11px;color:#b0bec5;text-align:center;margin-bottom:6px' });
+    const root = el('div', { style: 'padding:8px;min-width:200px;font-size:12px;color:#e8e8e8' }, cnt, grid, status);
+    setInterval(() => { try { if (!qpEnabled || !root.isConnected || !root.offsetParent) return; const c = candidates(); cnt.textContent = 'Dostępnych na mapie: ' + c.list.length + ' · w grupie: ' + c.inParty; } catch (e) { /* */ } }, 1000);
+    root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' }, el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Kliknięcie kafelka wysyła zaproszenia do grupy losowym graczom z twojej mapy (tym samym poleceniem, co menu gry), jedno po drugim. Zaprasza tylko osoby z wybranych relacji, które nie są jeszcze w grupie.'),
+      uiChk(cfg, 'clan', 'Klanowicze', save), uiChk(cfg, 'ally', 'Sojusznicy', save), uiChk(cfg, 'friend', 'Przyjaciele', save),
+      uiRng(cfg, 'delay', 'Odstęp między zaproszeniami', 300, 2000, 100, save, null, ' ms'), uiRng(cfg, 'max', 'Maksymalna wielkość grupy', 2, 10, 1, save));
+    return root;
+  }
+
   function buildKillCounterView() {
     const cfg = Object.assign({ gold: true, exp: true, drops: true, mobs: true, chart: true, radius: 7 }, readLS(KC_CFG_KEY, {}));
     const saveCfg = () => writeLS(KC_CFG_KEY, cfg);
@@ -7323,6 +7368,9 @@
     const hhView = safeView('Poszukiwacz herosów', buildHeroHuntView);
     const hhWin = (() => { try { return makeFloatWindow({ id: 'gi-hh-win', title: 'Poszukiwacz herosów', key: 'gi_win_hh_v1', content: hhView, width: 290, top: 150, mini: true, autoSize: true }); } catch (err) { log('błąd okna herosów', err); return { el: el('div'), toggle() {}, restore() {}, setOpen() {} }; } })();
     const hhSetWin = mkSetWin('gi-hh-set', 'Ustawienia – Poszukiwacz herosów', 'gi_win_hhset_v1', hhView.settingsBox || el('div'), 330);
+    const qpView = safeView('Szybka grupa', buildQuickPartyView);
+    const qpWin = (() => { try { return makeFloatWindow({ id: 'gi-qp-win', title: 'Szybka grupa', key: 'gi_win_qp_v1', content: qpView, width: 230, top: 160, mini: true, autoSize: true }); } catch (err) { log('błąd okna grupy', err); return { el: el('div'), toggle() {}, restore() {}, setOpen() {} }; } })();
+    const qpSetWin = mkSetWin('gi-qp-set', 'Ustawienia – Szybka grupa', 'gi_win_qpset_v1', qpView.settingsBox || el('div'), 330);
     const qtSetWin = mkSetWin('gi-qt-set', 'Ustawienia – Podgląd questów', 'gi_win_qtset_v1', qtView.settingsBox || el('div'), 330);
     const ltView = safeView('Łupy bossów na mapie', buildLootView);
     const ltSetWin = mkSetWin('gi-lt-set', 'Ustawienia – Łupy bossów na mapie', 'gi_win_ltset_v1', ltView.settingsBox || el('div'), 330);
@@ -7462,7 +7510,11 @@
       { id: 'herohunt', icon: '🧭', title: 'Poszukiwacz herosów', desc: 'Wybierasz herosa z listy, a okienko pokazuje jego respawny z MargoWorld. Gdy podczas chodzenia respawn wejdzie na ekran, a herosa tam nie ma, zostaje odznaczony, więc żadnego nie ominiesz. Opcja filtra „mogę bić” według poziomu.', view: el('div'), action: () => { if (hhEnabled) hhWin.toggle(); },
         settings: () => hhSetWin.toggle(),
         isOn: () => hhEnabled,
-        setOn: v => { hhEnabled = v; try { lsSet(HH_ON_KEY, v ? '1' : '0'); } catch (e) {} if (v) hhWin.setOpen(true); else { hhWin.setOpen(false); hhSetWin.setOpen(false); } } }
+        setOn: v => { hhEnabled = v; try { lsSet(HH_ON_KEY, v ? '1' : '0'); } catch (e) {} if (v) hhWin.setOpen(true); else { hhWin.setOpen(false); hhSetWin.setOpen(false); } } },
+      { id: 'quickparty', icon: '🧑‍🤝‍🧑', title: 'Szybka grupa', desc: 'Panel z kafelkami 1–9: klik zaprasza tylu losowych graczy z twojej mapy (klanowicze, sojusznicy, przyjaciele), którzy nie są jeszcze w grupie. Zaproszenia idą jedno po drugim.', view: el('div'), action: () => { if (qpEnabled) qpWin.toggle(); },
+        settings: () => qpSetWin.toggle(),
+        isOn: () => qpEnabled,
+        setOn: v => { qpEnabled = v; try { localStorage.setItem(QP_ON_KEY, v ? '1' : '0'); } catch (e) {} if (v) qpWin.setOpen(true); else { qpWin.setOpen(false); qpSetWin.setOpen(false); } } }
     ];
 
     const WIN_KEY = 'gi_win_v1';
@@ -7665,13 +7717,14 @@
       if (panel.style.display === 'block' && typeof win.x === 'number') placePanel(win.x, win.y);
     });
 
-    document.body.append(btn, panel, imgSetWin.el, respWin.el, dropsWin.el, relogWin.el, respSetWin.el, dropsSetWin.el, relogSetWin.el, auraSetWin.el, haSetWin.el, chSetWin.el, lgSetWin.el, upSetWin.el, nkSetWin.el, kcWin.el, kcSetWin.el, rdWin.el, rdSetWin.el, qtWin.el, qtSetWin.el, ltSetWin.el, srWin.el, waWin.el, waSetWin.el, pmWin.el, pmSetWin.el, hhWin.el, hhSetWin.el, srSetWin.el, xpWin.el, xpSetWin.el, e2SetWin.el, ghSetWin.el, mbSetWin.el, boSetWin.el, ksWin.el, ksSetWin.el, pcSetWin.el, ifSetWin.el, bgSetWin.el, dmSetWin.el, flameSetWin.el, gtSetWin.el);
+    document.body.append(btn, panel, imgSetWin.el, respWin.el, dropsWin.el, relogWin.el, respSetWin.el, dropsSetWin.el, relogSetWin.el, auraSetWin.el, haSetWin.el, chSetWin.el, lgSetWin.el, upSetWin.el, nkSetWin.el, kcWin.el, kcSetWin.el, rdWin.el, rdSetWin.el, qtWin.el, qtSetWin.el, ltSetWin.el, srWin.el, waWin.el, waSetWin.el, pmWin.el, pmSetWin.el, qpWin.el, qpSetWin.el, hhWin.el, hhSetWin.el, srSetWin.el, xpWin.el, xpSetWin.el, e2SetWin.el, ghSetWin.el, mbSetWin.el, boSetWin.el, ksWin.el, ksSetWin.el, pcSetWin.el, ifSetWin.el, bgSetWin.el, dmSetWin.el, flameSetWin.el, gtSetWin.el);
     respWin.restore();
     if (rdEnabled) rdWin.restore();
     if (qtEnabled) qtWin.restore();
     if (srEnabled) srWin.restore();
     if (waEnabled) waWin.restore();
     if (pmEnabled) pmWin.restore();
+    if (qpEnabled) qpWin.restore();
     if (hhEnabled) hhWin.restore();
     if (xpEnabled) xpWin.restore();
     [e2View, ghView, mbView, boView].forEach(v => { try { if (v.apply) v.apply(); } catch (e) { /* */ } });
@@ -7709,7 +7762,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.185.4' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.186.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
