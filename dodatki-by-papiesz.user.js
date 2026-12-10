@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.172.0
+// @version      2.173.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -4613,10 +4613,12 @@
       if (f.st === 'err') { p.append(el('div', { style: 'color:#ef9a9a' }, 'Błąd pobierania: ' + (f.err || ''))); return; }
       const d = f.data, gr = (d.groups || []).filter(g => g.items.length);
       if (!gr.length) p.append(el('div', { style: 'color:#90a4ae' }, 'Brak listy łupów na stronie potwora.'));
-      gr.forEach(g => {
-        if (g.title && g.title !== 'Looty') p.append(el('div', { style: 'margin:6px 0 2px;color:#90a4ae;font-size:11px' }, g.title));
-        const row = el('div', { style: 'display:flex;flex-wrap:wrap;gap:4px' });
-        g.items.forEach(it => {
+      { const seenIds = new Set(), all = []; gr.forEach(g => g.items.forEach(it => { if (!seenIds.has(it.id)) { seenIds.add(it.id); all.push(it); } }));
+        [['leg', 'Legendarne'], ['her', 'Heroiczne'], ['uni', 'Unikatowe'], ['upgraded', 'Ulepszone'], ['normal', 'Pozostałe']].forEach(([rk, lab]) => {
+          const arr = all.filter(it => mwRar(it.tip)[2] === rk); if (!arr.length) return;
+          p.append(el('div', { style: 'margin:6px 0 2px;font-size:11px;font-weight:bold;color:' + (MW_RAR[{ leg: 'legendary', her: 'heroic', uni: 'unique', upgraded: 'upgraded', normal: 'common' }[rk]] || [])[1] }, lab + ' (' + arr.length + ')'));
+          const row = el('div', { style: 'display:flex;flex-wrap:wrap;gap:4px' });
+        arr.forEach(it => {
           const a = el('a', { href: MW + '/item/view/' + it.id + '/' + (it.slug || ''), target: '_blank', rel: 'noopener', title: it.img ? '' : it.name, style: 'display:flex;align-items:center;justify-content:center;width:40px;height:40px;box-sizing:border-box;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.3);border-radius:4px;color:inherit;text-decoration:none;overflow:hidden;font-size:9px;text-align:center;line-height:10px' });
           if (it.img) a.append(el('img', { src: it.img, style: 'max-width:32px;max-height:32px;object-fit:contain;image-rendering:pixelated' })); else a.append(el('span', { textContent: it.name.slice(0, 22) }));
           a.style.position = 'relative'; { const rr = mwRar(it.tip), ifc = readLS(IF_CFG_KEY, {}) || {}, rc = (ifc.rar && ifc.rar[rr[2]]) || null; let ifOn = false; try { ifOn = localStorage.getItem(IF_ON_KEY) === '1'; } catch (e) { /* */ }
@@ -4625,8 +4627,9 @@
           a.addEventListener('mouseenter', ev => showItemTip(it, ev)); a.addEventListener('mousemove', moveItemTip); a.addEventListener('mouseleave', hideItemTip);
           row.append(a);
         });
-        p.append(row);
-      });
+          p.append(row);
+        });
+      }
       const sp = (d.spots || []).filter(x => normName(x.map) === normName(mapName));
       if (sp.length) p.append(el('div', { style: 'margin-top:6px;color:#90a4ae;font-size:11px' }, 'Respawn tutaj: ' + sp.map(x => '(' + x.x + ', ' + x.y + ')').join(', ')));
       if (f.m && f.m.url) p.append(el('div', { style: 'margin-top:6px' }, el('a', { href: f.m.url, target: '_blank', rel: 'noopener', textContent: 'Strona na MargoWorld ↗', style: 'color:var(--lt-acc,#d9b13a)' })));
@@ -4654,22 +4657,57 @@
       else if (!c.lines.length) t.append(el('div', { style: 'color:#90a4ae' }, 'Brak statystyk na stronie przedmiotu (kliknij, aby ją otworzyć).'));
       else c.lines.forEach(l => t.append(el('div', {}, l)));
     }
-    function drawItemTipFromData(it) {
-      const t = tipEl(), tp = it.tip, rr = mwRar(tp), S = mwStat(tp.stat); t.replaceChildren();
-      t.append(el('div', { style: 'font-weight:bold;color:' + rr[1] }, it.name));
-      t.append(el('div', { style: 'color:' + rr[1] + ';font-size:11px;margin-bottom:3px' }, [rr[0], MW_CL[tp.cl]].filter(Boolean).join(' · ')));
-      Object.keys(S).forEach(k => {
-        if (k === 'rarity' || !MW_STAT[k] || S[k] === '' || S[k] === true) return;
-        let v = String(S[k]); if (k === 'reqp') v = v.split('').map(ch => MW_PROF[ch] || ch).join(', '); else if (/^res/.test(k)) v = '+' + v + '%'; else if (/^\d+$/.test(v) && !/^(lvl|dmg|ac|hp|mana)$/.test(k)) v = '+' + v;
-        t.append(el('div', {}, MW_STAT[k] + ': ', el('span', { style: 'color:#9be15d' }, v)));
-      });
-      if (S.binds) t.append(el('div', { style: 'color:#ffb74d;font-size:11px' }, 'Wiąże się z właścicielem'));
-      if (tp.pr) t.append(el('div', { style: 'color:#9e9e9e;font-size:11px;margin-top:2px' }, 'Wartość: ' + tp.pr));
-      t.append(el('div', { style: 'color:#a58a3a;font-size:10px;margin-top:3px' }, 'Uproszczony opis z MargoWorld'));
+    let gtip = null;
+    const fmtN = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+    function buildGameTip(it) {
+      const tp = it.tip, rr = mwRar(tp), S = mwStat(tp.stat), rk = rr[2];
+      const tcls = { leg: 't-leg', her: 't-her', uni: 't-uni' }[rk] || '', ncls = { leg: 'legendary', her: 'heroic', uni: 'unique', upgraded: 'upgraded' }[rk] || '';
+      const D = (txt, cls) => el('div', cls ? { className: cls } : {}, txt);
+      const row = (key, pre, val, post) => { const d = el('div', { className: 'tip-item-stat-' + key }); d.append(pre); d.append(el('span', { className: 'damage', textContent: val })); if (post) d.append(post); return d; };
+      const pc = v => '+' + v + '%';
+      const defs = { ac: ['Pancerz ', v => fmtN(v)], dmg: ['Obrażenia fizyczne ', v => v], resfire: ['Odporność na ogień ', pc], reslight: ['Odporność na błyskawice ', pc], resfrost: ['Odporność na zimno ', pc], resmanaburn: ['Odporność na spalanie many ', pc],
+        absorb: ['Absorbuje do ', v => fmtN(v), ' obrażeń fizycznych'], absorbm: ['Absorbuje do ', v => fmtN(v), ' obrażeń magicznych'],
+        crit: ['Cios krytyczny ', pc], critval: ['Moc ciosu krytycznego ', pc], critmval: ['Moc ciosu krytycznego magicznego ', pc], critm: ['Cios krytyczny magiczny ', pc],
+        ds: ['Siła ', v => '+' + v], da: ['Zwinność ', v => '+' + v], di: ['Intelekt ', v => '+' + v], str: ['Siła ', v => '+' + v], agi: ['Zwinność ', v => '+' + v], int: ['Intelekt ', v => '+' + v],
+        heal: ['Przywraca ', v => fmtN(v), ' punktów życia podczas walki'], hp: ['Życie ', v => '+' + fmtN(v)], manabon: ['Mana ', v => '+' + v], mana: ['Mana ', v => '+' + v], energybon: ['Energia ', v => '+' + v],
+        sa: ['Szybkość ataku ', v => '+' + (Number(v) / 100).toFixed(2)], evade: ['Unik ', v => '+' + v], blok: ['Blok ', v => '+' + v], pierce: ['Przebicie ', pc], slow: ['Spowolnienie ', v => '+' + v] };
+      const mk = k => { const df = defs[k]; if (!df || S[k] === undefined || S[k] === true || S[k] === '') return null; return row(k, df[0], df[1](S[k]), df[2]); };
+      const sec = (n, kids, nb) => { kids = kids.filter(Boolean); return kids.length ? el('div', { className: 'item-tip-section s-' + n + (nb ? ' no-border' : '') }, ...kids) : null; };
+      const head = el('div', { className: 'item-head' });
+      const icon = el('div', { className: 'item item-tpl-0', 'data-item-type': tcls }, el('div', { className: 'highlight ' + tcls + ' h-exist' }));
+      if (it.img) icon.append(el('img', { className: 'icon canvas-icon', src: it.img, style: 'width:32px;height:32px;image-rendering:pixelated' }));
+      head.append(icon, el('div', { className: ncls }, el('div', { className: 'tip-item-stat-item-name item-name', textContent: it.name })));
+      if (MW_CL[tp.cl]) head.append(el('div', { className: 'tip-item-stat-item-type item-type', textContent: 'Typ: ' + MW_CL[tp.cl] }));
+      head.append(el('div', { className: 'head-icons' }));
+      const main = ['ac', 'dmg', 'resfire', 'reslight', 'resfrost', 'resmanaburn'];
+      const s1 = sec(1, [el('div', { className: 'tip-item-stat-rarity item-rarity ' + ncls, textContent: rr[0] })].concat(main.map(mk)), true);
+      const s3 = sec(3, Object.keys(defs).filter(k => !main.includes(k)).map(mk));
+      let s5 = null; if (S.legbon && S.legbon !== true) { const [ln, lv] = String(S.legbon).split(','); s5 = sec(5, [el('div', { className: 'tip-item-stat-legbon text-light-green', textContent: 'Bonus legendarny: ' + ln + (lv ? ' (' + lv + ')' : '') })]); }
+      const s8 = S.binds ? sec(8, [D('Związany z właścicielem', 'tip-item-stat-soulbound')]) : null;
+      const rq = S.reqp && S.reqp !== true ? String(S.reqp).split('').sort((x, y) => 'wmpthb'.indexOf(x) - 'wmpthb'.indexOf(y)).map(ch => MW_PROF[ch] || ch).join(', ') : '';
+      const pv = Number(tp.pr), vs = pv >= 1e6 ? (pv / 1e6).toFixed(1) + 'm' : pv >= 1e3 ? (pv / 1e3).toFixed(1) + 'k' : String(pv || '');
+      const s9 = sec(9, [rq ? el('div', { className: 'tip-item-stat-reqp prof-icons-holder' }, el('span', { textContent: 'Wymagana profesja: ' + rq })) : null, S.lvl ? el('div', { className: 'tip-item-stat-lvl level-required' }, el('span', { textContent: 'Wymagany poziom: ' + S.lvl })) : null,
+        vs ? el('div', { className: 'tip-item-stat-item_value value-item' }, 'Wartość: ', el('span', { className: 'val', textContent: vs }), el('i', { className: 'prc-icon', style: "background:url('/img/currency/goldIcon16.gif') center/contain" })) : null]);
+      const w = el('div', { className: 'tip-wrapper normal-tip', 'data-type': 't_item', 'data-item-type': tcls, style: 'position:fixed;z-index:99996;pointer-events:none;left:0;top:0' }, el('div', { className: 'content' }, ...[head, s1, s3, s5, s8, s9].filter(Boolean)));
+      return w;
     }
-    function showItemTip(it, ev) { if (it.tip && it.tip.stat !== undefined) { itipFor = it.id; drawItemTipFromData(it); tipEl().style.display = 'block'; moveItemTip(ev); return; } itipFor = it.id; const c = itemCache.get(it.id); drawItemTip(it, c); const t = tipEl(); t.style.display = 'block'; moveItemTip(ev); if (!c) loadItem(it).then(cc => { if (itipFor === it.id) { drawItemTip(it, cc); moveItemTip(ev); } }); }
-    function moveItemTip(ev) { const t = tipEl(); const w = t.offsetWidth, h = t.offsetHeight; let x = ev.clientX + 14, y = ev.clientY + 14; if (x + w > innerWidth - 4) x = ev.clientX - w - 14; if (y + h > innerHeight - 4) y = innerHeight - h - 4; t.style.left = Math.max(4, x) + 'px'; t.style.top = Math.max(4, y) + 'px'; }
-    function hideItemTip() { itipFor = ''; if (itip) itip.style.display = 'none'; }
+    function applyTipFallback(w) {
+      // gdy style gry nie obejmują elementu poza warstwą tipów – prosty zapasowy wygląd w stylu gry
+      const cs = getComputedStyle(w); if (cs.boxShadow !== 'none' && cs.width === '270px') return;
+      const col = { 't-leg': '#ff8400', 't-her': '#00bfff', 't-uni': '#ffd54f' }[w.dataset.itemType] || '#59595a';
+      w.style.cssText += ';width:270px;font:11px/14px Arial,sans-serif;color:#fff;text-shadow:1px 1px 0 rgba(0,0,0,.5);box-shadow:0 0 0 1px #353131,0 0 0 2px #191311,0 0 0 3px #2b2727,0 0 0 4px #59595a,0 0 0 5px ' + col;
+      const c = w.firstElementChild; c.style.cssText += ';background:#0b0a0a;padding:6px 8px';
+      w.querySelectorAll('.damage').forEach(n => { n.style.color = '#ffa500'; });
+      w.querySelectorAll('.legendary').forEach(n => { n.style.color = '#ff8400'; }); w.querySelectorAll('.heroic').forEach(n => { n.style.color = '#00bfff'; }); w.querySelectorAll('.unique').forEach(n => { n.style.color = '#ffd54f'; });
+      w.querySelectorAll('.item-type,.item-builds').forEach(n => { n.style.color = '#999'; });
+      w.querySelectorAll('.text-light-green').forEach(n => { n.style.color = '#87f187'; });
+      w.querySelectorAll('.item-name').forEach(n => { n.style.fontSize = '13px'; });
+      w.querySelectorAll('.item-tip-section').forEach(n => { n.style.padding = '3px 0'; });
+      w.querySelectorAll('.item-head').forEach(n => { n.style.cssText += ';display:flex;flex-wrap:wrap;gap:6px;align-items:center'; });
+    }
+    function showItemTip(it, ev) { if (it.tip && it.tip.stat !== undefined) { itipFor = it.id; if (itip) itip.style.display = 'none'; if (gtip) gtip.remove(); gtip = buildGameTip(it); document.body.append(gtip); applyTipFallback(gtip); moveItemTip(ev); return; } itipFor = it.id; const c = itemCache.get(it.id); drawItemTip(it, c); const t = tipEl(); t.style.display = 'block'; moveItemTip(ev); if (!c) loadItem(it).then(cc => { if (itipFor === it.id) { drawItemTip(it, cc); moveItemTip(ev); } }); }
+    function moveItemTip(ev) { const t = gtip && gtip.isConnected ? gtip : tipEl(); const w = t.offsetWidth, h = t.offsetHeight; let x = ev.clientX + 14, y = ev.clientY + 14; if (x + w > innerWidth - 4) x = ev.clientX - w - 14; if (y + h > innerHeight - 4) y = innerHeight - h - 4; t.style.left = Math.max(4, x) + 'px'; t.style.top = Math.max(4, y) + 'px'; }
+    function hideItemTip() { itipFor = ''; if (itip) itip.style.display = 'none'; if (gtip) { gtip.remove(); gtip = null; } }
     function openPop(o, mk) {
       const f = need(getInfo(o.nick, o.lvl)); popKey = o.k; const p = popup(); fillPop(o, f); p.style.display = 'block';
       const r = mk.getBoundingClientRect(); p.style.left = Math.max(4, Math.min(innerWidth - 350, r.left)) + 'px'; p.style.top = Math.max(4, Math.min(innerHeight - 120, r.bottom + 6)) + 'px';
@@ -4678,7 +4716,7 @@
     document.addEventListener('mousedown', e => { if (pop && pop.style.display !== 'none' && !pop.contains(e.target) && !(e.target.closest && e.target.closest('.gi-lt-mk'))) closePop(); }, true);
     function ensureMk(o) {
       let f = wraps.get(o.k); if (f) { f.o = o; return f; }
-      const b = el('div', { className: 'gi-lt-mk', title: (o.ghost ? 'Miejsce respawnu: ' : 'Łupy: ') + o.nick, textContent: '🎁', style: 'position:absolute;left:0;top:0;pointer-events:auto;cursor:pointer;text-align:center;border-radius:50%;background:rgba(0,0,0,.7);border:2px solid ' + (TC[o.tag] || '#d9b13a') + ';box-shadow:0 0 5px #000;user-select:none' + (o.ghost ? ';opacity:.55;border-style:dashed' : '') });
+      const b = el('div', { className: 'gi-lt-mk', title: (o.ghost ? 'Miejsce respawnu: ' : 'Łupy: ') + o.nick, textContent: 'Drop', style: 'position:absolute;left:0;top:0;pointer-events:auto;cursor:pointer;text-align:center;border-radius:3px;font-weight:bold;font-family:Arial,sans-serif;color:#fff;box-sizing:border-box;background:rgba(0,0,0,.75);border:2px solid ' + (TC[o.tag] || '#d9b13a') + ';box-shadow:0 0 5px #000;user-select:none' + (o.ghost ? ';opacity:.55;border-style:dashed' : '') });
       b.addEventListener('click', e => { e.stopPropagation(); e.preventDefault(); if (popKey === f.o.k) closePop(); else openPop(f.o, b); });
       b.addEventListener('mousedown', e => e.stopPropagation()); b.addEventListener('contextmenu', e => e.stopPropagation());
       lay.append(b); f = { b, o }; wraps.set(o.k, f); return f;
@@ -4693,7 +4731,7 @@
       lay.style.display = ''; scan();
       const all = live.concat(ghosts), keep = new Set();
       live.forEach(o => { if (o.w && !o.w.draw.__giDW) hookDraw(o.w, b => { NPCB.set(o.k, { b, t: performance.now() }); }); });
-      all.forEach(o => { keep.add(o.k); const f = ensureMk(o); const sz = cfg.size; f.b.style.width = sz + 'px'; f.b.style.height = sz + 'px'; f.b.style.fontSize = Math.round(sz * .62) + 'px'; f.b.style.lineHeight = (sz - 4) + 'px'; });
+      all.forEach(o => { keep.add(o.k); const f = ensureMk(o); const sz = cfg.size; const S = Math.round(sz * 1.35); f.b.style.width = S + 'px'; f.b.style.height = S + 'px'; f.b.style.fontSize = Math.max(8, Math.round(S * .3)) + 'px'; f.b.style.lineHeight = (S - 4) + 'px'; });
       wraps.forEach((f, k) => { if (!keep.has(k)) { f.b.remove(); wraps.delete(k); NPCB.delete(k); if (popKey === k) closePop(); } });
     }
     function paint() {
@@ -4702,7 +4740,7 @@
       if (!hd) return;
       const sc = rc.width / ((hb && hb.cw) || (dom.gc && dom.gc.width) || rc.width), hx = hb ? rc.left + hb.x * sc : rc.left + rc.width / 2, hfy = hb ? rc.top + hb.bot * sc : rc.top + rc.height / 2 + 24 * sc;
       let rx = Number(hero.rx), ry = Number(hero.ry); if (!(rx > 0 && ry > 0) || Math.abs(rx - hd.x) > 2) { if (rx > 0 && Math.abs(rx / 32 - hd.x) <= 2) { rx /= 32; ry /= 32; } else { rx = hd.x; ry = hd.y; } }
-      const half = cfg.size / 2;
+      const half = Math.round(cfg.size * 1.35) / 2;
       wraps.forEach(f => {
         const o = f.o; let x, y, vis = true;
         if (o.ghost) { x = hx + (o.x - rx) * 32 * sc; y = hfy + (o.y - ry - 0.5) * 32 * sc - 10; }
@@ -4720,7 +4758,7 @@
     const sz = isolate(el('input', { type: 'range', min: 16, max: 40, step: 2, value: cfg.size, style: 'width:100%' })); sz.addEventListener('input', () => { cfg.size = Number(sz.value); save(); });
     const root = el('div');
     root.apply = () => { if (!ltEnabled) { lay.style.display = 'none'; closePop(); } };
-    root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' }, el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Ikonka 🎁 nad elitą II/III, herosem, tytanem i kolosem na mapie; kliknij ją, aby zobaczyć łupy tego potwora (dane z MargoWorld, zapamiętywane na tydzień). Przygaszona ikonka z przerywaną ramką to miejsce respawnu potwora z Minutnika, którego nie ma teraz na mapie (współrzędne z MargoWorld).'),
+    root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' }, el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Kwadracik „Drop” nad elitą II/III, herosem, tytanem i kolosem na mapie; kliknij ją, aby zobaczyć łupy tego potwora (dane z MargoWorld, zapamiętywane na tydzień). Przygaszona ikonka z przerywaną ramką to miejsce respawnu potwora z Minutnika, którego nie ma teraz na mapie (współrzędne z MargoWorld).'),
       el('div', {}, mk('E', 'E'), mk('E2', 'E2'), mk('E3', 'E3'), mk('H', 'Herosi'), mk('T', 'Tytani'), mk('K', 'Kolosy')), mk('ghosts', 'Pokazuj miejsca respawnu (przygaszone)'), el('div', { style: 'margin:6px 0' }, 'Rozmiar ikonki', sz), el('div', { style: 'margin-top:8px' }, el('button', { textContent: '📋 Skopiuj wygląd tooltipa z gry (kliknij i najedź na przedmiot)', onclick: () => {
         const holder = root.settingsBox; holder.querySelectorAll('textarea').forEach(x => x.remove());
         const out = el('textarea', { readOnly: true, rows: 9, style: 'width:100%;box-sizing:border-box;font-size:10px;margin-top:6px' }); holder.append(out); out.value = 'Najedź teraz myszką na dowolny przedmiot w ekwipunku gry (np. legendarny)…';
@@ -6717,7 +6755,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.172.0');
+    log('Załadowano v2.173.0');
   }
 
   let tries = 0;
