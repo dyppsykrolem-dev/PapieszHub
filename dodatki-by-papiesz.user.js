@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.175.1
+// @version      2.176.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -4540,6 +4540,88 @@
   const MW_RAR = { common: ['Zwykły', '#bdbdbd', 'normal'], unique: ['Unikatowy', '#ffd54f', 'uni'], heroic: ['Heroiczny', '#4fc3f7', 'her'], legendary: ['Legendarny', '#ff7a1a', 'leg'], upgraded: ['Ulepszony', '#26c6da', 'upgraded'] };
   const mwStat = st => { const o = {}; let last = ''; String(st || '').split(';').filter(Boolean).forEach(kv => { if (last === 'opis' && !/^[a-z_0-9]+=/i.test(kv)) { o.opis += ';' + kv; return; } const i = kv.indexOf('='); last = i < 0 ? kv : kv.slice(0, i); o[last] = i < 0 ? true : kv.slice(i + 1); }); return o; };
   const mwRar = tip => MW_RAR[mwStat(tip && tip.stat).rarity] || MW_RAR.common;
+  // ===== wspólne: tooltip przedmiotu w stylu gry (dane z MargoWorld) =====
+    let gtip = null;
+    const mwFmtN = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+    function buildGameTip(it) {
+      const tp = it.tip, rr = mwRar(tp), S = mwStat(tp.stat), rk = rr[2];
+      const tcls = { leg: 't-leg', her: 't-her', uni: 't-uni' }[rk] || '', ncls = { leg: 'legendary', her: 'heroic', uni: 'unique', upgraded: 'upgraded' }[rk] || '';
+      const D = (txt, cls) => el('div', cls ? { className: cls } : {}, txt);
+      const row = (key, pre, val, post) => { const d = el('div', { className: 'tip-item-stat-' + key }); d.append(pre); d.append(el('span', { className: 'damage', textContent: val })); if (post) d.append(post); return d; };
+      const pc = v => '+' + v + '%';
+      const defs = { ac: ['Pancerz ', v => mwFmtN(v)], dmg: ['Obrażenia fizyczne ', v => v], resfire: ['Odporność na ogień ', pc], reslight: ['Odporność na błyskawice ', pc], resfrost: ['Odporność na zimno ', pc], resmanaburn: ['Odporność na spalanie many ', pc],
+        absorb: ['Absorbuje do ', v => mwFmtN(v), ' obrażeń fizycznych'], absorbm: ['Absorbuje do ', v => mwFmtN(v), ' obrażeń magicznych'],
+        crit: ['Cios krytyczny ', pc], critval: ['Moc ciosu krytycznego fizycznego ', pc], critmval: ['Moc ciosu krytycznego magicznego ', pc], critm: ['Cios krytyczny magiczny ', pc],
+        ad: ['Wszystkie cechy ', v => '+' + v], ds: ['Siła ', v => '+' + v], da: ['Zręczność ', v => '+' + v], di: ['Intelekt ', v => '+' + v], str: ['Siła ', v => '+' + v], agi: ['Zręczność ', v => '+' + v], int: ['Intelekt ', v => '+' + v],
+        heal: ['Przywraca ', v => mwFmtN(v), ' punktów życia podczas walki'], hp: ['Życie ', v => '+' + mwFmtN(v)], manabon: ['Mana ', v => '+' + v], mana: ['Mana ', v => '+' + v], energybon: ['Energia ', v => '+' + v],
+        sa: ['Szybkość ataku ', v => '+' + (Number(v) / 100).toFixed(2)], evade: ['Unik ', v => '+' + v], blok: ['Blok ', v => '+' + v], pierce: ['Przebicie ', pc], slow: ['Obniżenie szybkości ataku przeciwnika o ', v => (Number(v) / 100).toFixed(2)] };
+      const mk = k => { const df = defs[k]; if (!df || S[k] === undefined || S[k] === true || S[k] === '') return null; return row(k, df[0], df[1](S[k]), df[2]); };
+      const sec = (n, kids, nb) => { kids = kids.filter(Boolean); return kids.length ? el('div', { className: 'item-tip-section s-' + n + (nb ? ' no-border' : '') }, ...kids) : null; };
+      const head = el('div', { className: 'item-head' });
+      const icon = el('div', { className: 'item item-tpl-0', 'data-item-type': tcls }, el('div', { className: 'highlight ' + tcls + ' h-exist' }));
+      if (it.img) icon.append(el('img', { className: 'icon canvas-icon', src: it.img, style: 'width:32px;height:32px;image-rendering:pixelated' }));
+      head.append(icon, el('div', { className: ncls }, el('div', { className: 'tip-item-stat-item-name item-name', textContent: it.name })));
+      if (MW_CL[tp.cl]) head.append(el('div', { className: 'tip-item-stat-item-type item-type', textContent: 'Typ: ' + MW_CL[tp.cl] }));
+      head.append(el('div', { className: 'head-icons' }));
+      const main = ['ac', 'dmg', 'resfire', 'reslight', 'resfrost', 'resmanaburn'];
+      const s1 = sec(1, [el('div', { className: 'tip-item-stat-rarity item-rarity ' + ncls, textContent: rr[0] })].concat(main.map(mk)), true);
+      const s3 = sec(3, Object.keys(defs).filter(k => !main.includes(k)).sort().map(mk));
+      let s5 = null; if (S.legbon && S.legbon !== true) { const [ln, lv] = String(S.legbon).split(','); const learned = readLS('gi_legtxt_v1', {})[S.legbon], LB = { cleanse: 'Płomienne oczyszczenie', holytouch: 'Dotyk anioła', facade: 'Fasada opieki', critred: 'Krytyczna osłona', lastheal: 'Ostatni ratunek', curse: 'Klątwa', blind: 'Oślepienie', bloodtorment: 'Krwawa udręka', pierceeff: 'Przeszywająca skuteczność', crit: 'Cios bardzo krytyczny' }; s5 = sec(5, [el('div', { className: 'tip-item-stat-legbon text-light-green', textContent: learned || ('Bonus legendarny: ' + (LB[ln] || ln) + (lv ? ' (' + lv + ')' : '')) })]); }
+      const s7 = S.opis && S.opis !== true ? sec(7, [D(String(S.opis).replace(/\s+/g, ' ').replace(/\\n/g, ' '), 'tip-item-stat-opis')]) : null;
+      const s8 = S.soulbound ? sec(8, [D('Związany z właścicielem', 'tip-item-stat-soulbound')]) : S.binds ? sec(8, [D('Wiąże po założeniu', 'tip-item-stat-binds')]) : null;
+      const rq = S.reqp && S.reqp !== true ? String(S.reqp).split('').sort((x, y) => 'wmpthb'.indexOf(x) - 'wmpthb'.indexOf(y)).map(ch => MW_PROF[ch] || ch).join(', ') : '';
+      const pv = Number(tp.pr), vs = pv >= 1e6 ? (pv / 1e6).toFixed(1) + 'm' : pv >= 1e3 ? (pv / 1e3).toFixed(1) + 'k' : String(pv || '');
+      const s9 = sec(9, [rq ? el('div', { className: 'tip-item-stat-reqp prof-icons-holder' }, el('span', { textContent: 'Wymagana profesja: ' + rq })) : null, S.lvl ? el('div', { className: 'tip-item-stat-lvl level-required' }, el('span', { textContent: 'Wymagany poziom: ' + S.lvl })) : null,
+        vs ? el('div', { className: 'tip-item-stat-item_value value-item' }, 'Wartość: ', el('span', { className: 'val', textContent: vs }), el('i', { className: 'prc-icon', style: "background:url('/img/currency/goldIcon16.gif') center/contain" })) : null]);
+      const w = el('div', { className: 'tip-wrapper normal-tip', 'data-type': 't_item', 'data-item-type': tcls, style: 'position:fixed;z-index:100010;pointer-events:none;left:0;top:0' }, el('div', { className: 'content' }, ...[head, s1, s3, s5, s7, s8, s9].filter(Boolean)));
+      return w;
+    }
+    function applyTipFallback(w) {
+      // twarde style bazowe (gra stosuje swoje tylko wewnątrz własnych warstw) – układ jak w oryginale
+      const col = { 't-leg': '#ff8400', 't-her': '#00bfff', 't-uni': '#ffd54f' }[w.dataset.itemType] || '#59595a';
+      w.style.cssText += ';position:fixed;width:max-content;min-width:270px;max-width:380px;box-sizing:border-box;font:11px/14px Arimo,Arial,sans-serif;text-align:left;color:#fff;text-shadow:1px 1px 0 rgba(0,0,0,.5);box-shadow:0 0 0 1px #353131,0 0 0 2px #191311,0 0 0 3px #2b2727,0 0 0 4px #59595a,0 0 0 5px ' + col + ',0 0 0 6px #191311;background:none;border:0;padding:0;margin:0;transform:none';
+      const c = w.firstElementChild; c.style.cssText += ';background:#0b0a0a;padding:6px 8px;text-align:left;display:block';
+      const q = (sel, fn) => w.querySelectorAll(sel).forEach(fn);
+      q('.item-head', n => { n.style.cssText += ';position:relative;min-height:36px;padding-left:40px;display:block'; });
+      q('.item-head .item', n => { n.style.cssText += ';position:absolute;left:0;top:2px;width:32px;height:32px;float:none'; });
+      q('.item-head .item .highlight', n => { n.style.cssText += ';position:absolute;inset:0'; });
+      q('.item-head .item img', n => { n.style.cssText += ';position:absolute;left:0;top:0'; });
+      q('.damage', n => { n.style.color = '#ffa500'; });
+      q('.legendary', n => { n.style.color = '#ff8400'; }); q('.heroic', n => { n.style.color = '#00bfff'; }); q('.unique', n => { n.style.color = '#ffd54f'; }); q('.upgraded', n => { n.style.color = '#26c6da'; });
+      q('.item-name', n => { n.style.cssText += ';font-size:13px;line-height:16px;text-align:left'; });
+      q('.item-type,.item-builds', n => { n.style.cssText += ';color:#999;font-size:11px;line-height:13px;text-align:left'; });
+      q('.text-light-green', n => { n.style.color = '#87f187'; });
+      q('.item-tip-section', n => { n.style.cssText += ';padding:3px 0;text-align:left;font-size:11px;line-height:14px'; });
+      q('.item-rarity', n => { n.style.fontSize = '12px'; });
+      q('[class^="tip-item-stat-"]', n => { if (!n.matches('.tip-item-stat-opis,.tip-item-stat-item-name,.tip-item-stat-legbon')) n.style.whiteSpace = 'nowrap'; });
+      q('.tip-item-stat-opis', n => { n.style.cssText += ';color:#c3b78e;text-align:center;width:0;min-width:100%;white-space:normal'; });
+      q('.tip-item-stat-item-name', n => { n.style.maxWidth = '260px'; });
+      q('.value-item .prc-icon', n => { n.style.cssText += ';display:inline-block;width:16px;height:16px;vertical-align:middle;margin-left:3px'; });
+    }
+
+    function mwTipShow(it, ev) { if (!(it && it.tip && it.tip.stat !== undefined)) return; mwTipHide(); gtip = buildGameTip(it); const ly = el('div', { className: 'tip-layer layer', style: 'position:fixed;left:0;top:0;width:0;height:0;overflow:visible;transform:none;zoom:1;z-index:100010;pointer-events:none;background:none;border:0;padding:0;margin:0' }); ly.append(gtip); document.body.append(ly); applyTipFallback(gtip); mwTipMove(ev); }
+    function mwTipMove(ev) { if (!gtip || !gtip.isConnected) return; const w = gtip.offsetWidth, h = gtip.offsetHeight; let x = ev.clientX + 14, y = ev.clientY + 14; if (x + w > innerWidth - 4) x = ev.clientX - w - 14; if (y + h > innerHeight - 4) y = innerHeight - h - 4; gtip.style.left = Math.max(4, x) + 'px'; gtip.style.top = Math.max(4, y) + 'px'; }
+    function mwTipHide() { if (gtip) { (gtip.parentNode || gtip).remove(); gtip = null; } }
+    function mwItemTile(it) {
+      const a = el('a', { href: MW + '/item/view/' + it.id + '/' + (it.slug || ''), target: '_blank', rel: 'noopener', title: it.img ? '' : it.name, style: 'position:relative;display:flex;align-items:center;justify-content:center;width:40px;height:40px;box-sizing:border-box;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.3);border-radius:4px;color:inherit;text-decoration:none;overflow:hidden;font-size:9px;text-align:center;line-height:1' });
+      if (it.img) a.append(el('img', { src: it.img, style: 'max-width:32px;max-height:32px;object-fit:contain;image-rendering:pixelated' })); else a.append(el('span', { textContent: it.name.slice(0, 22) }));
+      const rr = mwRar(it.tip), ifc = readLS(IF_CFG_KEY, {}) || {}, rc = (ifc.rar && ifc.rar[rr[2]]) || null; let ifOn = false; try { ifOn = localStorage.getItem(IF_ON_KEY) === '1'; } catch (e) { /* */ }
+      if (ifOn && rc && rc.on && rc.fs && rc.fs !== 'none') { const f = el('div', { className: 'gi-rar' }); f.dataset.fs = rc.fs; f.style.setProperty('--c', rc.c || rr[1]); f.style.setProperty('--w', (ifc.w || 2) + 'px'); f.style.setProperty('--d', (3.6 / Math.max(0.2, (Number(ifc.spd) || 50) / 50)).toFixed(2) + 's'); a.append(f); }
+      else if (rr[2] !== 'normal') a.style.borderColor = rr[1];
+      a.addEventListener('mouseenter', ev => mwTipShow(it, ev)); a.addEventListener('mousemove', mwTipMove); a.addEventListener('mouseleave', mwTipHide);
+      return a;
+    }
+    // grupowanie łupów wg rzadkości (wspólne dla okna łupów i wyszukiwarki)
+    function mwDropSections(d, into) {
+      const gr = ((d && d.groups) || []).filter(g => g.items.length), seenIds = new Set(), all = [];
+      gr.forEach(g => g.items.forEach(it => { if (!seenIds.has(it.id)) { seenIds.add(it.id); all.push(it); } }));
+      if (!all.length) { into.append(el('div', { style: 'color:#90a4ae' }, 'Brak listy łupów na stronie potwora.')); return; }
+      [['leg', 'Legendarne', 'legendary'], ['her', 'Heroiczne', 'heroic'], ['uni', 'Unikatowe', 'unique'], ['upgraded', 'Ulepszone', 'upgraded'], ['normal', 'Pozostałe', 'common']].forEach(([rk, lab, mk]) => {
+        const arr = all.filter(it => mwRar(it.tip)[2] === rk); if (!arr.length) return;
+        into.append(el('div', { style: 'margin:6px 0 2px;font-size:11px;font-weight:bold;color:' + MW_RAR[mk][1] }, lab + ' (' + arr.length + ')'));
+        const row = el('div', { style: 'display:flex;flex-wrap:wrap;gap:4px' }); arr.forEach(it => row.append(mwItemTile(it))); into.append(row);
+      });
+    }
   const LT_ON_KEY = 'gi_lt_on_v1', LT_CFG_KEY = 'gi_lt_cfg_v1';
   let ltEnabled = (() => { try { return localStorage.getItem(LT_ON_KEY) === '1'; } catch (e) { return false; } })();
   // Łupy bossów na mapie: ikonka nad E2/E3/herosem/tytanem/kolosem; po kliknięciu lista zdobyczy z MargoWorld.
@@ -4693,63 +4775,6 @@
       else if (!c.lines.length) t.append(el('div', { style: 'color:#90a4ae' }, 'Brak statystyk na stronie przedmiotu (kliknij, aby ją otworzyć).'));
       else c.lines.forEach(l => t.append(el('div', {}, l)));
     }
-    let gtip = null;
-    const fmtN = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
-    function buildGameTip(it) {
-      const tp = it.tip, rr = mwRar(tp), S = mwStat(tp.stat), rk = rr[2];
-      const tcls = { leg: 't-leg', her: 't-her', uni: 't-uni' }[rk] || '', ncls = { leg: 'legendary', her: 'heroic', uni: 'unique', upgraded: 'upgraded' }[rk] || '';
-      const D = (txt, cls) => el('div', cls ? { className: cls } : {}, txt);
-      const row = (key, pre, val, post) => { const d = el('div', { className: 'tip-item-stat-' + key }); d.append(pre); d.append(el('span', { className: 'damage', textContent: val })); if (post) d.append(post); return d; };
-      const pc = v => '+' + v + '%';
-      const defs = { ac: ['Pancerz ', v => fmtN(v)], dmg: ['Obrażenia fizyczne ', v => v], resfire: ['Odporność na ogień ', pc], reslight: ['Odporność na błyskawice ', pc], resfrost: ['Odporność na zimno ', pc], resmanaburn: ['Odporność na spalanie many ', pc],
-        absorb: ['Absorbuje do ', v => fmtN(v), ' obrażeń fizycznych'], absorbm: ['Absorbuje do ', v => fmtN(v), ' obrażeń magicznych'],
-        crit: ['Cios krytyczny ', pc], critval: ['Moc ciosu krytycznego fizycznego ', pc], critmval: ['Moc ciosu krytycznego magicznego ', pc], critm: ['Cios krytyczny magiczny ', pc],
-        ad: ['Wszystkie cechy ', v => '+' + v], ds: ['Siła ', v => '+' + v], da: ['Zręczność ', v => '+' + v], di: ['Intelekt ', v => '+' + v], str: ['Siła ', v => '+' + v], agi: ['Zręczność ', v => '+' + v], int: ['Intelekt ', v => '+' + v],
-        heal: ['Przywraca ', v => fmtN(v), ' punktów życia podczas walki'], hp: ['Życie ', v => '+' + fmtN(v)], manabon: ['Mana ', v => '+' + v], mana: ['Mana ', v => '+' + v], energybon: ['Energia ', v => '+' + v],
-        sa: ['Szybkość ataku ', v => '+' + (Number(v) / 100).toFixed(2)], evade: ['Unik ', v => '+' + v], blok: ['Blok ', v => '+' + v], pierce: ['Przebicie ', pc], slow: ['Obniżenie szybkości ataku przeciwnika o ', v => (Number(v) / 100).toFixed(2)] };
-      const mk = k => { const df = defs[k]; if (!df || S[k] === undefined || S[k] === true || S[k] === '') return null; return row(k, df[0], df[1](S[k]), df[2]); };
-      const sec = (n, kids, nb) => { kids = kids.filter(Boolean); return kids.length ? el('div', { className: 'item-tip-section s-' + n + (nb ? ' no-border' : '') }, ...kids) : null; };
-      const head = el('div', { className: 'item-head' });
-      const icon = el('div', { className: 'item item-tpl-0', 'data-item-type': tcls }, el('div', { className: 'highlight ' + tcls + ' h-exist' }));
-      if (it.img) icon.append(el('img', { className: 'icon canvas-icon', src: it.img, style: 'width:32px;height:32px;image-rendering:pixelated' }));
-      head.append(icon, el('div', { className: ncls }, el('div', { className: 'tip-item-stat-item-name item-name', textContent: it.name })));
-      if (MW_CL[tp.cl]) head.append(el('div', { className: 'tip-item-stat-item-type item-type', textContent: 'Typ: ' + MW_CL[tp.cl] }));
-      head.append(el('div', { className: 'head-icons' }));
-      const main = ['ac', 'dmg', 'resfire', 'reslight', 'resfrost', 'resmanaburn'];
-      const s1 = sec(1, [el('div', { className: 'tip-item-stat-rarity item-rarity ' + ncls, textContent: rr[0] })].concat(main.map(mk)), true);
-      const s3 = sec(3, Object.keys(defs).filter(k => !main.includes(k)).sort().map(mk));
-      let s5 = null; if (S.legbon && S.legbon !== true) { const [ln, lv] = String(S.legbon).split(','); const learned = readLS('gi_legtxt_v1', {})[S.legbon], LB = { cleanse: 'Płomienne oczyszczenie', holytouch: 'Dotyk anioła', facade: 'Fasada opieki', critred: 'Krytyczna osłona', lastheal: 'Ostatni ratunek', curse: 'Klątwa', blind: 'Oślepienie', bloodtorment: 'Krwawa udręka', pierceeff: 'Przeszywająca skuteczność', crit: 'Cios bardzo krytyczny' }; s5 = sec(5, [el('div', { className: 'tip-item-stat-legbon text-light-green', textContent: learned || ('Bonus legendarny: ' + (LB[ln] || ln) + (lv ? ' (' + lv + ')' : '')) })]); }
-      const s7 = S.opis && S.opis !== true ? sec(7, [D(String(S.opis).replace(/\s+/g, ' ').replace(/\\n/g, ' '), 'tip-item-stat-opis')]) : null;
-      const s8 = S.soulbound ? sec(8, [D('Związany z właścicielem', 'tip-item-stat-soulbound')]) : S.binds ? sec(8, [D('Wiąże po założeniu', 'tip-item-stat-binds')]) : null;
-      const rq = S.reqp && S.reqp !== true ? String(S.reqp).split('').sort((x, y) => 'wmpthb'.indexOf(x) - 'wmpthb'.indexOf(y)).map(ch => MW_PROF[ch] || ch).join(', ') : '';
-      const pv = Number(tp.pr), vs = pv >= 1e6 ? (pv / 1e6).toFixed(1) + 'm' : pv >= 1e3 ? (pv / 1e3).toFixed(1) + 'k' : String(pv || '');
-      const s9 = sec(9, [rq ? el('div', { className: 'tip-item-stat-reqp prof-icons-holder' }, el('span', { textContent: 'Wymagana profesja: ' + rq })) : null, S.lvl ? el('div', { className: 'tip-item-stat-lvl level-required' }, el('span', { textContent: 'Wymagany poziom: ' + S.lvl })) : null,
-        vs ? el('div', { className: 'tip-item-stat-item_value value-item' }, 'Wartość: ', el('span', { className: 'val', textContent: vs }), el('i', { className: 'prc-icon', style: "background:url('/img/currency/goldIcon16.gif') center/contain" })) : null]);
-      const w = el('div', { className: 'tip-wrapper normal-tip', 'data-type': 't_item', 'data-item-type': tcls, style: 'position:fixed;z-index:99996;pointer-events:none;left:0;top:0' }, el('div', { className: 'content' }, ...[head, s1, s3, s5, s7, s8, s9].filter(Boolean)));
-      return w;
-    }
-    function applyTipFallback(w) {
-      // twarde style bazowe (gra stosuje swoje tylko wewnątrz własnych warstw) – układ jak w oryginale
-      const col = { 't-leg': '#ff8400', 't-her': '#00bfff', 't-uni': '#ffd54f' }[w.dataset.itemType] || '#59595a';
-      w.style.cssText += ';position:fixed;width:max-content;min-width:270px;max-width:380px;box-sizing:border-box;font:11px/14px Arimo,Arial,sans-serif;text-align:left;color:#fff;text-shadow:1px 1px 0 rgba(0,0,0,.5);box-shadow:0 0 0 1px #353131,0 0 0 2px #191311,0 0 0 3px #2b2727,0 0 0 4px #59595a,0 0 0 5px ' + col + ',0 0 0 6px #191311;background:none;border:0;padding:0;margin:0;transform:none';
-      const c = w.firstElementChild; c.style.cssText += ';background:#0b0a0a;padding:6px 8px;text-align:left;display:block';
-      const q = (sel, fn) => w.querySelectorAll(sel).forEach(fn);
-      q('.item-head', n => { n.style.cssText += ';position:relative;min-height:36px;padding-left:40px;display:block'; });
-      q('.item-head .item', n => { n.style.cssText += ';position:absolute;left:0;top:2px;width:32px;height:32px;float:none'; });
-      q('.item-head .item .highlight', n => { n.style.cssText += ';position:absolute;inset:0'; });
-      q('.item-head .item img', n => { n.style.cssText += ';position:absolute;left:0;top:0'; });
-      q('.damage', n => { n.style.color = '#ffa500'; });
-      q('.legendary', n => { n.style.color = '#ff8400'; }); q('.heroic', n => { n.style.color = '#00bfff'; }); q('.unique', n => { n.style.color = '#ffd54f'; }); q('.upgraded', n => { n.style.color = '#26c6da'; });
-      q('.item-name', n => { n.style.cssText += ';font-size:13px;line-height:16px;text-align:left'; });
-      q('.item-type,.item-builds', n => { n.style.cssText += ';color:#999;font-size:11px;line-height:13px;text-align:left'; });
-      q('.text-light-green', n => { n.style.color = '#87f187'; });
-      q('.item-tip-section', n => { n.style.cssText += ';padding:3px 0;text-align:left;font-size:11px;line-height:14px'; });
-      q('.item-rarity', n => { n.style.fontSize = '12px'; });
-      q('[class^="tip-item-stat-"]', n => { if (!n.matches('.tip-item-stat-opis,.tip-item-stat-item-name,.tip-item-stat-legbon')) n.style.whiteSpace = 'nowrap'; });
-      q('.tip-item-stat-opis', n => { n.style.cssText += ';color:#c3b78e;text-align:center;width:0;min-width:100%;white-space:normal'; });
-      q('.tip-item-stat-item-name', n => { n.style.maxWidth = '260px'; });
-      q('.value-item .prc-icon', n => { n.style.cssText += ';display:inline-block;width:16px;height:16px;vertical-align:middle;margin-left:3px'; });
-    }
     function showItemTip(it, ev) { if (it.tip && it.tip.stat !== undefined) { itipFor = it.id; if (itip) itip.style.display = 'none'; if (gtip) { (gtip.parentNode || gtip).remove(); } gtip = buildGameTip(it); { const ly = el('div', { className: 'tip-layer layer', style: 'position:fixed;left:0;top:0;width:0;height:0;overflow:visible;transform:none;zoom:1;z-index:99996;pointer-events:none;background:none;border:0;padding:0;margin:0' }); ly.append(gtip); document.body.append(ly); } applyTipFallback(gtip); moveItemTip(ev); return; } itipFor = it.id; const c = itemCache.get(it.id); drawItemTip(it, c); const t = tipEl(); t.style.display = 'block'; moveItemTip(ev); if (!c) loadItem(it).then(cc => { if (itipFor === it.id) { drawItemTip(it, cc); moveItemTip(ev); } }); }
     function moveItemTip(ev) { const t = gtip && gtip.isConnected ? gtip : tipEl(); const w = t.offsetWidth, h = t.offsetHeight; let x = ev.clientX + 14, y = ev.clientY + 14; if (x + w > innerWidth - 4) x = ev.clientX - w - 14; if (y + h > innerHeight - 4) y = innerHeight - h - 4; t.style.left = Math.max(4, x) + 'px'; t.style.top = Math.max(4, y) + 'px'; }
     function hideItemTip() { itipFor = ''; if (itip) itip.style.display = 'none'; if (gtip) { (gtip.parentNode || gtip).remove(); gtip = null; } }
@@ -4847,6 +4872,106 @@
       } catch (e) { out.value = 'Błąd: ' + String(e && e.message || e); }
       out.select(); try { navigator.clipboard.writeText(out.value); } catch (e) { /* */ }
     } })));
+    return root;
+  }
+
+  // ===== Wyszukiwarka MargoWorld (potwory i przedmioty) =====
+  const SR_ON_KEY = 'gi_sr_on_v1';
+  let srEnabled = (() => { try { return localStorage.getItem(SR_ON_KEY) === '1'; } catch (e) { return false; } })();
+  function buildSearchView() {
+    const RK = [['', 'Wszystko', '#cfd8dc'], ['elita', 'Elity', '#8bc34a'], ['heros', 'Herosi', '#c39bff'], ['tytan', 'Tytani', '#ef5350'], ['kolos', 'Kolosy', '#ff5252']];
+    const rankOf = r => /tytan/.test(r) ? 'tytan' : /kolos/.test(r) ? 'kolos' : /heros/.test(r) ? 'heros' : /elit/.test(r) ? 'elita' : '';
+    const rankCol = r => (RK.find(x => x[0] === rankOf(r)) || [])[2] || '#cfd8dc';
+    let tab = 'npc', rank = '', seq = 0, timer = 0, serverTok = '', serverList = [], serverFull = false, shown = [];
+    const sCache = new Map();
+    const inp = el('input', { type: 'text', placeholder: 'Szukaj: nazwa lub fraza (np. „pan nico”, „205”)…', style: 'width:100%;box-sizing:border-box;padding:6px 8px;border-radius:5px;border:1px solid #555;background:#111;color:#eee;font-size:13px', autocomplete: 'off', spellcheck: 'false' });
+    isolate(inp);
+    const tabBtn = (k, t) => { const b = el('button', { textContent: t, style: 'flex:1;padding:4px;cursor:pointer;border:1px solid #555;background:#1b1b1b;color:#ddd;border-radius:4px;font-size:12px' }); b.addEventListener('click', () => { tab = k; rank = ''; paintTabs(); run(true); }); b.dataset.k = k; return b; };
+    const tabs = el('div', { style: 'display:flex;gap:4px;margin:6px 0' }, tabBtn('npc', 'Potwory'), tabBtn('item', 'Przedmioty'));
+    const chips = el('div', { style: 'display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px' });
+    const status = el('div', { style: 'color:#90a4ae;font-size:11px;min-height:14px;margin-bottom:4px' });
+    const list = el('div', { style: 'max-height:46vh;overflow:auto' });
+    const root = el('div', { style: 'padding:8px;min-width:300px;font-size:12px;color:#e8e8e8' }, inp, tabs, chips, status, list);
+    function paintTabs() {
+      tabs.querySelectorAll('button').forEach(b => { const on = b.dataset.k === tab; b.style.background = on ? '#3a3a1a' : '#1b1b1b'; b.style.borderColor = on ? '#d9b13a' : '#555'; });
+      chips.replaceChildren(); if (tab !== 'npc') return;
+      RK.forEach(([k, t, c]) => { const b = el('button', { textContent: t, style: 'padding:2px 8px;cursor:pointer;border-radius:10px;font-size:11px;border:1px solid ' + c + ';background:' + (rank === k ? c : 'transparent') + ';color:' + (rank === k ? '#111' : c) }); b.addEventListener('click', () => { rank = k; paintTabs(); render(); }); chips.append(b); });
+    }
+    const toks = q => normName(q).split(/\s+/).filter(Boolean);
+    const longest = t => t.slice().sort((a, b) => b.length - a.length)[0] || '';
+    function matches(r, t) {
+      const nm = normName(r.name) + ' ' + (r.lvl || '');
+      return t.every(x => /^\d+$/.test(x) ? (String(r.lvl || '') === x || nm.includes(x)) : nm.includes(x));
+    }
+    async function fetchServer(tok, kind) {
+      const key = kind + '|' + tok; if (sCache.has(key)) return sCache.get(key);
+      let res;
+      if (kind === 'npc') { const r = await mwSearch(tok, 0); res = { list: r.items.map(i => ({ kind: 'npc', id: i.id, name: i.name, lvl: i.lvl, rank: i.rank, img: i.img, url: i.url })), full: r.items.length >= 25 }; }
+      else {
+        const doc = new DOMParser().parseFromString(await httpGet(MW + '/item?name=' + encodeURIComponent(tok)), 'text/html'), out = [], seen = new Set();
+        doc.querySelectorAll('a[href*="/item/view/"]').forEach(a => { const m = /\/item\/view\/(\d+)\/?([^\/?#]*)/.exec(a.getAttribute('href') || ''), nm = (a.textContent || '').replace(/\s+/g, ' ').trim(); if (!m || !nm || seen.has(m[1])) return; seen.add(m[1]); let img = ''; try { const row = a.closest('tr') || a.parentElement, im = row && row.querySelector('img'), sr = im && (im.getAttribute('data-src') || im.getAttribute('src') || ''); if (sr) img = new URL(sr, MW + '/').href; } catch (e) { /* */ } out.push({ kind: 'item', id: m[1], slug: m[2], name: nm, img, url: MW + '/item/view/' + m[1] + '/' + m[2] }); });
+        res = { list: out, full: out.length >= 200 };
+      }
+      sCache.set(key, res); if (sCache.size > 60) sCache.delete(sCache.keys().next().value); return res;
+    }
+    function render() {
+      const t = toks(inp.value); list.replaceChildren();
+      if (!t.length) { status.textContent = 'Wpisz fragment nazwy – wyniki pojawiają się podczas pisania.'; return; }
+      let arr = serverList.filter(r => matches(r, t)); if (tab === 'npc' && rank) arr = arr.filter(r => rankOf(r.rank) === rank);
+      arr.sort((a, b) => { const an = normName(a.name), bn = normName(b.name), q = t.join(' '); return (an.startsWith(q) ? 0 : 1) - (bn.startsWith(q) ? 0 : 1) || (b.lvl || 0) - (a.lvl || 0); });
+      shown = arr.slice(0, 80);
+      status.textContent = arr.length ? ('Wyniki: ' + arr.length + (serverFull ? ' (lista z serwisu jest ucięta – doprecyzuj frazę)' : '')) : (serverTok === '…' ? 'Szukam…' : 'Brak wyników.');
+      const fr = document.createDocumentFragment(); shown.forEach(r => fr.append(row(r))); list.append(fr);
+    }
+    function row(r) {
+      const head = el('div', { style: 'display:flex;align-items:center;gap:6px;padding:3px 4px;cursor:pointer;border-radius:4px' },
+        r.img ? el('img', { src: r.img, style: 'width:28px;height:28px;object-fit:contain;image-rendering:pixelated;flex:none' }) : el('span', { style: 'width:28px;flex:none' }),
+        el('span', { style: 'flex:1;color:' + (r.kind === 'npc' ? rankCol(r.rank) : '#e8e8e8') }, r.name + (r.kind === 'npc' ? ' (' + r.lvl + ')' : '')),
+        r.kind === 'npc' && r.rank ? el('span', { style: 'font-size:10px;color:#90a4ae' }, r.rank) : '');
+      head.onmouseenter = () => { head.style.background = 'rgba(255,255,255,.07)'; }; head.onmouseleave = () => { head.style.background = ''; };
+      const box = el('div'), wrap = el('div', {}, head, box); let open = false;
+      head.addEventListener('click', () => { open = !open; box.replaceChildren(); if (open) fillDetail(r, box); });
+      return wrap;
+    }
+    async function fillDetail(r, box) {
+      box.append(el('div', { style: 'padding:4px 6px;color:#90a4ae' }, 'Wczytuję…'));
+      try {
+        if (r.kind === 'npc') {
+          const d = await mwNpc({ id: r.id, url: r.url }); box.replaceChildren();
+          const wrap = el('div', { style: 'padding:4px 6px 8px;border-left:2px solid ' + rankCol(r.rank) + ';margin:2px 0 4px 8px' });
+          if (d.respawn) wrap.append(el('div', { style: 'color:#90a4ae;font-size:11px' }, 'Czas respawnu: ' + d.respawn));
+          mwDropSections(d, wrap);
+          const byMap = new Map(); (d.spots || []).forEach(z => { if (!byMap.has(z.map)) byMap.set(z.map, []); byMap.get(z.map).push('(' + z.x + ',' + z.y + ')'); });
+          if (byMap.size) { wrap.append(el('div', { style: 'margin:8px 0 2px;font-size:11px;font-weight:bold;color:#90a4ae' }, 'Miejsca respawnu')); byMap.forEach((v, k) => wrap.append(el('div', { style: 'font-size:11px' }, k + ': ' + v.join(' ')))); }
+          wrap.append(el('div', { style: 'margin-top:6px' }, el('a', { href: r.url, target: '_blank', rel: 'noopener', textContent: 'Strona na MargoWorld ↗', style: 'color:#d9b13a' })));
+          box.append(wrap);
+        } else {
+          const doc = new DOMParser().parseFromString(await httpGet(r.url), 'text/html'), npcs = [], seen = new Set();
+          doc.querySelectorAll('a[href*="/npc/view/"]').forEach(a => { const m = /\/npc\/view\/(\d+)\/?([^\/?#]*)/.exec(a.getAttribute('href') || ''), tx = (a.textContent || '').replace(/\s+/g, ' ').trim(), lm = /^(.*?)\s*\((\d+)\s*lvl\)/i.exec(tx); if (!m || !lm || seen.has(m[1])) return; seen.add(m[1]); npcs.push({ kind: 'npc', id: m[1], name: lm[1].trim(), lvl: Number(lm[2]), rank: '', img: '', url: MW + '/npc/view/' + m[1] + '/' + m[2] }); });
+          box.replaceChildren(); const wrap = el('div', { style: 'padding:4px 6px 8px;margin:2px 0 4px 8px;border-left:2px solid #d9b13a' });
+          wrap.append(el('div', { style: 'font-size:11px;color:#90a4ae;margin-bottom:3px' }, npcs.length ? 'Można zdobyć z (kliknij potwora):' : 'Brak informacji o źródłach na stronie przedmiotu.'));
+          npcs.slice(0, 40).forEach(n => wrap.append(row(n)));
+          wrap.append(el('div', { style: 'margin-top:6px' }, el('a', { href: r.url, target: '_blank', rel: 'noopener', textContent: 'Strona przedmiotu ↗', style: 'color:#d9b13a' })));
+          box.append(wrap);
+        }
+      } catch (e) { box.replaceChildren(el('div', { style: 'color:#ef9a9a;padding:4px 6px' }, 'Błąd: ' + String(e && e.message || e))); }
+    }
+    async function run(force) {
+      const t = toks(inp.value); const my = ++seq;
+      if (!t.length) { serverTok = ''; serverList = []; render(); return; }
+      const tok = longest(t), key = tab + '|' + tok;
+      if (!force && key === serverTok) { render(); return; }               // ta sama fraza serwerowa – filtrowanie lokalne, bez sieci
+      if (tok.length < 2) { status.textContent = 'Wpisz co najmniej 2 znaki.'; return; }
+      const cached = sCache.get(key);
+      if (cached) { serverTok = key; serverList = cached.list; serverFull = cached.full; render(); return; }
+      status.textContent = 'Szukam…';
+      try { const r = await fetchServer(tok, tab); if (my !== seq) return; serverTok = key; serverList = r.list; serverFull = r.full; render(); }
+      catch (e) { if (my !== seq) return; status.textContent = 'Błąd wyszukiwania: ' + String(e && e.message || e); }
+    }
+    inp.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => run(false), 220); render(); });
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') { clearTimeout(timer); run(false); } });
+    paintTabs(); status.textContent = 'Wpisz fragment nazwy – wyniki pojawiają się podczas pisania.';
+    root.focusInput = () => { try { inp.focus(); } catch (e) { /* */ } };
     return root;
   }
   function buildKillCounterView() {
@@ -6486,6 +6611,8 @@
     const rdSetWin = mkSetWin('gi-rd-set', 'Ustawienia – Radar bossów', 'gi_win_rdset_v1', rdView.settingsBox || el('div'), 330);
     const qtView = safeView('Podgląd questów', buildQuestView);
     const qtWin = (() => { try { return makeFloatWindow({ id: 'gi-qt-win', title: 'Podgląd questów', key: 'gi_win_qt_v1', content: qtView, width: 320, top: 160, mini: true, autoSize: true }); } catch (err) { log('błąd okna questów', err); return { el: el('div'), toggle() {}, restore() {}, setOpen() {} }; } })();
+    const srView = safeView('Wyszukiwarka MargoWorld', buildSearchView);
+    const srWin = (() => { try { return makeFloatWindow({ id: 'gi-sr-win', title: 'Wyszukiwarka MargoWorld', key: 'gi_win_sr_v1', content: srView, width: 360, top: 120, mini: true, autoSize: true }); } catch (err) { log('błąd okna wyszukiwarki', err); return { el: el('div'), toggle() {}, restore() {}, setOpen() {} }; } })();
     const qtSetWin = mkSetWin('gi-qt-set', 'Ustawienia – Podgląd questów', 'gi_win_qtset_v1', qtView.settingsBox || el('div'), 330);
     const ltView = safeView('Łupy bossów na mapie', buildLootView);
     const ltSetWin = mkSetWin('gi-lt-set', 'Ustawienia – Łupy bossów na mapie', 'gi_win_ltset_v1', ltView.settingsBox || el('div'), 330);
@@ -6589,7 +6716,10 @@
       { id: 'loot', icon: '🎁', title: 'Łupy bossów na mapie', desc: 'Ikonka nad elitą II/III, herosem, tytanem i kolosem na mapie. Po kliknięciu pokazuje zdobycze tego potwora (z MargoWorld). Dla bossów z Minutnika pokazuje też przygaszoną ikonkę w miejscu respawnu. Tylko informacja.', view: el('div'), action: () => { ltSetWin.toggle(); },
         settings: () => ltSetWin.toggle(),
         isOn: () => ltEnabled,
-        setOn: v => { ltEnabled = v; try { localStorage.setItem(LT_ON_KEY, v ? '1' : '0'); } catch (e) {} if (ltView.apply) ltView.apply(); if (!v) ltSetWin.setOpen(false); } }
+        setOn: v => { ltEnabled = v; try { localStorage.setItem(LT_ON_KEY, v ? '1' : '0'); } catch (e) {} if (ltView.apply) ltView.apply(); if (!v) ltSetWin.setOpen(false); } },
+      { id: 'search', icon: '🔎', title: 'Wyszukiwarka MargoWorld', desc: 'Okno z wyszukiwarką potworów i przedmiotów po fragmentach nazw i frazach (np. „pan nico”). Pokazuje łupy z podglądem jak w grze, czasy i miejsca respawnu. Dane z MargoWorld, tylko informacja.', view: el('div'), action: () => { if (srEnabled) srWin.toggle(); },
+        isOn: () => srEnabled,
+        setOn: v => { srEnabled = v; try { localStorage.setItem(SR_ON_KEY, v ? '1' : '0'); } catch (e) {} if (v) { srWin.setOpen(true); if (srView.focusInput) setTimeout(srView.focusInput, 150); } else srWin.setOpen(false); } }
     ];
 
     const WIN_KEY = 'gi_win_v1';
@@ -6792,10 +6922,11 @@
       if (panel.style.display === 'block' && typeof win.x === 'number') placePanel(win.x, win.y);
     });
 
-    document.body.append(btn, panel, imgSetWin.el, respWin.el, dropsWin.el, relogWin.el, respSetWin.el, dropsSetWin.el, relogSetWin.el, auraSetWin.el, haSetWin.el, chSetWin.el, lgSetWin.el, upSetWin.el, nkSetWin.el, kcWin.el, kcSetWin.el, rdWin.el, rdSetWin.el, qtWin.el, qtSetWin.el, ltSetWin.el, ksWin.el, ksSetWin.el, pcSetWin.el, ifSetWin.el, bgSetWin.el, dmSetWin.el, flameSetWin.el, gtSetWin.el);
+    document.body.append(btn, panel, imgSetWin.el, respWin.el, dropsWin.el, relogWin.el, respSetWin.el, dropsSetWin.el, relogSetWin.el, auraSetWin.el, haSetWin.el, chSetWin.el, lgSetWin.el, upSetWin.el, nkSetWin.el, kcWin.el, kcSetWin.el, rdWin.el, rdSetWin.el, qtWin.el, qtSetWin.el, ltSetWin.el, srWin.el, ksWin.el, ksSetWin.el, pcSetWin.el, ifSetWin.el, bgSetWin.el, dmSetWin.el, flameSetWin.el, gtSetWin.el);
     respWin.restore();
     if (rdEnabled) rdWin.restore();
     if (qtEnabled) qtWin.restore();
+    if (srEnabled) srWin.restore();
     applyResp();
     dropsWin.restore();
     applyDrops();
@@ -6830,7 +6961,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.175.1');
+    log('Załadowano v2.176.0');
   }
 
   let tries = 0;
