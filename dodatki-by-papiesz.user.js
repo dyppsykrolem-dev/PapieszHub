@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.173.5
+// @version      2.174.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -4561,6 +4561,27 @@
     // dane o bossach z mapy (żywych) i z Minutnika (duchy)
     let live = [], ghosts = [], mapName = '';
     const wraps = new Map(); const NPCB = new Map();
+    // indeks herosów z MargoWorld (lista /npc/heros + strony herosów z miejscami respawnu) – znaczniki Drop na każdym respie herosa na bieżącej mapie
+    const heroData = new Map(); let heroSt = '';
+    async function heroPump() {
+      try {
+        let idx = readLS('gi_lt_heroes_v1', null);
+        if (!idx || !idx.list || Date.now() - idx.t > DROP_TTL) {
+          const doc = new DOMParser().parseFromString(await httpGet(MW + '/npc/heros'), 'text/html'), list = [], seen = new Set();
+          doc.querySelectorAll('a[href*="/npc/view/"]').forEach(a => {
+            const m = /\/npc\/view\/(\d+)\/?([^\/?#]*)/.exec(a.getAttribute('href') || ''), t = (a.textContent || '').replace(/\s+/g, ' ').trim(), lm = /^(.*?)\s*\((\d+)\s*lvl\)/i.exec(t);
+            if (!m || !lm || seen.has(m[1])) return; seen.add(m[1]); list.push({ id: m[1], name: lm[1].trim(), lvl: Number(lm[2]), url: MW + '/npc/view/' + m[1] + '/' + m[2] });
+          });
+          if (list.length) { idx = { t: Date.now(), list }; writeLS('gi_lt_heroes_v1', idx); }
+        }
+        if (idx && idx.list) for (const h of idx.list) {
+          const c = dropCache['mw' + h.id], cached = !!(c && c.data && c.data.v === 2 && Date.now() - c.t < DROP_TTL);
+          try { const d = await mwNpc(h); heroData.set(h.id, { h, d }); } catch (e) { /* */ }
+          if (!cached) await new Promise(r => setTimeout(r, 1200));
+        }
+      } catch (e) { /* */ }
+      heroSt = 'done';
+    }
     function scan() {
       const E = W.Engine, raw = safe(() => E.npcs.check(), null), h = safe(() => E.hero.d, null);
       mapName = safe(() => E.map.d.name, '') || '';
@@ -4594,6 +4615,16 @@
           if (live.some(o => normName(o.nick) === normName(e.name)) || gh.some(g => normName(g.nick) === normName(e.name))) return;
           const f = need(getInfo(e.name, e.lvl));
           if (f.st === 'ok' && f.data && f.data.spots) f.data.spots.filter(sp => normName(sp.map) === normName(mapName)).forEach((sp, i) => gh.push({ k: 'G' + f.k + i, nick: e.name, lvl: e.lvl, tag, x: sp.x, y: sp.y, ghost: true }));
+        });
+      }
+      if (cfg.ghosts && cfg.H !== false) {
+        if (!heroSt) { heroSt = 'run'; heroPump(); }
+        const mn = normName(mapName);
+        heroData.forEach(({ h: hh, d }) => {
+          const sp = (d && d.spots ? d.spots : []).filter(z => normName(z.map) === mn); if (!sp.length) return;
+          if (live.some(o => normName(o.nick) === normName(hh.name)) || gh.some(g => normName(g.nick) === normName(hh.name))) return;
+          const f = getInfo(hh.name, hh.lvl); if (f.st === 'idle') { f.m = { id: hh.id, url: hh.url, name: hh.name, lvl: hh.lvl }; f.data = d; f.st = 'ok'; }
+          sp.forEach((z, i) => gh.push({ k: 'G' + f.k + i, nick: hh.name, lvl: hh.lvl, tag: 'H', x: z.x, y: z.y, ghost: true }));
         });
       }
       ghosts = gh;
@@ -6779,7 +6810,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.173.5');
+    log('Załadowano v2.174.0');
   }
 
   let tries = 0;
