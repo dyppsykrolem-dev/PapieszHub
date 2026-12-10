@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.164.0
+// @version      2.165.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -4406,8 +4406,9 @@
     }
     function fromQuest(q, idx) {
       if (!q || typeof q !== 'object') return null;
-      const name = strip(q.name || q.title || q.n || q.label || '');
-      if (!name) return null;
+      const nm0 = [q.name, q.title, q.n, q.label].find(v => typeof v === 'string' && v);
+      const name = strip(nm0 || '');
+      if (!name || /function\s*\(|=>/.test(name)) return null;
       let list = null; for (const k of ['tasks', 'goals', 'objectives', 'steps', 'needs', 'targets', 'conditions', 'stages', 'parts']) { const v = q[k]; if (Array.isArray(v)) { list = v; break; } if (v && typeof v === 'object') { list = Object.values(v); break; } }
       let objs = (list || []).map(objOf).filter(Boolean);
       if (!objs.length) { const o = objOf(q); const txt = strip(q.desc || q.description || q.text || q.content || ''); if (o && o.max) objs = [{ text: txt.slice(0, 80), cur: o.cur, max: o.max, done: o.done }]; else { const pr = pairIn(txt); if (pr) objs = [{ text: txt.replace(/\(?\s*\d+\s*\/\s*\d+\s*\)?/, '').trim().slice(0, 80), cur: pr[0], max: pr[1] }]; } }
@@ -4438,7 +4439,33 @@
       });
       return out;
     }
-    const readAll = () => { let q = []; try { q = engineQuests(); } catch (e) { /* */ } if (!q.length) { try { q = domQuests(); } catch (e) { /* */ } } return q; };
+    // Dziennik Zadań gry: bloki .one-new-quests (nazwa, poziom, lokacja, opis, cele z licznikiem typu „Zabij: Leśne driady (0/250)”)
+    let lastWin = [], lastWinAt = 0;
+    function journalQuests() {
+      const root = document.querySelector('.quest-window'); if (!root) return null;
+      let nodes = [...root.querySelectorAll('.active-quests-tab .one-new-quests')];
+      if (!nodes.length) nodes = [...root.querySelectorAll('.one-new-quests')].filter(n => !n.closest('.available-quests-tab,.finished-quests-tab,.all-quests-tab'));
+      if (!nodes.length) return null;
+      const out = [], seenId = new Set();
+      nodes.forEach((n, i) => {
+        const idm = /quest-id-(\d+)/.exec(n.className || ''), id = idm ? idm[1] : 'j' + i; if (seenId.has(id)) return; seenId.add(id);
+        const nm = strip((n.querySelector('.quest-name') || {}).textContent), lv = strip((n.querySelector('.quest-level') || {}).textContent).replace(/[()]/g, '');
+        if (!nm) return;
+        const texts = [], all = [...n.querySelectorAll('*')].filter(x => pairIn(x.textContent) && ![...x.children].some(c => pairIn(c.textContent)));
+        all.forEach(x => { const t = strip(x.textContent); if (t && !texts.includes(t)) texts.push(t); });
+        const objs = texts.map(objOf).filter(o => o && o.max);
+        out.push({ id: 'j' + id, name: nm + (lv ? '  [' + lv + ']' : ''), objs, tracked: false, finished: !!n.closest('.finished-quests-tab') });
+      });
+      return out;
+    }
+    const readAll = () => {
+      let q = null; try { q = journalQuests(); } catch (e) { /* */ }
+      if (q && q.length) { lastWin = q; lastWinAt = Date.now(); return q; }
+      if (lastWin.length) return lastWin;
+      try { q = engineQuests(); } catch (e) { q = []; }
+      if (!q.length) { try { q = domQuests(); } catch (e) { /* */ } }
+      return q;
+    };
     const pctOf = q => {
       const w = q.objs.filter(o => o.max); if (!w.length) return q.finished ? 100 : (q.objs.length && q.objs.every(o => o.done) ? 100 : null);
       const c = w.reduce((a, o) => a + Math.min(o.cur || 0, o.max), 0), m = w.reduce((a, o) => a + o.max, 0); return m ? Math.round(c / m * 100) : null;
@@ -4457,12 +4484,12 @@
       cache = readAll().filter(q => !(cfg.onlyOpen && q.finished));
       const ls = cache.map(q => q.id + q.name).join('|') + '|' + cfg.sel;
       if (ls !== sigL) {
-        sigL = ls; selEl.replaceChildren(el('option', { value: '', textContent: cache.length ? '— wybierz questa —' : '— brak questów (zobacz ustawienia → diagnostyka) —' }), el('option', { value: '*', textContent: '★ Wszystkie widoczne' }), ...cache.map(q => el('option', { value: q.id, textContent: q.name + (pctOf(q) != null ? '  (' + pctOf(q) + '%)' : '') })));
+        sigL = ls; selEl.replaceChildren(el('option', { value: '', textContent: cache.length ? '— wybierz questa —' : '— brak questów: otwórz w grze Dziennik Zadań —' }), el('option', { value: '*', textContent: '★ Wszystkie widoczne' }), ...cache.map(q => el('option', { value: q.id, textContent: q.name + (pctOf(q) != null ? '  (' + pctOf(q) + '%)' : '') })));
         selEl.value = cfg.all ? '*' : (cache.some(q => q.id === cfg.sel) ? cfg.sel : '');
       }
       const show = cfg.all ? cache.filter(q => pctOf(q) != null || q.objs.length) : cache.filter(q => q.id === cfg.sel);
       body.replaceChildren();
-      if (!show.length) { body.append(el('div', { style: 'color:#90a4ae;padding:4px' }, cache.length ? 'Wybierz questa z listy, aby śledzić jego postęp.' : 'Dodatek nie widzi żadnych questów.')); return; }
+      if (!show.length) { body.append(el('div', { style: 'color:#90a4ae;padding:4px' }, cache.length ? 'Wybierz questa z listy, aby śledzić jego postęp.' : 'Dodatek nie widzi questów – otwórz raz w grze Dziennik Zadań (lista zostanie zapamiętana).')); return; }
       show.forEach(q => {
         const p = pctOf(q), box = el('div', { style: 'margin:6px 0' }, el('div', { style: 'font-weight:bold' }, q.name), bar(p, p == null ? 'brak licznika' : p + '%', true));
         q.objs.forEach(o => { const op = o.max ? Math.round(Math.min(o.cur || 0, o.max) / o.max * 100) : (o.done ? 100 : null); box.append(el('div', { style: 'font-size:11px;opacity:.9' }, (o.text || '') + (o.max ? '  ' + (o.cur || 0) + '/' + o.max : (o.done ? '  ✔' : '')), op == null ? '' : bar(op, op + '%', false))); });
@@ -6461,7 +6488,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.164.0');
+    log('Załadowano v2.165.0');
   }
 
   let tries = 0;
