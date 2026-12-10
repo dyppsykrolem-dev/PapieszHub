@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.177.2
+// @version      2.178.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -41,6 +41,8 @@
   const safe = (fn, fb) => { try { const r = fn(); return r === undefined ? fb : r; } catch (e) { return fb; } };
   const log = (...a) => console.log('%c[Zmieniacz grafik]', 'color:#4fc3f7;font-weight:bold', ...a);
   const W = (typeof unsafeWindow !== 'undefined') ? unsafeWindow : window;
+  // oryginalny requestAnimationFrame zapisany na starcie – nakładki dodatków rysują się niezależnie od limitu FPS z Margo Booster
+  const RAF0 = (W.requestAnimationFrame || window.requestAnimationFrame).bind(W), giRaf = cb => RAF0(cb);
   const GI_ERRS = []; try { window.addEventListener('error', e => { GI_ERRS.push(String(e.message || '').slice(0, 160) + ' @' + String(e.filename || '').slice(-50) + ':' + (e.lineno || '')); if (GI_ERRS.length > 12) GI_ERRS.shift(); }, true); } catch (e) { /* */ }
   const DRW = { on: false, box: null };
   try {
@@ -2346,7 +2348,7 @@
         [[10, .16, C.main], [4, .5, C.main], [1.6, 1, C.hot]].forEach(([w, al, col]) => { fctx.globalAlpha = a * al; fctx.strokeStyle = col; fctx.lineWidth = w; path(b.pts); b.forks.forEach(path); });
       }
       fctx.globalAlpha = 1; fctx.globalCompositeOperation = 'source-over';
-      if (fEmit || alive) fRaf = requestAnimationFrame(fStep); else { fLast = 0; fctx.clearRect(0, 0, fcv.width, fcv.height); }
+      if (fEmit || alive) fRaf = giRaf(fStep); else { fLast = 0; fctx.clearRect(0, 0, fcv.width, fcv.height); }
     }
     let hideT = 0, remT = 0, lastColor = 'blue';
     function show(sec, color) {
@@ -2358,7 +2360,7 @@
       clearTimeout(hideT); clearTimeout(remT);
       void ov.offsetWidth;
       ov.classList.add('on');
-      fEmit = true; if (!fRaf) { fLast = 0; fRaf = requestAnimationFrame(fStep); }
+      fEmit = true; if (!fRaf) { fLast = 0; fRaf = giRaf(fStep); }
       hideT = setTimeout(() => { ov.classList.remove('on'); fEmit = false; }, Math.max(1, sec) * 1000);
     }
     const RAR = /(?:^|\s)t-(leg|her|uni)\w*/;
@@ -2598,7 +2600,7 @@
       const v = hs.length ? 'path(evenodd, "M0 0H' + w + 'V' + hh + 'H0Z' + hs.map(q => { const a = Math.max(0, q.l - x), b = Math.max(0, q.t - y), c = Math.min(w, q.r - x), d = Math.min(hh, q.b - y); return ' M' + a + ' ' + b + 'H' + c + 'V' + d + 'H' + a + 'Z'; }).join('') + '")' : 'none';
       if (o.clip !== v) { o.clip = v; o.node.style.clipPath = v; }
     }
-    const tipMove = () => { if (tipRaf) return; tipRaf = requestAnimationFrame(() => { tipRaf = 0; updTips(); }); };
+    const tipMove = () => { if (tipRaf) return; tipRaf = giRaf(() => { tipRaf = 0; updTips(); }); };
     const tipOn = on => { if (on && !tipListen) { document.addEventListener('mousemove', tipMove, { passive: true, capture: true }); tipListen = true; } else if (!on && tipListen) { document.removeEventListener('mousemove', tipMove, true); tipListen = false; tipHoles = []; tipSig = ''; } };
     const frColors = () => {
       if (cfg.fpal === 'custom') return [cfg.fc1, cfg.fc2, cfg.fc3];
@@ -2722,7 +2724,7 @@
     let followRaf = 0;
     function follow() {
       followRaf = 0;
-      if (inBattle()) { followRaf = requestAnimationFrame(follow); return; }
+      if (inBattle()) { followRaf = giRaf(follow); return; }
       let n = 0;
       for (const k of Object.keys(frs)) {
         const o = frs[k]; if (!/^[agx]_/.test(k) || !o.el) continue; n++;
@@ -2741,7 +2743,7 @@
           holeNode(o); frMasksSoon();
         }
       }
-      if (n) followRaf = requestAnimationFrame(follow);
+      if (n) followRaf = giRaf(follow);
     }
     function frSync(force) {
       const anim = gtEnabled && ANIM_FR.includes(cfg.fst);
@@ -2807,7 +2809,7 @@
       }
       frGlobe = gc;
       frMasks();
-      if (!followRaf && Object.keys(frs).some(k => /^[agx]_/.test(k))) followRaf = requestAnimationFrame(follow);
+      if (!followRaf && Object.keys(frs).some(k => /^[agx]_/.test(k))) followRaf = giRaf(follow);
       tipOn(anim || parts); if (anim || parts) updTips();
       try { if (frSvg && frSvg.pauseAnimations) { if (cfg.fstatic) frSvg.pauseAnimations(); else frSvg.unpauseAnimations(); } } catch (e) {  }
       if (!anim && !parts) { clearInterval(frTimer); frTimer = 0; pStop(); }
@@ -2860,8 +2862,8 @@
       if (pRaf) return;
       if (!pcv) { pcv = el('canvas', { id: 'gi-gtp' }); pcv.style.cssText = 'position:fixed;left:0;top:0;width:100vw;height:100vh;pointer-events:none;z-index:99001'; document.body.append(pcv); pctx = pcv.getContext('2d'); }
       pLast = performance.now();
-      const loop = t => { pRaf = requestAnimationFrame(loop); if (inBattle()) { pLast = t; return; } pStep(Math.min(0.05, (t - pLast) / 1000)); pLast = t; };
-      pRaf = requestAnimationFrame(loop);
+      const loop = t => { pRaf = giRaf(loop); if (inBattle()) { pLast = t; return; } pStep(Math.min(0.05, (t - pLast) / 1000)); pLast = t; };
+      pRaf = giRaf(loop);
     }
     function pStop() { if (pRaf) cancelAnimationFrame(pRaf); pRaf = 0; pStaticSig = ''; if (pcv) { pcv.remove(); pcv = null; pctx = null; } pArr = []; pBolts = []; pOrb = {}; }
     function pStep(dt) {
@@ -3382,7 +3384,7 @@
     function frame(ts) {
       raf = 0;
       if (ov.style.display === 'none') return;
-      raf = requestAnimationFrame(frame);
+      raf = giRaf(frame);
       const dt = Math.min(0.06, (ts - last) / 1000 || 0.016); last = ts;
       const sp = cfg.spd, sz = cfg.int, fx = cfg.fx, L = 2 * (W2 + H2);
       ctx.clearRect(0, 0, cv.width, cv.height);
@@ -3510,7 +3512,7 @@
         const B0 = 3000, v = hs.length ? 'path(evenodd, "M' + (-B0) + ' ' + (-B0) + 'H' + (w + B0) + 'V' + (h + B0) + 'H' + (-B0) + 'Z' + hs.map(q => { const a = q.l - L, b = q.t - T, c = q.r - L, d = q.b - T; return ' M' + a + ' ' + b + 'H' + c + 'V' + d + 'H' + a + 'Z'; }).join('') + '")' : 'none';
         if (ov.dataset.clip !== v) { ov.dataset.clip = v; ov.style.clipPath = v; }
       }
-      if (!raf && ov.contains(cv)) raf = requestAnimationFrame(frame);
+      if (!raf && ov.contains(cv)) raf = giRaf(frame);
     }
     setInterval(() => { try { if (!inBattle() && mutGate('aura', 1200)) scan(); } catch (err) { log('aura – błąd', err); } }, 250);
     const floatHoles = () => {
@@ -3523,8 +3525,8 @@
       });
     };
     setInterval(() => { try { if (!inBattle()) floatHoles(); } catch (e) {  } }, 400);
-    let fhRaf = 0, fhT = 0; document.addEventListener('mousemove', () => { if (fhRaf || performance.now() - fhT < 90) return; fhRaf = requestAnimationFrame(() => { fhRaf = 0; fhT = performance.now(); try { floatHoles(); } catch (e) {  } }); }, { passive: true, capture: true });
-    let auraTipRaf = 0, auraTipT = 0; document.addEventListener('mousemove', () => { if (auraTipRaf || ov.style.display === 'none' || performance.now() - auraTipT < 120) return; auraTipRaf = requestAnimationFrame(() => { auraTipRaf = 0; auraTipT = performance.now(); try { scan(); } catch (err) {  } }); }, { passive: true, capture: true });
+    let fhRaf = 0, fhT = 0; document.addEventListener('mousemove', () => { if (fhRaf || performance.now() - fhT < 90) return; fhRaf = giRaf(() => { fhRaf = 0; fhT = performance.now(); try { floatHoles(); } catch (e) {  } }); }, { passive: true, capture: true });
+    let auraTipRaf = 0, auraTipT = 0; document.addEventListener('mousemove', () => { if (auraTipRaf || ov.style.display === 'none' || performance.now() - auraTipT < 120) return; auraTipRaf = giRaf(() => { auraTipRaf = 0; auraTipT = performance.now(); try { scan(); } catch (err) {  } }); }, { passive: true, capture: true });
 
     const fxBoxes = {};
     const mkFx = (k, label) => { const cb = el('input', { type: 'checkbox', checked: !!cfg.fx[k] }); fxBoxes[k] = cb; cb.addEventListener('change', () => { cfg.fx[k] = cb.checked; save(); }); return el('label', { style: 'display:block' }, cb, ' ' + label); };
@@ -3720,8 +3722,8 @@
         }
         covered = cov;
       }
-      if (covered) { if (cv.style.display !== 'none') cv.style.display = 'none'; raf = requestAnimationFrame(frame); return; }
-      if (!hp || document.hidden || (cfg.hide && !document.querySelector('.game-layer'))) { cv.style.display = 'none'; raf = requestAnimationFrame(frame); return; }
+      if (covered) { if (cv.style.display !== 'none') cv.style.display = 'none'; raf = giRaf(frame); return; }
+      if (!hp || document.hidden || (cfg.hide && !document.querySelector('.game-layer'))) { cv.style.display = 'none'; raf = giRaf(frame); return; }
       const S = cfg.size, R = 44 * S, W = Math.ceil(R * 3.4), H = Math.ceil(R * 3.6);
       if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
       const cx = W / 2, cy = H * .72;
@@ -3774,9 +3776,9 @@
         [[7, .18, c1], [3, .55, c2], [1.3, 1, c3]].forEach(([w, al, col]) => { ctx.globalAlpha = a * al; ctx.strokeStyle = col; ctx.lineWidth = w * S; ctx.beginPath(); b.pts.forEach((q, j) => j ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.stroke(); });
       }
       ctx.globalAlpha = 1; ctx.shadowBlur = 0; ctx.globalCompositeOperation = 'source-over';
-      raf = requestAnimationFrame(frame);
+      raf = giRaf(frame);
     }
-    const start = () => { if (!raf) { last = 0; raf = requestAnimationFrame(frame); } };
+    const start = () => { if (!raf) { last = 0; raf = giRaf(frame); } };
     setInterval(() => { try { if (haEnabled) start(); else if (cv.style.display !== 'none') cv.style.display = 'none'; } catch (e) { log('aura postaci – błąd', e); } }, 500);
     const fxBoxes = {};
     const mkFx = (k, label) => { const cb = isolate(el('input', { type: 'checkbox', checked: !!cfg.fx[k] })); fxBoxes[k] = cb; cb.addEventListener('change', () => { cfg.fx[k] = cb.checked; save(); }); return el('label', { style: 'display:block;cursor:pointer' }, cb, ' ' + label); };
@@ -3889,7 +3891,7 @@
     }
     function frame(ts) {
       raf = 0; if (!bgEnabled || !root || !BG_FXN[cfg.fx]) return;
-      raf = requestAnimationFrame(frame);
+      raf = giRaf(frame);
       if (document.hidden || ts - lastT < 33) return;
       const dt = Math.min(0.1, (ts - lastT) / 1000 || 0.033); lastT = ts;
       if (W !== innerWidth || H !== innerHeight) resize();
@@ -3921,7 +3923,7 @@
       const dim = Math.max(0, Math.min(0.9, (Number(cfg.dim) || 0) / 100)), vig = Math.max(0, Math.min(1, (Number(cfg.vig) || 0) / 100));
       ovl.style.cssText = `position:absolute;left:0;top:0;width:100%;height:100%;background:${vig ? `radial-gradient(ellipse at center,rgba(0,0,0,0) ${Math.round(55 - vig * 25)}%,rgba(0,0,0,${(0.35 + vig * 0.6).toFixed(2)}) 100%),` : ''}rgba(0,0,0,${dim})`;
       resize(); if (cv) cv.style.display = BG_FXN[cfg.fx] ? '' : 'none';
-      if (BG_FXN[cfg.fx]) { lastT = 0; raf = requestAnimationFrame(frame); } else if (ctx) ctx.clearRect(0, 0, W, H);
+      if (BG_FXN[cfg.fx]) { lastT = 0; raf = giRaf(frame); } else if (ctx) ctx.clearRect(0, 0, W, H);
     };
     addEventListener('resize', () => { if (bgEnabled && root) resize(); });
     const mkR = (key, label, min, max, step, fmt) => {
@@ -4393,7 +4395,7 @@
     }
     HERO_SEEN.cbs.push(paint);
     setInterval(() => { try { setup(); } catch (e) { /* */ } }, 120);
-    (function fb(ts) { requestAnimationFrame(fb); if (performance.now() - HERO_SEEN.t > 120) { try { paint(); } catch (e) { /* */ } } })();
+    (function fb(ts) { giRaf(fb); if (performance.now() - HERO_SEEN.t > 120) { try { paint(); } catch (e) { /* */ } } })();
     const mk = (k, label) => { const c = isolate(el('input', { type: 'checkbox', checked: cfg[k] !== false })); c.addEventListener('change', () => { cfg[k] = c.checked; save(); sig = ''; }); return el('label', { style: 'display:inline-block;margin:2px 8px 2px 0' }, c, ' ' + label); };
     const mkB = (k, label) => { const c = isolate(el('input', { type: 'checkbox', checked: !!cfg[k] })); c.addEventListener('change', () => { cfg[k] = c.checked; save(); sig = ''; }); return el('label', { style: 'display:block;margin:3px 0' }, c, ' ' + label); };
     const num = (k, min, max, step, label) => { const v = el('span', { textContent: String(cfg[k]), style: 'color:#90a4ae;margin-left:6px' }), i = isolate(el('input', { type: 'range', min, max, step, value: cfg[k] })); i.addEventListener('input', () => { cfg[k] = Number(i.value); v.textContent = i.value; save(); sig = ''; }); return el('div', { style: 'margin:4px 0' }, el('div', {}, label, v), i); };
@@ -4850,7 +4852,7 @@
     }
     HERO_SEEN.cbs.push(paint);
     setInterval(() => { try { setup(); } catch (e) { /* */ } }, 500);
-    (function fb() { requestAnimationFrame(fb); if (ltEnabled && performance.now() - HERO_SEEN.t > 120) { try { paint(); } catch (e) { /* */ } } })();
+    (function fb() { giRaf(fb); if (ltEnabled && performance.now() - HERO_SEEN.t > 120) { try { paint(); } catch (e) { /* */ } } })();
     const mk = (k, label) => { const c = isolate(el('input', { type: 'checkbox', checked: !!cfg[k] })); c.addEventListener('change', () => { cfg[k] = c.checked; save(); }); return el('label', { style: 'display:inline-block;margin:2px 8px 2px 0' }, c, ' ' + label); };
     const sz = isolate(el('input', { type: 'range', min: 16, max: 40, step: 2, value: cfg.size, style: 'width:100%' })); sz.addEventListener('input', () => { cfg.size = Number(sz.value); save(); });
     const root = el('div');
@@ -5040,6 +5042,274 @@
       el('div', {}, cb('enemy', 'Wrogowie'), cb('group', 'Grupa'), cb('clan', 'Klan'), cb('friend', 'Przyjaciele'), cb('neutral', 'Pozostali')), el('div', { style: 'margin-top:6px' }, 'Sortowanie: ', sel));
     return root;
   }
+
+  // ===== wspólne pomocniki interfejsu ustawień (nowe dodatki) =====
+  const uiChk = (cfg, k, t, save, cb) => { const c = isolate(el('input', { type: 'checkbox', checked: !!cfg[k] })); c.addEventListener('change', () => { cfg[k] = c.checked; save(); if (cb) cb(); }); return el('label', { style: 'display:block;margin:3px 0' }, c, ' ' + t); };
+  const uiRng = (cfg, k, t, min, max, step, save, cb, unit) => { const v = el('span', { textContent: cfg[k] + (unit || '') }), r = isolate(el('input', { type: 'range', min, max, step, value: cfg[k], style: 'width:150px;vertical-align:middle' })); r.addEventListener('input', () => { cfg[k] = Number(r.value); v.textContent = cfg[k] + (unit || ''); save(); if (cb) cb(); }); return el('div', { style: 'margin:4px 0' }, t + ': ', r, ' ', v); };
+  const uiSel = (cfg, k, t, opts, save, cb) => { const s = isolate(el('select', {}, ...opts.map(([v, l]) => el('option', { value: v, textContent: l, selected: String(cfg[k]) === v })))); s.addEventListener('change', () => { cfg[k] = s.value; save(); if (cb) cb(); }); return el('div', { style: 'margin:4px 0' }, t + ': ', s); };
+  const uiCol = (cfg, k, t, save, cb) => { const i = isolate(el('input', { type: 'color', value: cfg[k] })); i.addEventListener('input', () => { cfg[k] = i.value; save(); if (cb) cb(); }); return el('div', { style: 'margin:4px 0' }, t + ': ', i); };
+  const MO_TCOL = { game: '#d9b13a', fantasy: '#c9b25a', classic: '#4fc3f7', crimson: '#e0524a', violet: '#9575ff', gold: '#d4af37', mono: '#9a9a9a' };
+  function moThemeAcc() {
+    let acc = MO_TCOL[getTheme()] || MO_TCOL.game; const g = readLS(GT_CFG_KEY, null);
+    if (gtEnabled && g && g.theme !== 'none' && !g.sync && typeof g.h === 'number') acc = 'hsl(' + g.h + ' ' + Math.max(30, Number(g.s) || 50) + '% 58%)';
+    return acc;
+  }
+  const moHue = c => { let m = /^hsl\(\s*(\d+)/.exec(c); if (m) return Number(m[1]); m = /^#([0-9a-f]{6})$/i.exec(c); if (!m) return 45; const n = parseInt(m[1], 16), r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; if (!d) return 45; let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h = Math.round(h * 60); return h < 0 ? h + 360 : h; };
+
+  // ===== wspólna nakładka na potwory (E2 Border, Podświetlenie grup) – rysowana w klatce rysowania bohatera, bez opóźnienia =====
+  const MO = (() => {
+    const painters = new Map(); let cv = null, ctx = null, list = [], listT = 0, dom = { t: 0, gc: null, box: null }; const boxes = new Map();
+    const ensure = () => {
+      if (!cv) { cv = document.createElement('canvas'); cv.id = 'gi-mo-canvas'; ctx = cv.getContext('2d'); }
+      const lay = document.querySelector('.game-layer');
+      const base = 'position:fixed;pointer-events:none;';
+      if (!lay || !lay.parentElement) { if (cv.parentElement !== document.body) document.body.append(cv); cv.style.zIndex = '40'; cv.style.cssText += base; return; }
+      const z = parseInt(getComputedStyle(lay).zIndex, 10), zs = isNaN(z) ? 'auto' : String(z);
+      if (cv.previousElementSibling !== lay || cv.dataset.z !== zs) { lay.after(cv); cv.dataset.z = zs; cv.style.zIndex = zs; }
+      cv.style.position = 'fixed'; cv.style.pointerEvents = 'none';
+    };
+    function refresh(now) {
+      if (now - listT < 150) return; listT = now;
+      const raw = safe(() => W.Engine.npcs.check(), null) || {}, out = [];
+      Object.values(raw).forEach(wo => { const n = (wo && wo.d) ? wo.d : wo; if (!n || typeof n.x !== 'number' || typeof n.y !== 'number') return; out.push({ id: n.id != null ? n.id : n.x + ',' + n.y, nick: n.nick || '', x: n.x, y: n.y, wt: n.wt || 0, grp: Number(n.grp) || 0, lvl: n.lvl || 0, w: (wo && typeof wo.draw === 'function') ? wo : null }); });
+      list = out;
+      if (painters.has('e2')) out.forEach(o => { if (o.wt >= 20 && o.wt < 30 && o.w && !o.w.draw.__giDW) hookDraw(o.w, b => { boxes.set(String(o.id), { b, t: performance.now() }); }); });
+      boxes.forEach((v, k) => { if (now - v.t > 5000) boxes.delete(k); });
+    }
+    function paint() {
+      if (!painters.size) { if (cv) cv.style.display = 'none'; return; }
+      const now = performance.now();
+      if (document.hidden || inBattle()) { if (cv) cv.style.display = 'none'; return; }
+      hookHero();
+      if (!dom.t || now - dom.t > 500 || !dom.box || !dom.box.isConnected) { const ly = document.querySelector('.game-layer'), gc = document.querySelector('#GAME_CANVAS') || (ly && ly.querySelector('canvas')); dom = { t: now, gc, box: gc || ly }; }
+      if (!dom.box) return; const rc = dom.box.getBoundingClientRect(); if (rc.width < 50) { if (cv) cv.style.display = 'none'; return; }
+      ensure(); const wpx = Math.round(rc.width), hpx = Math.round(rc.height);
+      if (cv.width !== wpx || cv.height !== hpx) { cv.width = wpx; cv.height = hpx; }
+      cv.style.left = rc.left + 'px'; cv.style.top = rc.top + 'px'; cv.style.width = wpx + 'px'; cv.style.height = hpx + 'px'; cv.style.display = '';
+      const hero = safe(() => W.Engine.hero, null), hd = hero && hero.d; if (!hd) return;
+      refresh(now);
+      const hb = (HERO_SEEN.b && now - HERO_SEEN.t < 600) ? HERO_SEEN.b : null, sc = rc.width / ((hb && hb.cw) || (dom.gc && dom.gc.width) || rc.width);
+      const hx = hb ? hb.x * sc : rc.width / 2, hfy = hb ? hb.bot * sc : rc.height / 2 + 24 * sc;
+      let rx = Number(hero.rx), ry = Number(hero.ry); if (!(rx > 0 && ry > 0) || Math.abs(rx - hd.x) > 2) { if (rx > 0 && Math.abs(rx / 32 - hd.x) <= 2) { rx /= 32; ry /= 32; } else { rx = hd.x; ry = hd.y; } }
+      const tile = 32 * sc;
+      const g = { sc, tile, now, w: wpx, h: hpx,
+        tileRect: n => ({ x: hx + (n.x - rx) * tile - tile / 2, y: hfy + (n.y - ry - 1) * tile, w: tile, h: tile }),
+        rectOf: n => { const bx = boxes.get(String(n.id)); if (bx && now - bx.t < 300) { const h = Math.max(tile, (bx.b.bot - bx.b.top) * sc), w = Math.max(tile, h * 0.7); return { x: bx.b.x * sc - w / 2, y: bx.b.bot * sc - h, w, h }; } return { x: hx + (n.x - rx) * tile - tile / 2, y: hfy + (n.y - ry - 1) * tile, w: tile, h: tile }; } };
+      ctx.clearRect(0, 0, wpx, hpx);
+      painters.forEach(fn => { try { fn(ctx, g, list); } catch (e) { /* */ } });
+    }
+    HERO_SEEN.cbs.push(paint);
+    (function fb() { giRaf(fb); if (painters.size && performance.now() - HERO_SEEN.t > 120) { try { paint(); } catch (e) { /* */ } } })();
+    return { register: (id, fn) => { painters.set(id, fn); }, unregister: id => { painters.delete(id); if (!painters.size && cv) cv.style.display = 'none'; } };
+  })();
+  function moFrame(ctx, r, o) {
+    const p = o.pad || 0, x = r.x - p, y = r.y - p, w = r.w + 2 * p, h = r.h + 2 * p;
+    ctx.save(); ctx.globalAlpha = o.alpha; ctx.strokeStyle = o.color; ctx.fillStyle = o.color; ctx.lineWidth = o.width; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    if (o.line === 'dash') ctx.setLineDash([Math.max(4, o.width * 3), Math.max(3, o.width * 2)]);
+    if (o.line === 'glow') { ctx.shadowColor = o.color; ctx.shadowBlur = 8 + o.width * 3; }
+    const path = () => {
+      ctx.beginPath();
+      if (o.shape === 'ellipse') { ctx.ellipse(x + w / 2, y + h - 2, w * 0.62, Math.max(6, w * 0.2), 0, 0, Math.PI * 2); }
+      else if (o.shape === 'round') { const rr = Math.min(10, w / 3, h / 3); ctx.moveTo(x + rr, y); ctx.arcTo(x + w, y, x + w, y + h, rr); ctx.arcTo(x + w, y + h, x, y + h, rr); ctx.arcTo(x, y + h, x, y, rr); ctx.arcTo(x, y, x + w, y, rr); ctx.closePath(); }
+      else if (o.shape === 'corners') { const L = Math.max(6, Math.min(w, h) * 0.3); [[x, y, 1, 1], [x + w, y, -1, 1], [x, y + h, 1, -1], [x + w, y + h, -1, -1]].forEach(([cx, cy, sx, sy]) => { ctx.moveTo(cx + sx * L, cy); ctx.lineTo(cx, cy); ctx.lineTo(cx, cy + sy * L); }); }
+      else ctx.rect(x, y, w, h);
+    };
+    if (o.fill) { path(); ctx.globalAlpha = o.alpha * o.fill; ctx.fill(); ctx.globalAlpha = o.alpha; }
+    if (o.width > 0) { path(); ctx.stroke(); }
+    ctx.restore();
+  }
+
+  // ===== E2 Border: obramówka wokół elity II i potworów z jego grupy =====
+  const E2_ON_KEY = 'gi_e2b_on_v1', E2_CFG_KEY = 'gi_e2b_cfg_v1';
+  let e2Enabled = (() => { try { return localStorage.getItem(E2_ON_KEY) === '1'; } catch (e) { return false; } })();
+  function buildE2BorderView() {
+    const cfg = Object.assign({ shape: 'round', line: 'glow', colMode: 'e2', color: '#ff9800', width: 3, pad: 3, alpha: 0.95, pulse: true, group: true, gAlpha: 0.6, gShape: 'rect', gFill: 0.12, e3: false }, readLS(E2_CFG_KEY, {}));
+    const save = () => writeLS(E2_CFG_KEY, cfg);
+    const colorOf = () => cfg.colMode === 'theme' ? moThemeAcc() : cfg.colMode === 'custom' ? cfg.color : '#ff9800';
+    function painter(ctx, g, list) {
+      const bosses = list.filter(n => (n.wt >= 20 && n.wt < 30) || (cfg.e3 && n.wt >= 30 && n.wt < 80)); if (!bosses.length) return;
+      const col = colorOf(), pulse = cfg.pulse ? 0.7 + 0.3 * Math.sin(g.now / 280) : 1;
+      bosses.forEach(b => {
+        if (cfg.group && b.grp) list.forEach(m => { if (m !== b && m.grp === b.grp && !bosses.includes(m)) moFrame(ctx, g.tileRect(m), { shape: cfg.gShape, line: cfg.line === 'glow' ? 'solid' : cfg.line, color: col, width: Math.max(1, cfg.width - 1), pad: 1, alpha: cfg.gAlpha * pulse, fill: cfg.gFill }); });
+        moFrame(ctx, g.rectOf(b), { shape: cfg.shape, line: cfg.line, color: col, width: cfg.width, pad: cfg.pad, alpha: cfg.alpha * pulse });
+      });
+    }
+    const root = el('div');
+    root.apply = () => { if (e2Enabled) MO.register('e2', painter); else MO.unregister('e2'); };
+    root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' }, el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Konfigurowalna obramówka wokół elity II oraz potworów z jego grupy – rysowana na własnej nakładce, bez wpływu na grę.'),
+      uiSel(cfg, 'shape', 'Kształt ramki', [['round', 'zaokrąglona'], ['rect', 'prostokąt'], ['corners', 'same narożniki'], ['ellipse', 'elipsa pod stopami']], save),
+      uiSel(cfg, 'line', 'Linia', [['glow', 'z poświatą'], ['solid', 'ciągła'], ['dash', 'przerywana']], save),
+      uiSel(cfg, 'colMode', 'Kolor', [['e2', 'pomarańczowy (E2)'], ['theme', 'z motywu'], ['custom', 'własny']], save),
+      uiCol(cfg, 'color', 'Własny kolor', save),
+      uiRng(cfg, 'width', 'Grubość', 1, 8, 1, save, null, ' px'), uiRng(cfg, 'pad', 'Odstęp od sylwetki', 0, 14, 1, save, null, ' px'), uiRng(cfg, 'alpha', 'Przezroczystość', 0.2, 1, 0.05, save),
+      uiChk(cfg, 'pulse', 'Delikatne pulsowanie', save), uiChk(cfg, 'e3', 'Ramka także dla elit III', save),
+      uiChk(cfg, 'group', 'Pokaż też grupę E2', save),
+      uiSel(cfg, 'gShape', 'Kształt ramki grupy', [['rect', 'prostokąt'], ['round', 'zaokrąglona'], ['corners', 'same narożniki'], ['ellipse', 'elipsa pod stopami']], save),
+      uiRng(cfg, 'gAlpha', 'Widoczność grupy', 0.1, 1, 0.05, save), uiRng(cfg, 'gFill', 'Wypełnienie grupy', 0, 0.5, 0.02, save));
+    return root;
+  }
+
+  // ===== Podświetlenie grup potworów =====
+  const GH_ON_KEY = 'gi_gh_on_v1', GH_CFG_KEY = 'gi_gh_cfg_v1';
+  let ghEnabled = (() => { try { return localStorage.getItem(GH_ON_KEY) === '1'; } catch (e) { return false; } })();
+  function buildGroupHlView() {
+    const cfg = Object.assign({ pal: 'neon', color: '#ff5252', box: true, fill: true, ring: false, link: false, label: true, shape: 'round', width: 2, alpha: 0.9, fillA: 0.16, min: 2, bosses: false, glow: false }, readLS(GH_CFG_KEY, {}));
+    const save = () => writeLS(GH_CFG_KEY, cfg);
+    const PAL = { neon: ['#ff4d6d', '#4dd2ff', '#7dff4d', '#ffd24d', '#c04dff', '#ff8a4d', '#4dffb8', '#ff4dd2'], soft: ['#f28b82', '#fbbc04', '#fff475', '#ccff90', '#a7ffeb', '#aecbfa', '#d7aefb', '#fdcfe8'], warm: ['#ff5252', '#ff7043', '#ffa726', '#ffca28', '#ec407a', '#d4e157'], cool: ['#40c4ff', '#18ffff', '#69f0ae', '#7c4dff', '#448aff', '#64ffda'] };
+    function colorFor(grp, idx) {
+      if (cfg.pal === 'single') return cfg.color;
+      if (cfg.pal === 'theme') { const h = moHue(moThemeAcc()); return 'hsl(' + ((h + idx * 47) % 360) + ' 75% 60%)'; }
+      const p = PAL[cfg.pal] || PAL.neon; return p[Math.abs(grp) % p.length];
+    }
+    function painter(ctx, g, list) {
+      const groups = new Map(); list.forEach(n => { if (n.grp > 0 && (cfg.bosses || !(n.wt >= 20))) { if (!groups.has(n.grp)) groups.set(n.grp, []); groups.get(n.grp).push(n); } });
+      let idx = 0;
+      groups.forEach((m, grp) => {
+        if (m.length < cfg.min) return; const col = colorFor(grp, idx++);
+        const rs = m.map(n => g.tileRect(n));
+        if (cfg.link && m.length > 1) { ctx.save(); ctx.globalAlpha = cfg.alpha * 0.7; ctx.strokeStyle = col; ctx.lineWidth = Math.max(1, cfg.width - 0.5); ctx.setLineDash([4, 4]); ctx.beginPath(); rs.forEach((r, i) => { const cx = r.x + r.w / 2, cy = r.y + r.h / 2; if (i) ctx.lineTo(cx, cy); else ctx.moveTo(cx, cy); }); ctx.stroke(); ctx.restore(); }
+        rs.forEach(r => {
+          if (cfg.ring) moFrame(ctx, r, { shape: 'ellipse', line: cfg.glow ? 'glow' : 'solid', color: col, width: cfg.width, pad: 0, alpha: cfg.alpha });
+          if (cfg.box || cfg.fill) moFrame(ctx, r, { shape: cfg.shape, line: cfg.glow ? 'glow' : 'solid', color: col, width: cfg.box ? cfg.width : 0, pad: 0, alpha: cfg.alpha, fill: cfg.fill ? cfg.fillA / Math.max(0.01, cfg.alpha) : 0 });
+        });
+        if (cfg.label) { const r = rs.slice().sort((a, b) => a.y - b.y)[0]; ctx.save(); ctx.font = 'bold 11px Arial'; ctx.textAlign = 'center'; ctx.fillStyle = col; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.lineWidth = 3; const t = '×' + m.length; ctx.strokeText(t, r.x + r.w / 2, r.y - 3); ctx.fillText(t, r.x + r.w / 2, r.y - 3); ctx.restore(); }
+      });
+    }
+    const root = el('div');
+    root.apply = () => { if (ghEnabled) MO.register('gh', painter); else MO.unregister('gh'); };
+    root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' }, el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Podświetla potwory należące do tej samej grupy (każda grupa w innym kolorze). Rysowane na własnej nakładce.'),
+      uiSel(cfg, 'pal', 'Kolory', [['neon', 'neonowe'], ['soft', 'pastelowe'], ['warm', 'ciepłe'], ['cool', 'chłodne'], ['theme', 'z motywu'], ['single', 'jeden kolor']], save),
+      uiCol(cfg, 'color', 'Kolor (tryb „jeden kolor”)', save),
+      uiChk(cfg, 'box', 'Obrys kafla', save), uiChk(cfg, 'fill', 'Wypełnienie', save), uiChk(cfg, 'ring', 'Elipsa pod stopami', save), uiChk(cfg, 'link', 'Linie łączące grupę', save), uiChk(cfg, 'label', 'Licznik grupy (×N)', save), uiChk(cfg, 'glow', 'Poświata', save),
+      uiSel(cfg, 'shape', 'Kształt obrysu', [['round', 'zaokrąglony'], ['rect', 'prostokąt'], ['corners', 'same narożniki']], save),
+      uiRng(cfg, 'width', 'Grubość', 1, 6, 1, save, null, ' px'), uiRng(cfg, 'alpha', 'Przezroczystość', 0.2, 1, 0.05, save), uiRng(cfg, 'fillA', 'Siła wypełnienia', 0.04, 0.5, 0.02, save),
+      uiRng(cfg, 'min', 'Minimalna liczebność grupy', 2, 8, 1, save), uiChk(cfg, 'bosses', 'Uwzględnij też grupy z elitami (E2+)', save));
+    return root;
+  }
+
+  // ===== Jasność mapy =====
+  const MB_ON_KEY = 'gi_mb_on_v1', MB_CFG_KEY = 'gi_mb_cfg_v1';
+  let mbEnabled = (() => { try { return localStorage.getItem(MB_ON_KEY) === '1'; } catch (e) { return false; } })();
+  function buildMapBrightView() {
+    const cfg = Object.assign({ br: 70, ct: 100, sat: 100, perMap: false, maps: {} }, readLS(MB_CFG_KEY, {}));
+    const save = () => writeLS(MB_CFG_KEY, cfg);
+    let style = null, sig = '';
+    const cur = () => { const m = cfg.perMap ? cfg.maps[safe(() => W.Engine.map.d.name, '')] : null; return m || cfg; };
+    function apply() {
+      if (!style) { style = document.createElement('style'); style.id = 'gi-mb-css'; document.head.append(style); }
+      if (!mbEnabled) { if (style.textContent) style.textContent = ''; sig = ''; return; }
+      const c = cur(), s = c.br + '|' + c.ct + '|' + c.sat; if (s === sig) return; sig = s;
+      style.textContent = (c.br === 100 && c.ct === 100 && c.sat === 100) ? '' : '#GAME_CANVAS{filter:brightness(' + c.br / 100 + ') contrast(' + c.ct / 100 + ') saturate(' + c.sat / 100 + ') !important}';
+    }
+    setInterval(() => { try { apply(); } catch (e) { /* */ } }, 600);
+    const mapLbl = el('span', { style: 'color:#90a4ae' });
+    const sliders = el('div');
+    const setK = (k, v) => { if (cfg.perMap) { const mn = safe(() => W.Engine.map.d.name, ''); if (mn) { cfg.maps[mn] = Object.assign({ br: cfg.br, ct: cfg.ct, sat: cfg.sat }, cfg.maps[mn], { [k]: v }); } } else cfg[k] = v; save(); sig = ''; apply(); };
+    const mkS = (k, t, min, max) => { const c0 = cur(); const v = el('span', { textContent: c0[k] + '%' }), r = isolate(el('input', { type: 'range', min, max, step: 1, value: c0[k], style: 'width:150px;vertical-align:middle' })); r.addEventListener('input', () => { setK(k, Number(r.value)); v.textContent = r.value + '%'; }); r.dataset.k = k; return el('div', { style: 'margin:4px 0' }, t + ': ', r, ' ', v); };
+    function build() { sliders.replaceChildren(mkS('br', 'Jasność', 20, 130), mkS('ct', 'Kontrast', 50, 150), mkS('sat', 'Nasycenie', 0, 160)); mapLbl.textContent = cfg.perMap ? 'Ustawienia zapisują się dla mapy: ' + (safe(() => W.Engine.map.d.name, '') || '–') : ''; }
+    build();
+    const root = el('div');
+    root.apply = () => { sig = ''; apply(); };
+    const pm = uiChk(cfg, 'perMap', 'Osobno dla każdej mapy (zapamiętaj)', save, () => { sig = ''; build(); apply(); });
+    root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' }, el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Przyciemnia (lub rozjaśnia) obraz mapy gry. Okna, czat, nicki i nasze nakładki zostają bez zmian.'), sliders, pm, mapLbl,
+      el('button', { textContent: 'Przywróć 100%', style: 'margin-top:6px', onclick: () => { ['br', 'ct', 'sat'].forEach(k => setK(k, 100)); build(); } }));
+    return root;
+  }
+
+  // ===== Margo Booster: limit FPS gry, wyłączanie animacji interfejsu, licznik FPS =====
+  const BO_ON_KEY = 'gi_bo_on_v1', BO_CFG_KEY = 'gi_bo_cfg_v1';
+  let boEnabled = (() => { try { return localStorage.getItem(BO_ON_KEY) === '1'; } catch (e) { return false; } })();
+  function buildBoosterView() {
+    const cfg = Object.assign({ fps: 0, noAnim: false, meter: true, hidden: 1 }, readLS(BO_CFG_KEY, {}));
+    const save = () => writeLS(BO_CFG_KEY, cfg);
+    let orig = null, wrapped = null, lastRun = 0, curTs = -1, curRun = true, frames = 0, shown = 0, calls = 0;
+    const chip = el('div', { style: 'position:fixed;right:6px;top:6px;z-index:100020;padding:2px 6px;border-radius:4px;background:rgba(0,0,0,.65);color:#9be15d;font:bold 11px Arial,sans-serif;pointer-events:none;display:none' });
+    document.body.append(chip);
+    function install() {
+      if (wrapped) return; orig = W.requestAnimationFrame; if (typeof orig !== 'function') return;
+      wrapped = function (cb) {
+        return orig.call(W, function wr(ts) {
+          calls++;
+          if (ts !== curTs) { curTs = ts; const iv = cfg.fps > 0 ? 1000 / cfg.fps : 0; curRun = !iv || ts - lastRun >= iv - 2; if (curRun) { lastRun = ts; frames++; } }
+          if (curRun) cb(ts); else orig.call(W, wr);
+        });
+      };
+      try { W.requestAnimationFrame = wrapped; } catch (e) { wrapped = null; }
+    }
+    function uninstall() { if (wrapped && W.requestAnimationFrame === wrapped) { try { W.requestAnimationFrame = orig; } catch (e) { /* */ } } wrapped = null; }
+    let animCss = null;
+    function applyCss() {
+      if (!animCss) { animCss = document.createElement('style'); animCss.id = 'gi-bo-css'; document.head.append(animCss); }
+      animCss.textContent = (boEnabled && cfg.noAnim) ? 'body *:not([id^="gi-"]):not([class*="gi-"]):not(.gi-float *){animation:none !important;transition:none !important}' : '';
+    }
+    setInterval(() => {
+      const meterOn = boEnabled && cfg.meter; shown = frames; frames = 0;
+      chip.style.display = meterOn ? '' : 'none'; if (meterOn) chip.textContent = shown + ' FPS' + (cfg.fps ? ' (limit ' + cfg.fps + ')' : '');
+      status.textContent = !boEnabled ? 'Wyłączony.' : (calls ? 'Aktywny – gra rysuje ' + shown + ' klatek/s.' : 'Włączony, ale gra nie korzysta z przechwyconej pętli – limit FPS może nie działać.');
+      calls = 0;
+    }, 1000);
+    const status = el('div', { style: 'margin:6px 0;color:#9be15d' });
+    function sync() { if (boEnabled) install(); else uninstall(); applyCss(); }
+    const PROF = { q: [0, false, 'Jakość (bez limitu)'], b: [60, false, 'Zbalansowany (60 FPS)'], p: [30, true, 'Wydajność (30 FPS, bez animacji UI)'], u: [20, true, 'Ultra oszczędny (20 FPS)'] };
+    const root = el('div');
+    root.apply = sync;
+    const profBtns = el('div', { style: 'margin:6px 0' }, ...Object.keys(PROF).map(k => el('button', { textContent: PROF[k][2], style: 'display:block;width:100%;margin:2px 0;text-align:left', onclick: () => { cfg.fps = PROF[k][0]; cfg.noAnim = PROF[k][1]; save(); root.settingsBox.replaceWith(root.settingsBox = build()); applyCss(); } })));
+    function build() {
+      return el('div', { style: 'padding:6px;font-size:12px' }, el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Odciąża procesor i kartę graficzną: ogranicza liczbę klatek rysowanych przez grę i opcjonalnie wyłącza animacje interfejsu. Przydatne przy lagach i na słabszym sprzęcie. Nasze nakładki rysują się niezależnie.'),
+        status, el('div', { style: 'font-weight:bold;margin-top:6px' }, 'Profile'), profBtns,
+        uiSel(cfg, 'fps', 'Limit FPS gry', [['0', 'bez limitu'], ['60', '60'], ['45', '45'], ['30', '30'], ['20', '20']], save, () => { cfg.fps = Number(cfg.fps); save(); }),
+        uiChk(cfg, 'noAnim', 'Wyłącz animacje i przejścia interfejsu gry', save, applyCss), uiChk(cfg, 'meter', 'Pokaż licznik FPS w rogu ekranu', save));
+    }
+    root.settingsBox = build();
+    sync();
+    return root;
+  }
+
+  // ===== Podręczna mapa: cała mapa w małym oknie =====
+  const PM_ON_KEY = 'gi_pm_on_v1', PM_CFG_KEY = 'gi_pm_cfg_v1';
+  let pmEnabled = (() => { try { return localStorage.getItem(PM_ON_KEY) === '1'; } catch (e) { return false; } })();
+  function buildPocketMapView() {
+    const cfg = Object.assign({ w: 260, zoom: 1, walls: true, gates: true, mobs: true, bosses: true, players: true, view: true, bg: 0.8 }, readLS(PM_CFG_KEY, {}));
+    const save = () => writeLS(PM_CFG_KEY, cfg);
+    const cv = el('canvas', { style: 'display:block;border-radius:4px;cursor:default' }), info = el('div', { style: 'font-size:11px;color:#90a4ae;min-height:14px;margin-top:3px' });
+    const root = el('div', { style: 'padding:4px' }, cv, info); const ctx = cv.getContext('2d');
+    let wallsCv = null, wallsKey = '', ents = [], scl = 1, ox = 0, oy = 0;
+    const RELC = { enemy: '#ff5252', group: '#40c4ff', clan: '#69f0ae', friend: '#ffd740', neutral: '#e0e0e0' };
+    const relOf = (o, d, hd) => { const rel = String(d.relation || d.rel || o.relation || '').toLowerCase(), id = String(d.id != null ? d.id : ''); const pm = safe(() => W.Engine.party.getMembers(), null) || safe(() => W.Engine.party.members, null); if ((pm && (pm[id] || pm[d.id])) || d.party || d.inParty) return 'group'; if (/(^|-)en($|-)|enemy|wrog/.test(rel)) return 'enemy'; if (rel === 'cl' || (d.clan && hd && hd.clan && String(d.clan) === String(hd.clan)) || /^cl(?!-)/.test(rel)) return 'clan'; if (/fr|ally|sojusz/.test(rel)) return 'friend'; return 'neutral'; };
+    function buildWalls(md) {
+      const key = md.name + '|' + md.x + 'x' + md.y + '|' + (typeof md.col === 'string' ? md.col.length : 0); if (key === wallsKey) return; wallsKey = key; wallsCv = null;
+      const col = md.col; if (typeof col !== 'string' || col.length < md.x * md.y) return;
+      let wall = 0; for (let i = 0; i < md.x * md.y; i++) if (col[i] !== '0') wall++;
+      if (wall > md.x * md.y * 0.85) return;
+      const c = document.createElement('canvas'); c.width = md.x; c.height = md.y; const x = c.getContext('2d'), im = x.createImageData(md.x, md.y);
+      for (let i = 0; i < md.x * md.y; i++) { const w = col[i] !== '0'; im.data[i * 4] = w ? 20 : 70; im.data[i * 4 + 1] = w ? 20 : 78; im.data[i * 4 + 2] = w ? 26 : 70; im.data[i * 4 + 3] = 255; }
+      x.putImageData(im, 0, 0); wallsCv = c;
+    }
+    function draw() {
+      if (!pmEnabled || !root.isConnected || !root.offsetParent) return;
+      const E = W.Engine, md = safe(() => E.map.d, null), hd = safe(() => E.hero.d, null); if (!md || !hd || !md.x || !md.y) return;
+      const W0 = cfg.w, zoom = cfg.zoom, vw = md.x / zoom, vh = md.y / zoom, s = W0 / vw, H0 = Math.round(vh * s);
+      if (cv.width !== W0 || cv.height !== H0) { cv.width = W0; cv.height = H0; }
+      const ox0 = Math.min(Math.max(hd.x - vw / 2, 0), md.x - vw), oy0 = Math.min(Math.max(hd.y - vh / 2, 0), md.y - vh); scl = s; ox = ox0; oy = oy0;
+      ctx.clearRect(0, 0, W0, H0); ctx.fillStyle = 'rgba(8,10,12,' + cfg.bg + ')'; ctx.fillRect(0, 0, W0, H0);
+      if (cfg.walls) { buildWalls(md); if (wallsCv) { ctx.save(); ctx.globalAlpha = cfg.bg; ctx.imageSmoothingEnabled = false; ctx.drawImage(wallsCv, ox0, oy0, vw, vh, 0, 0, W0, H0); ctx.restore(); } }
+      const px = x => (x - ox0 + 0.5) * s, py = y => (y - oy0 + 0.5) * s; ents = [];
+      if (cfg.gates) { const gws = safe(() => E.map.gateways.getList && E.map.gateways.getList(), null) || safe(() => Object.values(E.map.gateways.list || E.map.gateways), null) || []; (Array.isArray(gws) ? gws : []).forEach(q => { const d = (q && q.d) ? q.d : q; if (!d || typeof d.x !== 'number') return; ctx.fillStyle = '#26c6da'; ctx.fillRect(px(d.x) - 3, py(d.y) - 3, 6, 6); ents.push({ x: px(d.x), y: py(d.y), t: 'Przejście' }); }); }
+      const raw = safe(() => E.npcs.check(), null) || {};
+      Object.values(raw).forEach(wo => { const n = (wo && wo.d) ? wo.d : wo; if (!n || typeof n.x !== 'number') return; const wt = n.wt || 0; if (wt >= 1) { if (!cfg.bosses) return; const c = wt >= 100 ? '#ef5350' : wt >= 80 ? '#c39bff' : wt >= 30 ? '#ba68c8' : wt >= 20 ? '#ff9800' : '#8bc34a', r = wt >= 20 ? 4.5 : 3.5; ctx.fillStyle = c; ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(px(n.x), py(n.y), r, 0, 7); ctx.fill(); ctx.stroke(); ents.push({ x: px(n.x), y: py(n.y), t: (n.nick || '?') + ' (' + (n.lvl || '?') + ')' }); } else if (cfg.mobs) { ctx.fillStyle = 'rgba(200,120,120,.85)'; ctx.fillRect(px(n.x) - 1.5, py(n.y) - 1.5, 3, 3); } });
+      if (cfg.players) { const oth = safe(() => E.others.check(), null) || safe(() => E.others.list, null) || {}; Object.values(oth).forEach(o => { const d = (o && o.d) ? o.d : o; if (!d || !d.nick || typeof d.x !== 'number' || d.nick === hd.nick) return; const rl = relOf(o || {}, d, hd); ctx.fillStyle = RELC[rl]; ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(px(d.x), py(d.y), 3.5, 0, 7); ctx.fill(); ctx.stroke(); ents.push({ x: px(d.x), y: py(d.y), t: d.nick + ' (' + (d.lvl || '?') + ')' }); }); }
+      if (cfg.view) { const gw = (safe(() => document.querySelector('#GAME_CANVAS').width, 0) || 640) / 32, gh = (safe(() => document.querySelector('#GAME_CANVAS').height, 0) || 480) / 32; ctx.strokeStyle = 'rgba(255,255,255,.45)'; ctx.lineWidth = 1; ctx.strokeRect(px(hd.x) - gw / 2 * s, py(hd.y) - gh / 2 * s, gw * s, gh * s); }
+      ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(px(hd.x), py(hd.y), 4, 0, 7); ctx.fill(); ctx.stroke();
+      if (!cv.dataset.t) info.textContent = md.name + ' (' + md.x + '×' + md.y + ')';
+    }
+    cv.addEventListener('mousemove', e => { const r = cv.getBoundingClientRect(), k = cv.width / r.width, x = (e.clientX - r.left) * k, y = (e.clientY - r.top) * k; let best = null, bd = 64; ents.forEach(q => { const d = (q.x - x) * (q.x - x) + (q.y - y) * (q.y - y); if (d < bd) { bd = d; best = q; } }); cv.dataset.t = best ? '1' : ''; if (best) info.textContent = best.t; else info.textContent = safe(() => W.Engine.map.d.name, ''); });
+    cv.addEventListener('mouseleave', () => { cv.dataset.t = ''; });
+    setInterval(() => { try { draw(); } catch (e) { /* */ } }, 200);
+    root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' }, el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Cała mapa w małym oknie: ty, gracze (kolor relacji), potwory i bossy, przejścia oraz ramka widoku gry. Najedź na punkt, aby zobaczyć nazwę.'),
+      uiRng(cfg, 'w', 'Szerokość', 160, 520, 10, save, null, ' px'), uiRng(cfg, 'zoom', 'Przybliżenie (podąża za tobą)', 1, 4, 0.5, save, null, '×'), uiRng(cfg, 'bg', 'Nieprzezroczystość tła', 0.2, 1, 0.05, save),
+      uiChk(cfg, 'walls', 'Pokaż przeszkody (jeśli gra podaje dane)', save), uiChk(cfg, 'gates', 'Przejścia', save), uiChk(cfg, 'bosses', 'Elity, herosi, tytani', save), uiChk(cfg, 'mobs', 'Zwykłe potwory', save), uiChk(cfg, 'players', 'Gracze', save), uiChk(cfg, 'view', 'Ramka widoku gry', save));
+    return root;
+  }
   function buildKillCounterView() {
     const cfg = Object.assign({ gold: true, exp: true, drops: true, mobs: true, chart: true, radius: 7 }, readLS(KC_CFG_KEY, {}));
     const saveCfg = () => writeLS(KC_CFG_KEY, cfg);
@@ -5188,7 +5458,7 @@
     setInterval(() => { try { if (!nkEnabled) return; const E = W.Engine; hookAll(Object.values(safe(() => E.others.check(), null) || safe(() => E.others.list, null) || {}), E); const nw = performance.now(); seen.forEach((v, k) => { if (nw - v.t > 5000) seen.delete(k); }); } catch (e) { /* */ } }, 500);
     const camOf = (hx, mw, gw) => mw <= gw ? 0 : Math.min(Math.max(hx - gw / 2, 0), mw - gw);
     function frame(ts) {
-      raf = requestAnimationFrame(frame);
+      raf = giRaf(frame);
       if (!nkEnabled) { if (cv) cv.style.display = 'none'; return; }
       last = ts;
       try { draw(); } catch (e) { info = 'błąd: ' + e.message; }
@@ -5227,7 +5497,7 @@
       });
       ctx.restore(); info = 'graczy: ' + n + ', podpięte rysowanie: ' + hooked + ', widziane: ' + seen.size + ', relacje ' + JSON.stringify(relSeen) + ', mapa ' + mx + 'x' + my + ', bohater ' + htx + ',' + hty;
     }
-    raf = requestAnimationFrame(frame);
+    raf = giRaf(frame);
     const mkC = (key, label) => { const c = isolate(el('input', { type: 'checkbox', checked: !!cfg[key] })); c.addEventListener('change', () => { cfg[key] = c.checked; save(); }); return el('label', { style: 'display:block;margin:3px 0' }, c, ' ' + label); };
     const sz = isolate(el('input', { type: 'range', min: 9, max: 22, step: 1, value: cfg.size })); sz.addEventListener('input', () => { cfg.size = Number(sz.value); save(); });
     const oy = isolate(el('input', { type: 'range', min: -40, max: 40, step: 1, value: cfg.offY })); oy.addEventListener('input', () => { cfg.offY = Number(oy.value); save(); });
@@ -5332,13 +5602,13 @@
         let box = n.querySelector('.gi-pcb'); if (box && box.dataset.s === sig) return;
         const fresh = !box; if (!box) { box = el('div', { className: 'gi-pcb gi-upi' }); box.style.fontSize = '13px'; let c = n, g = 0; while (c.children.length === 1 && g++ < 8) c = c.firstElementChild; (c.children.length >= 2 ? c : n).append(box); }
         box.innerHTML = render(best, acc); box.dataset.s = sig;
-        if (fresh) requestAnimationFrame(() => { const r = n.getBoundingClientRect(), over = r.bottom - (innerHeight - 4); if (over > 0) n.style.marginTop = ((parseFloat(getComputedStyle(n).marginTop) || 0) - over) + 'px'; });
+        if (fresh) giRaf(() => { const r = n.getBoundingClientRect(), over = r.bottom - (innerHeight - 4); if (over > 0) n.style.marginTop = ((parseFloat(getComputedStyle(n).marginTop) || 0) - over) + 'px'; });
       });
     }
     setInterval(() => { try { tick(); } catch (e) { /* */ } }, 250);
     // gra potrafi odbudować dymek gracza – wtedy ramka znikała do kolejnego cyklu (migotanie); obserwator dokłada ją w tej samej klatce
     let pcObs = null, pcRaf = 0;
-    const pcSched = () => { try { _tipsC.t = 0; } catch (e) { /* */ } if (pcRaf) return; pcRaf = requestAnimationFrame(() => { pcRaf = 0; try { tick(); } catch (e) { /* */ } }); };
+    const pcSched = () => { try { _tipsC.t = 0; } catch (e) { /* */ } if (pcRaf) return; pcRaf = giRaf(() => { pcRaf = 0; try { tick(); } catch (e) { /* */ } }); };
     setInterval(() => { if (!pcEnabled || (pcObs && pcObs.root.isConnected)) return; const lay = document.querySelector('.tip-layer'); if (!lay) return; if (pcObs) pcObs.o.disconnect(); pcObs = { root: lay, o: new MutationObserver(pcSched) }; pcObs.o.observe(lay, { childList: true, subtree: true, characterData: true }); }, 1000);
     const mkC = (key, label) => { const c = isolate(el('input', { type: 'checkbox', checked: !!cfg[key] })); c.addEventListener('change', () => { cfg[key] = c.checked; save(); document.querySelectorAll('.gi-pcb').forEach(x => x.remove()); }); return el('label', { style: 'display:block;margin:3px 0' }, c, ' ' + label); };
     const maxIn = isolate(el('input', { type: 'number', min: 3, max: 30, value: cfg.max, style: 'width:60px' })); maxIn.addEventListener('change', () => { cfg.max = Math.max(3, Math.min(30, Number(maxIn.value) || 10)); save(); document.querySelectorAll('.gi-pcb').forEach(x => x.remove()); });
@@ -5457,7 +5727,7 @@
     const restore = () => { touched.forEach((v, n) => { try { n.style.pointerEvents = v.pe; n.style.marginTop = v.mt; } catch (e) { /* */ } }); touched.clear(); };
     const hide = () => { clearTimeout(timer); cancelAnimationFrame(iv); iv = 0; cur = null; curP = null; curBox = null; if (mo) { mo.disconnect(); mo = null; moN = null; } if (tip) { tip.remove(); tip = null; } strip(); restore(); };
     const nearTip = () => { let best = null, bd = 1e9; const nm = curP && curP.name ? curP.name.toLowerCase() : ''; findGameTips().forEach(q => { const dx = Math.max(q.l - mx, 0, mx - q.r), dy = Math.max(q.t - my, 0, my - q.b); let d = dx + dy; if (d > 160 || !nm || !(q.n.textContent || '').toLowerCase().includes(nm)) return; if (d < bd) { bd = d; best = q; } }); return best; };
-    const fit = n => requestAnimationFrame(() => { const r = n.getBoundingClientRect(), over = r.bottom - (innerHeight - 4); if (over > 0) { const mt = parseFloat(getComputedStyle(n).marginTop) || 0; n.style.marginTop = (mt - over) + 'px'; } });
+    const fit = n => giRaf(() => { const r = n.getBoundingClientRect(), over = r.bottom - (innerHeight - 4); if (over > 0) { const mt = parseFloat(getComputedStyle(n).marginTop) || 0; n.style.marginTop = (mt - over) + 'px'; } });
     const contentRoot = n => { let c = n, g = 0; while (c.children.length === 1 && g++ < 8) c = c.firstElementChild; return c.children.length >= 2 ? c : n; };
     const goldOf = n => {
       try {
@@ -5492,7 +5762,7 @@
       if (!cur.isConnected || (lastT && !cur.contains(lastT))) return hide();
       learn(); inject();
     };
-    const loop = () => { if (!cur) return; try { tick(); } catch (e) { /* */ } iv = requestAnimationFrame(loop); };
+    const loop = () => { if (!cur) return; try { tick(); } catch (e) { /* */ } iv = giRaf(loop); };
     const sample = { lvl: 100, cl: 1, up: 2, rar: 'leg' };
     document.addEventListener('mouseover', ev => {
       if (!upEnabled) return;
@@ -5501,7 +5771,7 @@
       mx = ev.clientX; my = ev.clientY; clearTimeout(timer);
       if (cfg.shift && !ev.shiftKey) return;
       timer = setTimeout(() => {
-        try { const id = idOf(n), d = id && itemData(id); if (!d) return hide(); const p = parse(d); if (!upgradable(p)) return hide(); strip(); cur = n; curP = p; since = Date.now(); cancelAnimationFrame(iv); iv = requestAnimationFrame(loop); } catch (e) { /* */ }
+        try { const id = idOf(n), d = id && itemData(id); if (!d) return hide(); const p = parse(d); if (!upgradable(p)) return hide(); strip(); cur = n; curP = p; since = Date.now(); cancelAnimationFrame(iv); iv = giRaf(loop); } catch (e) { /* */ }
       }, 60);
     }, true);
     document.addEventListener('mousemove', ev => { mx = ev.clientX; my = ev.clientY; lastT = ev.target; }, true);
@@ -5689,10 +5959,10 @@
           else if (q.k === 'n') { ctx.globalCompositeOperation = 'source-over'; q.x += Math.sin(q.life * 2 + q.ph) * 16 * dt; ctx.globalAlpha = Math.min(1, a * 3) * .85; ctx.fillStyle = q.col; ctx.beginPath(); ctx.arc(q.x, q.y, q.r, 0, 6.283); ctx.fill(); ctx.globalCompositeOperation = 'lighter'; }
         }
         ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
-        if (live || P.length || bolts.length || FX.length || el0 < 1400) raf = requestAnimationFrame(loop);
+        if (live || P.length || bolts.length || FX.length || el0 < 1400) raf = giRaf(loop);
         else { raf = 0; if (cv) { cv.remove(); cv = null; } }
       };
-      raf = requestAnimationFrame(loop);
+      raf = giRaf(loop);
     }
     function banner(rec) {
       const b = el('div', { className: 'gi-lgb' });
@@ -6686,6 +6956,13 @@
     const waView = safeView('Kto jest na mapie', buildWhoView);
     const waWin = (() => { try { return makeFloatWindow({ id: 'gi-wa-win', title: 'Kto jest na mapie', key: 'gi_win_wa_v1', content: waView, width: 280, top: 200, mini: true, autoSize: true }); } catch (err) { log('błąd okna listy graczy', err); return { el: el('div'), toggle() {}, restore() {}, setOpen() {} }; } })();
     const waSetWin = mkSetWin('gi-wa-set', 'Ustawienia – Kto jest na mapie', 'gi_win_waset_v1', waView.settingsBox || el('div'), 330);
+    const e2View = safeView('E2 Border', buildE2BorderView), e2SetWin = mkSetWin('gi-e2-set', 'Ustawienia – E2 Border', 'gi_win_e2set_v1', e2View.settingsBox || el('div'), 120);
+    const ghView = safeView('Podświetlenie grup', buildGroupHlView), ghSetWin = mkSetWin('gi-gh-set', 'Ustawienia – Podświetlenie grup potworów', 'gi_win_ghset_v1', ghView.settingsBox || el('div'), 120);
+    const mbView = safeView('Jasność mapy', buildMapBrightView), mbSetWin = mkSetWin('gi-mb-set', 'Ustawienia – Jasność mapy', 'gi_win_mbset_v1', mbView.settingsBox || el('div'), 120);
+    const boView = safeView('Margo Booster', buildBoosterView), boSetWin = mkSetWin('gi-bo-set', 'Ustawienia – Margo Booster', 'gi_win_boset_v1', boView.settingsBox || el('div'), 120);
+    const pmView = safeView('Podręczna mapa', buildPocketMapView);
+    const pmWin = (() => { try { return makeFloatWindow({ id: 'gi-pm-win', title: 'Podręczna mapa', key: 'gi_win_pm_v1', content: pmView, width: 290, top: 140, mini: true, autoSize: true }); } catch (err) { log('błąd okna mapy', err); return { el: el('div'), toggle() {}, restore() {}, setOpen() {} }; } })();
+    const pmSetWin = mkSetWin('gi-pm-set', 'Ustawienia – Podręczna mapa', 'gi_win_pmset_v1', pmView.settingsBox || el('div'), 330);
     const qtSetWin = mkSetWin('gi-qt-set', 'Ustawienia – Podgląd questów', 'gi_win_qtset_v1', qtView.settingsBox || el('div'), 330);
     const ltView = safeView('Łupy bossów na mapie', buildLootView);
     const ltSetWin = mkSetWin('gi-lt-set', 'Ustawienia – Łupy bossów na mapie', 'gi_win_ltset_v1', ltView.settingsBox || el('div'), 330);
@@ -6796,7 +7073,27 @@
       { id: 'whohere', icon: '👥', title: 'Kto jest na mapie', desc: 'Okno z listą graczy na twojej mapie: kolor relacji (wróg, grupa, klan, przyjaciel), poziom, profesja i odległość. Tylko odczyt danych z gry.', view: el('div'), action: () => { if (waEnabled) waWin.toggle(); },
         settings: () => waSetWin.toggle(),
         isOn: () => waEnabled,
-        setOn: v => { waEnabled = v; try { localStorage.setItem(WA_ON_KEY, v ? '1' : '0'); } catch (e) {} if (v) waWin.setOpen(true); else { waWin.setOpen(false); waSetWin.setOpen(false); } } }
+        setOn: v => { waEnabled = v; try { localStorage.setItem(WA_ON_KEY, v ? '1' : '0'); } catch (e) {} if (v) waWin.setOpen(true); else { waWin.setOpen(false); waSetWin.setOpen(false); } } },
+      { id: 'pmap', icon: '🗺️', title: 'Podręczna mapa', desc: 'Cała mapa w małym oknie: ty, gracze w kolorach relacji, elity i bossy, przejścia i ramka widoku gry. Najedź na punkt, aby zobaczyć nazwę. Tylko odczyt danych z gry.', view: el('div'), action: () => { if (pmEnabled) pmWin.toggle(); },
+        settings: () => pmSetWin.toggle(),
+        isOn: () => pmEnabled,
+        setOn: v => { pmEnabled = v; try { localStorage.setItem(PM_ON_KEY, v ? '1' : '0'); } catch (e) {} if (v) pmWin.setOpen(true); else { pmWin.setOpen(false); pmSetWin.setOpen(false); } } },
+      { id: 'e2border', icon: '🟧', title: 'E2 Border', desc: 'Konfigurowalna obramówka wokół elity II i potworów z jego grupy (kształt, kolor, linia, poświata, pulsowanie). Rysowana na własnej nakładce.', view: el('div'), action: () => { e2SetWin.toggle(); },
+        settings: () => e2SetWin.toggle(),
+        isOn: () => e2Enabled,
+        setOn: v => { e2Enabled = v; try { localStorage.setItem(E2_ON_KEY, v ? '1' : '0'); } catch (e) {} if (e2View.apply) e2View.apply(); if (v) e2SetWin.setOpen(true); else e2SetWin.setOpen(false); } },
+      { id: 'grouphl', icon: '🌈', title: 'Podświetlenie grup potworów', desc: 'Potwory z tej samej grupy dostają ten sam kolor: obrys, wypełnienie, elipsa, linie łączące i licznik. Styl i paletę ustawiasz w ustawieniach.', view: el('div'), action: () => { ghSetWin.toggle(); },
+        settings: () => ghSetWin.toggle(),
+        isOn: () => ghEnabled,
+        setOn: v => { ghEnabled = v; try { localStorage.setItem(GH_ON_KEY, v ? '1' : '0'); } catch (e) {} if (ghView.apply) ghView.apply(); if (v) ghSetWin.setOpen(true); else ghSetWin.setOpen(false); } },
+      { id: 'mapbright', icon: '🌗', title: 'Jasność mapy', desc: 'Przyciemnia lub rozjaśnia sam obraz mapy (jasność, kontrast, nasycenie), opcjonalnie osobno dla każdej mapy. Okna, czat i nasze nakładki zostają bez zmian.', view: el('div'), action: () => { mbSetWin.toggle(); },
+        settings: () => mbSetWin.toggle(),
+        isOn: () => mbEnabled,
+        setOn: v => { mbEnabled = v; try { localStorage.setItem(MB_ON_KEY, v ? '1' : '0'); } catch (e) {} if (mbView.apply) mbView.apply(); if (v) mbSetWin.setOpen(true); else mbSetWin.setOpen(false); } },
+      { id: 'booster', icon: '⚡', title: 'Margo Booster', desc: 'Odciąża procesor i kartę graficzną: limit FPS gry, wyłączanie animacji interfejsu, gotowe profile wydajności i licznik FPS. Pomaga przy lagach.', view: el('div'), action: () => { boSetWin.toggle(); },
+        settings: () => boSetWin.toggle(),
+        isOn: () => boEnabled,
+        setOn: v => { boEnabled = v; try { localStorage.setItem(BO_ON_KEY, v ? '1' : '0'); } catch (e) {} if (boView.apply) boView.apply(); if (v) boSetWin.setOpen(true); else boSetWin.setOpen(false); } }
     ];
 
     const WIN_KEY = 'gi_win_v1';
@@ -6999,12 +7296,14 @@
       if (panel.style.display === 'block' && typeof win.x === 'number') placePanel(win.x, win.y);
     });
 
-    document.body.append(btn, panel, imgSetWin.el, respWin.el, dropsWin.el, relogWin.el, respSetWin.el, dropsSetWin.el, relogSetWin.el, auraSetWin.el, haSetWin.el, chSetWin.el, lgSetWin.el, upSetWin.el, nkSetWin.el, kcWin.el, kcSetWin.el, rdWin.el, rdSetWin.el, qtWin.el, qtSetWin.el, ltSetWin.el, srWin.el, waWin.el, waSetWin.el, ksWin.el, ksSetWin.el, pcSetWin.el, ifSetWin.el, bgSetWin.el, dmSetWin.el, flameSetWin.el, gtSetWin.el);
+    document.body.append(btn, panel, imgSetWin.el, respWin.el, dropsWin.el, relogWin.el, respSetWin.el, dropsSetWin.el, relogSetWin.el, auraSetWin.el, haSetWin.el, chSetWin.el, lgSetWin.el, upSetWin.el, nkSetWin.el, kcWin.el, kcSetWin.el, rdWin.el, rdSetWin.el, qtWin.el, qtSetWin.el, ltSetWin.el, srWin.el, waWin.el, waSetWin.el, pmWin.el, pmSetWin.el, e2SetWin.el, ghSetWin.el, mbSetWin.el, boSetWin.el, ksWin.el, ksSetWin.el, pcSetWin.el, ifSetWin.el, bgSetWin.el, dmSetWin.el, flameSetWin.el, gtSetWin.el);
     respWin.restore();
     if (rdEnabled) rdWin.restore();
     if (qtEnabled) qtWin.restore();
     if (srEnabled) srWin.restore();
     if (waEnabled) waWin.restore();
+    if (pmEnabled) pmWin.restore();
+    [e2View, ghView, mbView, boView].forEach(v => { try { if (v.apply) v.apply(); } catch (e) { /* */ } });
     applyResp();
     dropsWin.restore();
     applyDrops();
@@ -7039,7 +7338,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.177.2');
+    log('Załadowano v2.178.0');
   }
 
   let tries = 0;
