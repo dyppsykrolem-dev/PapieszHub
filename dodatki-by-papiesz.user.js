@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.155.0
+// @version      2.156.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -2441,7 +2441,7 @@
       if (cfg.hideIn) o += `html .left-column.main-column::before,html .left-column.main-column::after,html .right-column.main-column::before,html .right-column.main-column::after,html .game-layer::before,html .game-layer::after{background:none !important;border-color:transparent !important;box-shadow:none !important}html .game-layer{outline:none !important;box-shadow:none !important}\n`;
       (cfg.hideSel || []).forEach(h => { if (!h || !h.s || /[{},<>;]/.test(h.s)) return; o += h.f ? `html ${h.s}{visibility:hidden !important}\n` : `html ${h.s},html ${h.s}::before,html ${h.s}::after{background:none !important;border-color:transparent !important;box-shadow:none !important;outline:none !important;border-image:none !important}\n`; });
       o += `html [data-gi-pp] *{filter:none !important;mix-blend-mode:normal !important;background-blend-mode:normal !important;opacity:1 !important}\n`;
-      o += `html [data-gi-rd] *{filter:none !important;mix-blend-mode:normal !important;background-blend-mode:normal !important;opacity:1 !important}html [data-gi-rd] :is(button,.button,[class*="btn" i],[class*="button" i],[class*="answer" i],[class*="option" i],[class*="tile" i],[class*="choice" i]){color:#fff !important;font-weight:700 !important;text-shadow:0 1px 2px #000,0 0 3px #000 !important;background-color:#2b1f52 !important}html [data-gi-rd] :is(button,.button,[class*="btn" i],[class*="button" i]):is(.active,.selected,.checked,[class*="active" i],[class*="select" i],[class*="check" i]){background-color:#6a4fd0 !important;outline:2px solid #ffd54a !important}\n`;
+      o += `html [data-gi-rd] *{filter:none !important;mix-blend-mode:normal !important;background-blend-mode:normal !important;opacity:1 !important}\n`;
       o += `html .tip-layer.layer{z-index:100500 !important}\n`;
       if (rc && cfg.frame) o += `html .positioner>.bg,html .bottom-panel-graphic,html .hud-container{filter:${fil} !important}\n`;
       if (rc && cfg.panels) o += `
@@ -5985,15 +5985,15 @@
       { id: 'kstat', icon: '🏆', title: 'Statystyki ubić', desc: 'Przenosi tabelę z okna gry „Świat → Twoje statystyki” (ubici E, E2, herosi, tytani, unikaty, heroiki, legendy) do wygodnego okna z grafikami potworów, rangami, wyszukiwarką, filtrami i sortowaniem.', view: el('div'), action: () => { if (ksEnabled) ksWin.toggle(); },
         settings: () => ksSetWin.toggle(),
         isOn: () => ksEnabled,
-        setOn: v => { ksEnabled = v; try { localStorage.setItem(KS_ON_KEY, v ? '1' : '0'); } catch (e) {} if (v) { ksWin.restore(); ksView.apply && ksView.apply(); } else { ksWin.setOpen(false); ksSetWin.setOpen(false); } } },
+        setOn: v => { ksEnabled = v; try { localStorage.setItem(KS_ON_KEY, v ? '1' : '0'); } catch (e) {} if (v) { ksWin.setOpen(true); ksView.apply && ksView.apply(); } else { ksWin.setOpen(false); ksSetWin.setOpen(false); } } },
       { id: 'radar', icon: '📡', title: 'Radar bossów', desc: 'Okno z elitami, herosami i tytanami na obecnej mapie: ranga, poziom, odległość w krokach i strzałka kierunku od Twojej postaci. Tylko informacja, nic nie robi za Ciebie.', view: el('div'), action: () => { if (rdEnabled) rdWin.toggle(); },
         settings: () => rdSetWin.toggle(),
         isOn: () => rdEnabled,
-        setOn: v => { rdEnabled = v; try { localStorage.setItem(RD_ON_KEY, v ? '1' : '0'); } catch (e) {} if (v) { rdWin.restore(); } else { rdWin.setOpen(false); rdSetWin.setOpen(false); } } },
+        setOn: v => { rdEnabled = v; try { localStorage.setItem(RD_ON_KEY, v ? '1' : '0'); } catch (e) {} if (v) { rdWin.setOpen(true); } else { rdWin.setOpen(false); rdSetWin.setOpen(false); } } },
       { id: 'kcnt', icon: '⚔', title: 'Licznik zabić i lootu', desc: 'Zlicza zabitych przeciwników (zwykli, E, E2, E3, herosi, tytani), łupy według rzadkości, złoto i doświadczenie. Pokazuje tempo na godzinę, ostatnie dropy, najczęściej zabijanych i wykres zabić na minutę.', view: el('div'), action: () => { if (kcEnabled) kcWin.toggle(); },
         settings: () => kcSetWin.toggle(),
         isOn: () => kcEnabled,
-        setOn: v => { kcEnabled = v; try { localStorage.setItem(KC_ON_KEY, v ? '1' : '0'); } catch (e) {} if (v) { kcWin.restore(); kcView.apply && kcView.apply(); } else { kcWin.setOpen(false); kcSetWin.setOpen(false); } } },
+        setOn: v => { kcEnabled = v; try { localStorage.setItem(KC_ON_KEY, v ? '1' : '0'); } catch (e) {} if (v) { kcWin.setOpen(true); kcView.apply && kcView.apply(); } else { kcWin.setOpen(false); kcSetWin.setOpen(false); } } },
       { id: 'nicks', icon: '🏷', title: 'Nicki nad głowami', desc: 'Wyświetla nicki (i poziomy) innych graczy nad ich postaciami na mapie. Czysto informacyjny dodatek, rysowany na własnej nakładce.', view: el('div'), action: () => {},
         settings: () => nkSetWin.toggle(),
         isOn: () => nkEnabled,
@@ -6234,6 +6234,7 @@
 
     document.body.append(btn, panel, imgSetWin.el, respWin.el, dropsWin.el, relogWin.el, respSetWin.el, dropsSetWin.el, relogSetWin.el, auraSetWin.el, haSetWin.el, chSetWin.el, lgSetWin.el, upSetWin.el, nkSetWin.el, kcWin.el, kcSetWin.el, rdWin.el, rdSetWin.el, ksWin.el, ksSetWin.el, pcSetWin.el, ifSetWin.el, bgSetWin.el, dmSetWin.el, flameSetWin.el, gtSetWin.el);
     respWin.restore();
+    if (rdEnabled) rdWin.restore();
     applyResp();
     dropsWin.restore();
     applyDrops();
@@ -6268,7 +6269,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.155.0');
+    log('Załadowano v2.156.0');
   }
 
   let tries = 0;
