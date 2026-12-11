@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.188.4
+// @version      2.188.5
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -5880,6 +5880,20 @@
   }
   // Czy gracz jest teraz w walce. Gra nie ma (znanego mi) jednego pola, więc sprawdzam kilka możliwych: flagi walki w danych/obiekcie gracza oraz emotkę walki
   const FIGHT_RE = /^(fight|fighting|infight|in_fight|inbattle|in_battle|battle|isfight|isfighting|isinbattle|walka)$/i;
+  // Emotki z menedżera gry (Engine.emotions): szukam wpisu powiązanego z danym graczem, którego typ/nazwa wskazuje na walkę
+  let EMO_T = 0, EMO_SET = new Set();
+  function emoEntries() {
+    const em = safe(() => W.Engine.emotions, null), out = []; if (!em || typeof em !== 'object') return out;
+    Object.keys(em).forEach(k => { let v; try { v = em[k]; } catch (e) { return; } if (!v || typeof v !== 'object' || typeof v === 'function') return; const arr = Array.isArray(v) ? v : Object.values(v); arr.slice(0, 400).forEach(it => { if (it && typeof it === 'object') out.push(it); }); });
+    return out;
+  }
+  const idsOf = it => { const r = []; ['sourceId', 'source_id', 'id', 'idSource', 'targetId', 'ownerId'].forEach(k => { if (it[k] != null && typeof it[k] !== 'object') r.push(String(it[k])); }); const so = it.source || it.sourceObject || it.obj; if (so && typeof so === 'object') { if (so.id != null) r.push(String(so.id)); if (so.d && so.d.id != null) r.push(String(so.d.id)); } return r; };
+  const isFightEmo = it => { for (const k of Object.keys(it)) { const v = it[k]; if (typeof v === 'string' && /battle|fight|walk/i.test(v) && v.length < 40) return true; } return false; };
+  function emoFight(id) {
+    if (id == null) return false; const t = performance.now();
+    if (t - EMO_T > 300) { EMO_T = t; EMO_SET = new Set(); try { emoEntries().forEach(it => { if (isFightEmo(it)) idsOf(it).forEach(x => EMO_SET.add(x)); }); } catch (e) { /* */ } }
+    return EMO_SET.has(String(id));
+  }
   const FIGHT_T = new Map();   // id → ostatni moment wykrycia walki (emotka potrafi mrugać, więc znacznik trzyma się 4 s)
   function playerFight(o, d) {
     const raw = playerFightRaw(o, d), k = String(d && d.id != null ? d.id : (d && d.nick) || ''), t = performance.now();
@@ -5889,7 +5903,7 @@
   function playerFightRaw(o, d) {
     try {
       for (const c of [d, o]) { if (!c || typeof c !== 'object') continue; for (const k of Object.keys(c)) { if (FIGHT_RE.test(k)) { const v = c[k]; if (v && v !== '0' && v !== 'false' && typeof v !== 'function') return true; } } }
-      if (Number(o && o.onSelfMarginEmo) < 0 || Number(d && d.onSelfMarginEmo) < 0) return true;   // emotka walki (z diagnozy: -8 mają gracze walczący na mapie)
+      if (emoFight(d && d.id)) return true;   // emotka walki (z diagnozy: -8 mają gracze walczący na mapie)
       const emo = d && (d.emo || d.emotion) || o && (o.emo || o.emotion), es = emo && typeof emo === 'object' ? (emo.name || emo.type || emo.emo || '') : emo;
       if (es && /battle|fight|walk|sword/i.test(String(es))) return true;
       if (d && /fight|battle/i.test(String(d.action || ''))) return true;
@@ -5906,6 +5920,7 @@
           Object.keys(d).forEach(k => { if (!/^(wanted|account|icon|clan|x|y|dir|rights|lvl|oplvl|prof|id|nick|whoIsHere|hasMoved|stasis_incoming_seconds|relation|vip|is_blessed)$/.test(k)) r.pola[k] = sv(d[k]); });
           Object.keys(o || {}).forEach(k => { if (k !== 'd' && typeof o[k] !== 'function' && !/^(\$|frame|frames|collider|canvasObjectType|overMouse|inMove|isPlayer)$/.test(k)) r.pola['obj.' + k] = sv(o[k]); });
           res.gracze.push(r); });
+        res.emocje = (() => { const r = {}, em = E.emotions; if (!em) return 'brak Engine.emotions'; Object.keys(em).forEach(k => { try { const v = em[k]; if (v && typeof v === 'object') { const arr = Array.isArray(v) ? v : Object.values(v); r[k] = { n: arr.length, przyklady: arr.slice(0, 4).map(x => { try { return JSON.stringify(x, (kk, vv) => (typeof vv === 'object' && vv && kk && !Array.isArray(vv) && Object.keys(vv).length > 12) ? '{…}' : vv).slice(0, 260); } catch (e) { return '(cykl)'; } }) }; } } catch (e) { /* */ } }); return r; })();
         res.engineEmo = Object.keys(E).filter(k => /emo|battle|fight/i.test(k)).map(k => k + ':' + (E[k] && typeof E[k] === 'object' ? Object.keys(E[k]).slice(0, 25).join(',') : typeof E[k]));
       } catch (e) { res.blad = String(e); }
       out.value = JSON.stringify(res, null, 1); out.style.display = 'block'; out.select();
@@ -7867,7 +7882,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.188.4' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.188.5' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
