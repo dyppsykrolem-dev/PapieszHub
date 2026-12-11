@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.189.1
+// @version      2.189.2
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -6079,6 +6079,9 @@
         if (lv) { ctx.strokeText(lv, x0 + w1 + wp, y); ctx.fillStyle = cfg.lvlCol; ctx.fillText(lv, x0 + w1 + wp, y); }
         n++;
       });
+      // nicki leżą na własnej warstwie, więc okna gry (zestawy, ekwipunek…) je nie zasłaniają – wycinam z nakładki obszary widocznych okien gry
+      if (!dom.wt || nowT - dom.wt > 250) { dom.wt = nowT; dom.wr = []; document.querySelectorAll('.border-window').forEach(w => { try { if (w.closest('.gi-float,#gi-panel') || (w.parentElement && w.parentElement.closest('.border-window'))) return; const cs = getComputedStyle(w); if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) < 0.2) return; const q = w.getBoundingClientRect(); if (q.width > 30 && q.height > 30) dom.wr.push(q); } catch (e) { /* */ } }); }
+      (dom.wr || []).forEach(q => ctx.clearRect(q.left, q.top, q.width, q.height));
       ctx.restore(); info = 'graczy: ' + n + ', podpięte rysowanie: ' + hooked + ', widziane: ' + seen.size + ', relacje ' + JSON.stringify(relSeen) + ', mapa ' + mx + 'x' + my + ', bohater ' + htx + ',' + hty;
     }
     raf = giRaf(frame);
@@ -7949,7 +7952,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.189.1' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.189.2' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
