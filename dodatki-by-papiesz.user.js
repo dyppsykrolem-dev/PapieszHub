@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.186.2
+// @version      2.187.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -4589,7 +4589,26 @@
     } });
     const mkB = (k, label) => { const c = isolate(el('input', { type: 'checkbox', checked: !!cfg[k] })); c.addEventListener('change', () => { cfg[k] = c.checked; save(); sigL = ''; }); return el('label', { style: 'display:block;margin:3px 0' }, c, ' ' + label); };
     root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' }, el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Pokazuje postęp wybranego questa w procentach i liczbach (np. 50/100 zabitych = 50%). Dane czyta z gry (tylko odczyt). Jeśli lista jest pusta albo postęp się nie zgadza, użyj diagnostyki i wklej wynik.'), mkB('onlyOpen', 'Ukryj ukończone questy'), (() => { const v = el('span', { textContent: Math.round(cfg.scale * 100) + '%', style: 'color:#90a4ae;margin-left:6px' }), i = isolate(el('input', { type: 'range', min: 0.5, max: 1.4, step: 0.05, value: cfg.scale, style: 'width:100%' })); i.addEventListener('input', () => { cfg.scale = Number(i.value); v.textContent = Math.round(cfg.scale * 100) + '%'; root.style.zoom = String(cfg.scale); save(); }); return el('div', { style: 'margin:6px 0' }, el('div', {}, 'Rozmiar okna', v), i); })(), el('div', { style: 'margin-top:8px' }, diag), out);
+    root.settingsBox.append(questArrowDiag());
     return root;
+  }
+  // Diagnoza strzałki prowadzącej do celu questa (wbudowanej w grę): jakie elementy i funkcje gra ma do nawigacji
+  function questArrowDiag() {
+    const out = isolate(el('textarea', { readOnly: true, rows: 8, style: 'width:100%;box-sizing:border-box;font-size:10px;display:none;margin-top:6px' }));
+    const btn = el('button', { textContent: '🧭 Diagnoza strzałki questów (wklej mi wynik)', style: 'margin-top:8px', onclick: () => {
+      const E = W.Engine, res = {}, fns = o => { const r = new Set(); let p0 = o, n = 0; while (p0 && n++ < 4) { Object.getOwnPropertyNames(p0).forEach(k => { try { if (typeof o[k] === 'function' && k !== 'constructor') r.add(k); } catch (e) { /* */ } }); p0 = Object.getPrototypeOf(p0); if (p0 === Object.prototype) break; } return [...r]; };
+      const re = /quest|track|path|nav|arrow|goto|go[A-Z_]|mark|auto|road|walk|follow|compass|target/i;
+      try {
+        res.engineKlucze = Object.keys(E).filter(k => re.test(k));
+        res.engineObiekty = {}; res.engineKlucze.slice(0, 14).forEach(k => { try { const v = E[k]; res.engineObiekty[k] = typeof v === 'object' && v ? { klucze: Object.keys(v).slice(0, 30), funkcje: fns(v).filter(f => re.test(f) || /click|set|start|stop|get/i.test(f)).slice(0, 40) } : typeof v; } catch (e) { /* */ } });
+        res.hero = { funkcje: fns(E.hero).filter(f => re.test(f)), autoPath: (() => { try { return JSON.stringify(E.hero.autoPath).slice(0, 120); } catch (e) { return '?'; } })(), roadDisplay: typeof E.hero.roadDisplay };
+        res.map = { funkcje: fns(E.map).filter(f => re.test(f)), goMark: (() => { try { return JSON.stringify(E.map.goMark).slice(0, 120); } catch (e) { return '?'; } })() };
+        const els = []; document.querySelectorAll('*').forEach(n => { if (els.length >= 60 || n.closest('[id^="gi-"]')) return; const c = typeof n.className === 'string' ? n.className : '', id = n.id || '', t = n.getAttribute('title') || '', dd = Object.keys(n.dataset || {}).join(','); if (/arrow|strza|quest.{0,12}(track|nav|go|marker)|track.{0,12}quest|navigate|compass|goto|follow/i.test(c + ' ' + id + ' ' + t + ' ' + dd)) { const r = n.getBoundingClientRect(); els.push({ tag: n.tagName.toLowerCase(), id, cls: c.slice(0, 80), title: t.slice(0, 40), txt: (n.textContent || '').trim().slice(0, 30), w: Math.round(r.width), h: Math.round(r.height), vis: r.width > 0 && r.height > 0 && getComputedStyle(n).visibility !== 'hidden', par: ((n.parentElement && n.parentElement.className) || '').toString().slice(0, 50) }); } });
+        res.elementyDOM = els;
+      } catch (e) { res.blad = String(e); }
+      out.value = JSON.stringify(res, null, 1); out.style.display = 'block'; out.select();
+    } });
+    return el('div', {}, btn, out);
   }
   // Uproszczony opis przedmiotu z danych strony MargoWorld (pole data-itemtip: name, icon, stat, pr, cl)
   const MW_STAT = { lvl: 'Wymagany poziom', dmg: 'Atak fizyczny', ac: 'Pancerz', hp: 'Życie', mana: 'Mana', resfire: 'Odp. na ogień', reslight: 'Odp. na błyskawice', resfrost: 'Odp. na zimno', resmanaburn: 'Odp. na spalenie many', absorb: 'Absorpcja fizyczna', absorbm: 'Absorpcja magiczna', crit: 'Cios krytyczny', critmval: 'Siła kryt. magicznego', critval: 'Siła ciosu kryt.', evade: 'Unik', blok: 'Blok', pierce: 'Przebicie', slow: 'Spowolnienie', sa: 'Szybkość ataku', heal: 'Leczenie', manabon: 'Mana', energybon: 'Energia', str: 'Siła', agi: 'Zwinność', int: 'Intelekt', acdmg: 'Pancerz/atak', legbon: 'Bonus legendy', reqp: 'Profesja' };
@@ -7769,7 +7788,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.186.2' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.187.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
