@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.188.2
+// @version      2.188.3
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -5282,7 +5282,7 @@
     const cfg = Object.assign({ sort: 'rel', clan: true, group: true, ally: true, friend: true, neutral: true, enemy: true }, readLS(WA_CFG_KEY, {}));
     const save = () => writeLS(WA_CFG_KEY, cfg);
     const PF = { w: 'Wojownik', m: 'Mag', p: 'Paladyn', t: 'Tropiciel', h: 'Łowca', b: 'Tancerz ostrzy' };
-    const RL = { enemy: ['Wróg', '#ff5252', 0], group: ['Grupa', '#40c4ff', 1], clan: ['Klan', '#69f0ae', 2], ally: ['Sojusznik', '#26c6da', 3], friend: ['Przyjaciel', '#ffd740', 4], neutral: ['Gracz', '#e0e0e0', 5] };
+    const RL = { enemy: ['Wróg', '#ff5252', 0], group: ['Grupa', '#b554ff', 1], clan: ['Klan', '#69f0ae', 2], ally: ['Sojusznik', '#26c6da', 3], friend: ['Przyjaciel', '#ffd740', 4], neutral: ['Gracz', '#e0e0e0', 5] };
     const relOf = playerRel;
     const list = el('div', { style: 'max-height:50vh;overflow:auto' }), head = el('div', { style: 'font-size:11px;color:#90a4ae;margin-bottom:4px' });
     const root = el('div', { style: 'padding:8px;min-width:240px;font-size:12px;color:#e8e8e8' }, head, list);
@@ -5591,7 +5591,7 @@
     const cv = el('canvas', { style: 'display:block;border-radius:4px;cursor:default' }), info = el('div', { style: 'font-size:11px;color:#90a4ae;min-height:14px;margin-top:3px' });
     const root = el('div', { style: 'padding:4px' }, cv, info); const ctx = cv.getContext('2d');
     let wallsCv = null, wallsKey = '', ents = [], scl = 1, ox = 0, oy = 0;
-    const RELC = { enemy: '#ff5252', group: '#40c4ff', clan: '#69f0ae', ally: '#26c6da', friend: '#ffd740', neutral: '#e0e0e0' };
+    const RELC = { enemy: '#ff5252', group: '#b554ff', clan: '#69f0ae', ally: '#26c6da', friend: '#ffd740', neutral: '#e0e0e0' };
     const relOf = playerRel;
     function buildWalls(md) {
       const key = md.name + '|' + md.x + 'x' + md.y + '|' + (typeof md.col === 'string' ? md.col.length : 0); if (key === wallsKey) return; wallsKey = key; wallsCv = null;
@@ -5860,6 +5860,7 @@
     const id = String(d.id != null ? d.id : (o && o.id != null ? o.id : ''));
     const pm = safe(() => W.Engine.party.getMembers(), null) || safe(() => W.Engine.party.members, null);
     if ((pm && (pm[id] || pm[d.id])) || d.party || d.inParty) return 'group';
+    { const m = /^#([0-9a-f]{6})$/i.exec(String(d.whoIsHere || (o && o.whoIsHere) || '')); if (m) { const n = parseInt(m[1], 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255; if (b > 200 && r > 140 && r < 220 && g < 120) return 'group'; } }   // fiolet (#b554ff) = kolor grupy w grze
     const hc = hd && hd.clan, dc = d.clan;
     if (dc && hc) { const a = typeof dc === 'object' ? dc.id : dc, b = typeof hc === 'object' ? hc.id : hc; if (a != null && b != null && String(a) === String(b)) return 'clan'; }
     const raw = d.relation != null ? d.relation : (d.rel != null ? d.rel : (o && o.relation));
@@ -5882,6 +5883,7 @@
   function playerFight(o, d) {
     try {
       for (const c of [d, o]) { if (!c || typeof c !== 'object') continue; for (const k of Object.keys(c)) { if (FIGHT_RE.test(k)) { const v = c[k]; if (v && v !== '0' && v !== 'false' && typeof v !== 'function') return true; } } }
+      if (Number(o && o.onSelfMarginEmo) === -8 || Number(d && d.onSelfMarginEmo) === -8) return true;   // emotka walki (z diagnozy: -8 mają gracze walczący na mapie)
       const emo = d && (d.emo || d.emotion) || o && (o.emo || o.emotion), es = emo && typeof emo === 'object' ? (emo.name || emo.type || emo.emo || '') : emo;
       if (es && /battle|fight|walk|sword/i.test(String(es))) return true;
       if (d && /fight|battle/i.test(String(d.action || ''))) return true;
@@ -5928,7 +5930,8 @@
   }
   const NK_PROF = { w: ['Woj', 'Wojownik', '#ff8a65'], m: ['Mag', 'Mag', '#82b1ff'], p: ['Pal', 'Paladyn', '#fff176'], t: ['Tro', 'Tropiciel', '#a5d6a7'], h: ['Łow', 'Łowca', '#80deea'], b: ['Tan', 'Tancerz ostrzy', '#ce93d8'] };
   function buildNicksView() {
-    const cfg = Object.assign({ prof: true, profStyle: 'short', profCol: true, size: 13, lvl: true, own: false, offY: 0, col: '#ffffff', lvlCol: '#ffd54f', bg: true, top: false, cClan: '#69f0ae', cEnemy: '#ff5252', cGroup: '#40c4ff', cFriend: '#ffd740', cAlly: '#26c6da', cOwn: '#80d8ff', fight: true }, readLS(NK_CFG_KEY, {}));
+    const cfg = Object.assign({ prof: true, profStyle: 'short', profCol: true, size: 13, lvl: true, own: false, offY: 0, col: '#ffffff', lvlCol: '#ffd54f', bg: true, top: false, cClan: '#69f0ae', cEnemy: '#ff5252', cGroup: '#b554ff', cFriend: '#ffd740', cAlly: '#26c6da', cOwn: '#80d8ff', fight: true }, readLS(NK_CFG_KEY, {}));
+    if (cfg.cGroup === '#40c4ff') cfg.cGroup = '#b554ff';   // migracja: grupa ma być fioletowa jak w grze
     const save = () => writeLS(NK_CFG_KEY, cfg);
     let cv = null, ctx = null, raf = 0, last = 0, info = '', relSeen = {}, sample = null; const dom = {};
     const relOf = playerRel;
@@ -7857,7 +7860,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.188.2' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.188.3' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
