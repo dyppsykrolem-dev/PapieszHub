@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.188.8
+// @version      2.188.9
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -1535,6 +1535,27 @@
         })
       ]],
       ['Funkcje', [
+        (() => {
+          const out = isolate(el('textarea', { readOnly: true, rows: 8, style: 'width:100%;box-sizing:border-box;font-size:10px;display:none;margin-top:4px' }));
+          const btn = el('button', { textContent: '🔍 Diagnoza źródła minutnika (wklej mi wynik)', title: 'Szuka w grze danych minutnika, żeby dodatek nie potrzebował otwartego okna gry', style: 'margin-bottom:6px', onclick: () => {
+            const E = W.Engine, res = {}, RE = /elite|timer|respawn|spawn|boss|minut|titan|heros/i;
+            try {
+              res.oknoGryJestWDOM = !!document.querySelector('.elite-timer-wnd');
+              res.engineKlucze = Object.keys(E).filter(k => RE.test(k)).map(k => { let v; try { v = E[k]; } catch (e) { return k + ':?'; } return k + ':' + (Array.isArray(v) ? 'array' + v.length : typeof v) + (v && typeof v === 'object' ? ' {' + Object.keys(v).slice(0, 25).join(',') + '}' : ''); });
+              const seen = new Set(), found = []; let budget = 6000;
+              const walk = (o, path, dep) => { if (!o || typeof o !== 'object' || seen.has(o) || budget-- <= 0 || dep > 4 || found.length >= 25) return; seen.add(o);
+                let ks; try { ks = Object.keys(o); } catch (e) { return; }
+                for (const k of ks) { let v; try { v = o[k]; } catch (e) { continue; } const pp = path + '.' + k;
+                  if (RE.test(k) && !(v && v.nodeType)) { let smp = ''; try { smp = JSON.stringify(v, (kk, x) => (typeof x === 'function' ? undefined : (x && x.nodeType ? undefined : x))).slice(0, 220); } catch (e) { smp = typeof v; } found.push(pp + ' = ' + smp); }
+                  if (v && typeof v === 'object' && !v.nodeType && v !== W && v !== document) walk(v, pp, dep + 1); } };
+              walk(E, 'Engine', 0); res.znalezioneWEngine = found;
+              res.domElementy = [...document.querySelectorAll('*')].filter(n => !n.closest('[id^="gi-"],.gi-float') && RE.test(String(n.className && n.className.baseVal != null ? n.className.baseVal : n.className) + ' ' + n.id + ' ' + (n.getAttribute('title') || ''))).slice(0, 15).map(n => ({ tag: n.tagName.toLowerCase(), cls: String(n.className).slice(0, 70), id: n.id, vis: !!n.offsetParent, txt: (n.textContent || '').trim().slice(0, 60) }));
+              res.globalne = Object.keys(W).filter(k => RE.test(k)).slice(0, 15);
+            } catch (e) { res.blad = String(e); }
+            out.value = JSON.stringify(res, null, 1); out.style.display = 'block'; out.select();
+          } });
+          return el('div', {}, btn, out);
+        })(),
         el('div', { textContent: 'WYMAGA: włączonego i widocznego minutnika z gry. Schowaj go pod tym oknem, a czasy będą dokładne.', style: 'color:#ffd54f;margin-bottom:4px' }),
         el('div', { textContent: 'Licznik powstaje, gdy elita, heros lub tytan zniknie z Twojej mapy. Zabójca to przypuszczenie: gracz najbliżej potwora.', style: 'color:#888;margin-bottom:4px' }),
         chk('alwaysSelf', 'Zawsze zapisuj moją (aktualną) postać jako zabójcę – dwuklik przełącza na nią także przy biciu w grupie'),
@@ -7925,7 +7946,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.188.8' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.188.9' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
