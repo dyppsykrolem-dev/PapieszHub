@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.188.3
+// @version      2.188.4
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -5305,7 +5305,7 @@
       const fr = document.createDocumentFragment();
       arr.forEach(a => fr.append(el('div', { style: 'display:flex;align-items:center;gap:6px;padding:2px 2px;border-bottom:1px solid rgba(255,255,255,.06)', title: (PF[a.prof] || '') + ' · pozycja (' + a.x + ',' + a.y + ') · relacja ' + (a.relN != null ? a.relN : '–') + '\nPrawy przycisk: menu (zaproszenie do grupy)', oncontextmenu: e => { e.preventDefault(); e.stopPropagation(); whoMenu(e, a); } },
         el('span', { style: 'width:8px;height:8px;border-radius:50%;flex:none;background:' + RL[a.rl][1] }),
-        el('span', { style: 'flex:1;color:' + RL[a.rl][1] + ';overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, (a.fight ? '⚔ ' : '') + a.nick),
+        el('span', { style: 'flex:1;color:' + RL[a.rl][1] + ';overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, a.fight ? el('span', { style: 'color:#ff2d2d;font-size:16px;line-height:12px;font-weight:bold;text-shadow:0 0 2px #000,0 0 2px #000;margin-right:3px', textContent: '⚔' }) : '', a.nick),
         el('span', { style: 'color:#ffd54f;flex:none' }, String(a.lvl || '')),
         el('span', { style: 'color:#90a4ae;flex:none;width:22px;text-align:center' }, (a.prof || '').toUpperCase())))); 
       if (!arr.length) fr.append(el('div', { style: 'color:#90a4ae;padding:6px 0' }, 'Nikogo więcej na tej mapie.'));
@@ -5880,10 +5880,16 @@
   }
   // Czy gracz jest teraz w walce. Gra nie ma (znanego mi) jednego pola, więc sprawdzam kilka możliwych: flagi walki w danych/obiekcie gracza oraz emotkę walki
   const FIGHT_RE = /^(fight|fighting|infight|in_fight|inbattle|in_battle|battle|isfight|isfighting|isinbattle|walka)$/i;
+  const FIGHT_T = new Map();   // id → ostatni moment wykrycia walki (emotka potrafi mrugać, więc znacznik trzyma się 4 s)
   function playerFight(o, d) {
+    const raw = playerFightRaw(o, d), k = String(d && d.id != null ? d.id : (d && d.nick) || ''), t = performance.now();
+    if (raw) { FIGHT_T.set(k, t); return true; }
+    const l = FIGHT_T.get(k); return !!(l && t - l < 4000);
+  }
+  function playerFightRaw(o, d) {
     try {
       for (const c of [d, o]) { if (!c || typeof c !== 'object') continue; for (const k of Object.keys(c)) { if (FIGHT_RE.test(k)) { const v = c[k]; if (v && v !== '0' && v !== 'false' && typeof v !== 'function') return true; } } }
-      if (Number(o && o.onSelfMarginEmo) === -8 || Number(d && d.onSelfMarginEmo) === -8) return true;   // emotka walki (z diagnozy: -8 mają gracze walczący na mapie)
+      if (Number(o && o.onSelfMarginEmo) < 0 || Number(d && d.onSelfMarginEmo) < 0) return true;   // emotka walki (z diagnozy: -8 mają gracze walczący na mapie)
       const emo = d && (d.emo || d.emotion) || o && (o.emo || o.emotion), es = emo && typeof emo === 'object' ? (emo.name || emo.type || emo.emo || '') : emo;
       if (es && /battle|fight|walk|sword/i.test(String(es))) return true;
       if (d && /fight|battle/i.test(String(d.action || ''))) return true;
@@ -5981,9 +5987,10 @@
         const sn = o.own ? (HERO_SEEN.b ? { b: HERO_SEEN.b, t: HERO_SEEN.t } : null) : seen.get(String(d.id != null ? d.id : o.id)); if (!sn || performance.now() - sn.t > 450) return;
         const bx = sn.b, scb = r.width / (bx.cw || gw), px = r.left + bx.x * scb, py = r.top + bx.top * scb + 50 * sc;
         if (px < r.left - 40 || px > r.right + 40 || py < r.top - 10 || py > r.bottom + 60) return;
-        const name = ((cfg.fight && !o.own && playerFight(o, d)) ? '⚔ ' : '') + String(d.nick), lv = cfg.lvl && d.lvl ? ' ' + d.lvl + 'lv' : '', pk = String(d.prof || '').toLowerCase(), pn = NK_PROF[pk], pt = (cfg.prof && pn) ? ' ' + (cfg.profStyle === 'letter' ? '[' + pk.toUpperCase() + ']' : cfg.profStyle === 'full' ? '[' + pn[1] + ']' : '[' + pn[0] + ']') : '';
-        const y = py - 50 * sc - 4 + (Number(cfg.offY) || 0), w1 = ctx.measureText(name).width, wp = pt ? ctx.measureText(pt).width : 0, w2 = lv ? ctx.measureText(lv).width : 0, tw = w1 + wp + w2, x0 = px - tw / 2;
-        if (cfg.bg) { ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(x0 - 4, y - fs, tw + 8, fs + 4); }
+        const fi = cfg.fight && !o.own && playerFight(o, d), name = String(d.nick), lv = cfg.lvl && d.lvl ? ' ' + d.lvl + 'lv' : '', pk = String(d.prof || '').toLowerCase(), pn = NK_PROF[pk], pt = (cfg.prof && pn) ? ' ' + (cfg.profStyle === 'letter' ? '[' + pk.toUpperCase() + ']' : cfg.profStyle === 'full' ? '[' + pn[1] + ']' : '[' + pn[0] + ']') : '';
+        const y = py - 50 * sc - 4 + (Number(cfg.offY) || 0), w1 = ctx.measureText(name).width, wp = pt ? ctx.measureText(pt).width : 0, w2 = lv ? ctx.measureText(lv).width : 0, iw = fi ? Math.round(fs * 1.5) + 4 : 0, tw = iw + w1 + wp + w2, x0 = px - tw / 2 + iw;
+        if (cfg.bg) { ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(x0 - iw - 4, y - fs, tw + 8, fs + 4); }
+        if (fi) { const sf = Math.round(fs * 1.5); ctx.font = 'bold ' + sf + 'px Arial,"Segoe UI Symbol",sans-serif'; ctx.textAlign = 'left'; ctx.lineWidth = 4; ctx.strokeStyle = '#000'; ctx.lineJoin = 'round'; ctx.strokeText('⚔', x0 - iw, y + 2); ctx.fillStyle = '#ff2d2d'; ctx.fillText('⚔', x0 - iw, y + 2); ctx.font = 'bold ' + fs + 'px Arial,sans-serif'; }
         ctx.textAlign = 'left'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.lineJoin = 'round';
         ctx.strokeText(name, x0, y); const rl = o.own ? 'own' : relOf(o, d, hd); relSeen[rl] = (relSeen[rl] || 0) + 1; ctx.fillStyle = rl === 'own' ? cfg.cOwn : rl === 'enemy' ? cfg.cEnemy : rl === 'clan' ? cfg.cClan : rl === 'group' ? cfg.cGroup : rl === 'ally' ? cfg.cAlly : rl === 'friend' ? cfg.cFriend : cfg.col; ctx.fillText(name, x0, y);
         if (pt) { ctx.strokeText(pt, x0 + w1, y); ctx.fillStyle = cfg.profCol ? pn[2] : cfg.lvlCol; ctx.fillText(pt, x0 + w1, y); }
@@ -7860,7 +7867,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.188.3' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.188.4' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
