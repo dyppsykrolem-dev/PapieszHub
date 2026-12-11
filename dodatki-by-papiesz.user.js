@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.189.0
+// @version      2.189.1
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -52,7 +52,7 @@
     }
   } catch (e) {  }
   const ON_KEY = 'gi_on_v1';
-  const SCOPES = { name: 'wszystkie o tej nazwie', icon: 'wszystkie o tej grafice', id: 'tylko ten egzemplarz' };
+  const SCOPES = { id: 'tylko ten egzemplarz (zalecane)', name: 'wszystkie o tej nazwie', icon: 'wszystkie o tej grafice' };
 
   const $ = (s, r = document) => r.querySelector(s);
   const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); kids.forEach(k => n.append(k)); return n; };
@@ -245,11 +245,10 @@
     const id = idOf(node);
     const data = id ? itemData(id) : null;
     const key = (data && data.icon) || iconKeyOf(node, icon);
-    return rules.find(r =>
-      (r.scope === 'id' && id && String(r.key) === String(id)) ||
-      (r.scope === 'name' && data && data.name === r.key) ||
-      (r.scope === 'icon' && key && (r.key === key || key.endsWith(r.key) || r.key.endsWith(key)))
-    ) || null;
+    // pierwszeństwo: reguła dla konkretnego egzemplarza > po nazwie > po grafice (niezależnie od kolejności dodawania)
+    return rules.find(r => r.scope === 'id' && id && String(r.key) === String(id)) ||
+      rules.find(r => r.scope === 'name' && data && data.name === r.key) ||
+      rules.find(r => r.scope === 'icon' && key && (r.key === key || key.endsWith(r.key) || r.key.endsWith(key))) || null;
   }
 
   function sweep() {
@@ -322,7 +321,7 @@
     sel = { id, name: data && data.name, icon: (data && data.icon) || iconKeyOf(node) };
     log('wybrano', sel, 'dane z gry:', data);
     selBox.textContent = `Wybrano: ${sel.name || '(nazwa nieznana)'}  [id ${sel.id || '?'}]\nIkona: ${sel.icon || '(nie wykryto)'}`;
-    if (!sel.name && scopeSel) scopeSel.value = 'id';
+    if (scopeSel) scopeSel.value = sel.id ? 'id' : (sel.name ? 'name' : 'icon');   // domyślnie tylko ten egzemplarz
     setStatus('Wklej link do obrazka i kliknij „Zastosuj”.');
   }
 
@@ -7950,7 +7949,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.189.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.189.1' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
