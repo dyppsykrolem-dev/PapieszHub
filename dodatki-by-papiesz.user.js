@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.188.6
+// @version      2.188.7
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -5687,7 +5687,7 @@
   const QP_ON_KEY = 'gi_qp_on_v1', QP_CFG_KEY = 'gi_qp_cfg_v1';
   let qpEnabled = (() => { try { return localStorage.getItem(QP_ON_KEY) === '1'; } catch (e) { return false; } })();
   function buildQuickPartyView() {
-    const cfg = Object.assign({ clan: true, ally: true, friend: true, delay: 600, max: 10, size: 28, cols: '3', chat: true, prio: true, ttl: 10 }, readLS(QP_CFG_KEY, {})), save = () => writeLS(QP_CFG_KEY, cfg);
+    const cfg = Object.assign({ clan: true, ally: true, friend: true, delay: 600, max: 10, size: 28, cols: '3', chat: true, bare: true, prio: true, ttl: 10 }, readLS(QP_CFG_KEY, {})), save = () => writeLS(QP_CFG_KEY, cfg);
     let busy = false, last = [];
     // Zgłoszenia z czatu: gracze, którzy napisali „2x”, „3x”, „x4”, „10 x”… (ile bić) – czysto odczyt tekstu czatu; zaproszenia nadal wysyła tylko kliknięcie kafelka
     const hits = new Map(), doneRows = new WeakSet(), chatDbg = [];
@@ -5701,6 +5701,7 @@
       const head = raw.slice(0, 80); let nick = oth.find(n => { const m = nickRe(n).exec(head); return m; }); if (!nick) return;
       const after = raw.slice(raw.toLowerCase().indexOf(nick.toLowerCase()) + nick.length); let best = 0, m; HIT_RE.lastIndex = 0;
       while ((m = HIT_RE.exec(after))) { const v = Number(m[1] || m[2]); if (v >= 1 && v <= 99) best = Math.max(best, v); }
+      if (!best && cfg.bare) { const mb = /^[^\p{L}\d]*\+?\s*(\d{1,2})\s*[.!]*\s*$/u.exec(after); if (mb && Number(mb[1]) >= 1 && Number(mb[1]) <= 20) best = Number(mb[1]); }   // sama liczba po nicku (np. „Nick: 2”)
       if (best) { hits.set(normName(nick), { nick, n: best, t: Date.now() }); paintHits(); }
     }
     const hitsNow = () => { const lim = Math.max(1, Number(cfg.ttl) || 10) * 60000, now = Date.now(); hits.forEach((v, k) => { if (now - v.t > lim) hits.delete(k); }); return [...hits.values()].sort((a, b) => b.n - a.n || b.t - a.t); };
@@ -5757,7 +5758,7 @@
     setInterval(() => { try { if (!qpEnabled || !root.isConnected || !root.offsetParent) return; const c = candidates(); cnt.textContent = 'na mapie: ' + c.list.length + ' · w grupie: ' + c.inParty; } catch (e) { /* */ } }, 1000);
     root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' }, el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Kliknięcie kafelka wysyła zaproszenia do grupy losowym graczom z twojej mapy (tym samym poleceniem, co menu gry), jedno po drugim. Zaprasza tylko osoby z wybranych relacji, które nie są jeszcze w grupie.'),
       uiChk(cfg, 'clan', 'Klanowicze', save), uiChk(cfg, 'ally', 'Sojusznicy', save), uiChk(cfg, 'friend', 'Przyjaciele', save),
-      uiChk(cfg, 'chat', 'Czytaj czat: „2x”, „3x”, „x4”… (kto ile razy bije)', save), uiChk(cfg, 'prio', 'Najpierw zapraszaj tych z największą liczbą', save), uiRng(cfg, 'ttl', 'Zgłoszenie ważne', 1, 60, 1, save, null, ' min'),
+      uiChk(cfg, 'chat', 'Czytaj czat: „2x”, „3x”, „x4”… (kto ile razy bije)', save), uiChk(cfg, 'bare', 'Sama liczba też się liczy (np. „2”, „+3”; 1–20)', save), uiChk(cfg, 'prio', 'Najpierw zapraszaj tych z największą liczbą', save), uiRng(cfg, 'ttl', 'Zgłoszenie ważne', 1, 60, 1, save, null, ' min'),
       el('button', { textContent: '💬 Diagnoza czatu (wklej mi wynik)', style: 'margin:6px 0', onclick: () => { const r = document.querySelector('.chat-message-wrapper'), rows = r ? [...r.querySelectorAll('.new-chat-message,.chat-message')].slice(-3) : []; const o = isolate(el('textarea', { readOnly: true, rows: 7, style: 'width:100%;box-sizing:border-box;font-size:10px' })); o.value = JSON.stringify({ czatZnaleziony: !!r, ostatnieOdczytane: chatDbg, zgloszenia: hitsNow().map(h => h.nick + ' ' + h.n + 'x'), htmlOstatnichWierszy: rows.map(n => n.outerHTML.replace(/\s+/g, ' ').slice(0, 500)) }, null, 1); root.settingsBox.append(o); o.select(); } }),
       uiRng(cfg, 'size', 'Rozmiar kafelków', 18, 60, 2, save, paintGrid, ' px'), uiSel(cfg, 'cols', 'Układ kafelków', [['3', '3 × 3'], ['5', '5 + 4'], ['9', 'jeden rząd']], save, paintGrid),
       uiRng(cfg, 'delay', 'Odstęp między zaproszeniami', 300, 2000, 100, save, null, ' ms'), uiRng(cfg, 'max', 'Maksymalna wielkość grupy', 2, 10, 1, save));
@@ -7912,7 +7913,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.188.6' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.188.7' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
