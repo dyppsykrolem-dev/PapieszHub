@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.187.1
+// @version      2.188.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -4590,21 +4590,35 @@
     const mkB = (k, label) => { const c = isolate(el('input', { type: 'checkbox', checked: !!cfg[k] })); c.addEventListener('change', () => { cfg[k] = c.checked; save(); sigL = ''; }); return el('label', { style: 'display:block;margin:3px 0' }, c, ' ' + label); };
     root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' }, el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Pokazuje postęp wybranego questa w procentach i liczbach (np. 50/100 zabitych = 50%). Dane czyta z gry (tylko odczyt). Jeśli lista jest pusta albo postęp się nie zgadza, użyj diagnostyki i wklej wynik.'), mkB('onlyOpen', 'Ukryj ukończone questy'), (() => { const v = el('span', { textContent: Math.round(cfg.scale * 100) + '%', style: 'color:#90a4ae;margin-left:6px' }), i = isolate(el('input', { type: 'range', min: 0.5, max: 1.4, step: 0.05, value: cfg.scale, style: 'width:100%' })); i.addEventListener('input', () => { cfg.scale = Number(i.value); v.textContent = Math.round(cfg.scale * 100) + '%'; root.style.zoom = String(cfg.scale); save(); }); return el('div', { style: 'margin:6px 0' }, el('div', {}, 'Rozmiar okna', v), i); })(), el('div', { style: 'margin-top:8px' }, diag), out);
     root.settingsBox.append(questArrowDiag());
-    // 🧭 przycisk: jedno kliknięcie = jedno polecenie „idź do najbliższego celu śledzonego questa”, tak jak kliknięcie strzałki w grze (autoGoTo)
+    // 🧭 przycisk: jedno kliknięcie = jedno natywne polecenie gry „idź” (autoGoTo) do najbliższego potwora z wpisanego przedziału poziomów (puste pola = cel śledzonego questa)
     const goSt = el('div', { style: 'font-size:10px;color:#90a4ae;margin-top:3px;line-height:1.3;max-width:300px' });
-    const goBtn = el('button', { textContent: '🧭 Idź do celu questa', title: 'To samo, co kliknięcie strzałki prowadzącej do celu śledzonego questa w grze', style: 'margin-top:8px;padding:4px 10px;cursor:pointer;border:1px solid #d9b13a;border-radius:5px;background:#2a2412;color:#ffd54f;font-weight:bold', onclick: () => goQuestTarget(goSt) });
-    root.append(el('div', {}, goBtn, goSt));
+    const rng = readLS('gi_qt_rng_v1', { a: '', b: '' });
+    const mkN = (k, ph) => { const i = isolate(el('input', { type: 'number', min: 1, max: 999, placeholder: ph, value: rng[k], style: 'width:56px;padding:2px 4px;background:#14110a;color:#ffd54f;border:1px solid #6b5a22;border-radius:4px' })); i.addEventListener('input', () => { rng[k] = i.value; writeLS('gi_qt_rng_v1', rng); }); return i; };
+    const goBtn = el('button', { textContent: '🧭 Idź do najbliższego celu', title: 'Jedno kliknięcie = jedno polecenie marszu (natywne autoGoTo gry) do najbliższego potwora z przedziału poziomów. Nie atakuje i nie powtarza.', style: 'padding:4px 10px;cursor:pointer;border:1px solid #d9b13a;border-radius:5px;background:#2a2412;color:#ffd54f;font-weight:bold', onclick: () => goQuestTarget(goSt, rng) });
+    root.append(el('div', { style: 'margin-top:8px' }, el('div', { style: 'font-size:11px;color:#c9b873;margin-bottom:3px' }, 'Poziom potworów: od ', mkN('a', '230'), ' do ', mkN('b', '240')), goBtn, goSt));
     return root;
   }
   // Skrót do natywnej nawigacji gry: najbliższy cel śledzonego questa → Engine.hero.autoGoTo (jedno polecenie na kliknięcie)
-  async function goQuestTarget(st) {
+  async function goQuestTarget(st, rng) {
     const E = W.Engine, say = t => { st.textContent = t; };
     try {
-      const qt = E.questTracking, hero = E.hero; if (!qt || !hero || typeof hero.autoGoTo !== 'function') { say('Ta wersja gry nie ma wbudowanej nawigacji (autoGoTo).'); return; }
-      let near = null; try { near = qt.getNearTrackingNpc(); } catch (e) { near = null; }
-      if (Array.isArray(near)) near = near[0];
-      const pos = o => { if (!o || typeof o !== 'object') return null; for (const c of [o, o.d, o.npc, o.npc && o.npc.d]) { if (c && isFinite(c.x) && isFinite(c.y)) return { x: Number(c.x), y: Number(c.y), nick: c.nick || c.name || '' }; } return null; };
-      const t = pos(near); if (!t) { say('Brak celu: włącz w grze śledzenie questa (ikona oka przy queście) i upewnij się, że cel jest na tej mapie.' + (near != null ? ' [zwrócono: ' + typeof near + ' ' + Object.keys(near).slice(0, 8).join(',') + ']' : '')); return; }
+      const qt = E.questTracking, hero = E.hero; if (!hero || typeof hero.autoGoTo !== 'function') { say('Ta wersja gry nie ma wbudowanej nawigacji (autoGoTo).'); return; }
+      const lo = rng && rng.a !== '' ? Number(rng.a) : null, hi = rng && rng.b !== '' ? Number(rng.b) : null, useRange = lo != null || hi != null;
+      let t = null;
+      if (useRange) {
+        const L = lo != null ? lo : 0, H = hi != null ? hi : 9999, raw = safe(() => E.npcs.check(), null), h = safe(() => hero.d, null);
+        if (!raw || !h) { say('Brak danych o potworach (walka lub ładowanie mapy).'); return; }
+        let best = null, n = 0;
+        Object.values(raw).forEach(wo => { const d = (wo && wo.d) ? wo.d : wo; if (!d || !d.nick || typeof d.x !== 'number' || !(d.type === 2 || d.type === 3 || Number(d.wt) >= 1 || d.grp)) return; const lv = Number(d.lvl) || 0; if (lv < L || lv > H) return; n++; const dist = Math.max(Math.abs(d.x - h.x), Math.abs(d.y - h.y)); if (!best || dist < best.dist) best = { x: d.x, y: d.y, nick: d.nick + ' (' + lv + ' lvl)', dist }; });
+        if (!best) { say('Brak potworów o poziomie ' + (lo != null ? lo : '…') + '–' + (hi != null ? hi : '…') + ' na tej mapie (które gra już załadowała).'); return; }
+        t = best; say('Najbliższy z ' + n + ': ' + best.nick + ', ' + best.dist + ' pól.');
+      } else {
+        if (!qt) { say('Wpisz przedział poziomów albo włącz śledzenie questa w grze.'); return; }
+        let near = null; try { near = qt.getNearTrackingNpc(); } catch (e) { near = null; }
+        if (Array.isArray(near)) near = near[0];
+        const pos = o => { if (!o || typeof o !== 'object') return null; for (const c of [o, o.d, o.npc, o.npc && o.npc.d]) { if (c && isFinite(c.x) && isFinite(c.y)) return { x: Number(c.x), y: Number(c.y), nick: c.nick || c.name || '' }; } return null; };
+        t = pos(near); if (!t) { say('Wpisz przedział poziomów potworów albo włącz w grze śledzenie questa (cel musi być na tej mapie).'); return; }
+      }
       const hasRoad = () => { const ap = hero.autoPath || {}; return !!((ap.road && ap.road.length) || (ap.roadNodes && ap.roadNodes.length)); };
       const hd = hero.d || {}; if (Math.abs(t.x - hd.x) + Math.abs(t.y - hd.y) <= 1) { say('Jesteś już przy celu' + (t.nick ? ' (' + t.nick + ')' : '') + '.'); return; }
       let ok = false, err = '';
@@ -7810,7 +7824,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.187.1' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.188.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
