@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.188.5
+// @version      2.188.6
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -5687,8 +5687,35 @@
   const QP_ON_KEY = 'gi_qp_on_v1', QP_CFG_KEY = 'gi_qp_cfg_v1';
   let qpEnabled = (() => { try { return localStorage.getItem(QP_ON_KEY) === '1'; } catch (e) { return false; } })();
   function buildQuickPartyView() {
-    const cfg = Object.assign({ clan: true, ally: true, friend: true, delay: 600, max: 10, size: 28, cols: '3' }, readLS(QP_CFG_KEY, {})), save = () => writeLS(QP_CFG_KEY, cfg);
+    const cfg = Object.assign({ clan: true, ally: true, friend: true, delay: 600, max: 10, size: 28, cols: '3', chat: true, prio: true, ttl: 10 }, readLS(QP_CFG_KEY, {})), save = () => writeLS(QP_CFG_KEY, cfg);
     let busy = false, last = [];
+    // Zgłoszenia z czatu: gracze, którzy napisali „2x”, „3x”, „x4”, „10 x”… (ile bić) – czysto odczyt tekstu czatu; zaproszenia nadal wysyła tylko kliknięcie kafelka
+    const hits = new Map(), doneRows = new WeakSet(), chatDbg = [];
+    const HIT_RE = /(?:^|[^\p{L}\d])(\d{1,2})\s*[x×](?![\p{L}\d])|(?:^|[^\p{L}\d])[x×]\s*(\d{1,2})(?![\d])/giu;
+    const nickRe = nk => new RegExp('(^|[^\\p{L}\\d])' + nk.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '($|[^\\p{L}\\d])', 'iu');
+    function parseRow(row) {
+      if (!cfg.chat || doneRows.has(row)) return; const raw = String(row.innerText || row.textContent || '').replace(/\s+/g, ' ').trim(); if (!raw) return;
+      const key = raw; if (row.__giQ === key) return; row.__giQ = key; doneRows.add(row);
+      if (chatDbg.push(raw.slice(0, 120)) > 12) chatDbg.shift();
+      const E = W.Engine, me = safe(() => E.hero.d.nick, ''), oth = Object.values(safe(() => E.others.check(), null) || {}).map(o => ((o && o.d) || o || {}).nick).filter(Boolean).filter(n => n !== me).sort((a, b) => b.length - a.length);
+      const head = raw.slice(0, 80); let nick = oth.find(n => { const m = nickRe(n).exec(head); return m; }); if (!nick) return;
+      const after = raw.slice(raw.toLowerCase().indexOf(nick.toLowerCase()) + nick.length); let best = 0, m; HIT_RE.lastIndex = 0;
+      while ((m = HIT_RE.exec(after))) { const v = Number(m[1] || m[2]); if (v >= 1 && v <= 99) best = Math.max(best, v); }
+      if (best) { hits.set(normName(nick), { nick, n: best, t: Date.now() }); paintHits(); }
+    }
+    const hitsNow = () => { const lim = Math.max(1, Number(cfg.ttl) || 10) * 60000, now = Date.now(); hits.forEach((v, k) => { if (now - v.t > lim) hits.delete(k); }); return [...hits.values()].sort((a, b) => b.n - a.n || b.t - a.t); };
+    const hitsBox = el('div', { style: 'margin-top:4px;font-size:11px;line-height:1.35' });
+    function paintHits() {
+      const L = candidates().list, ok = new Set(L.map(x => normName(x.nick))), arr = hitsNow().filter(h => ok.has(normName(h.nick))).slice(0, 8);
+      hitsBox.replaceChildren(); if (!arr.length) return;
+      hitsBox.append(el('div', { style: 'color:#90a4ae;font-size:10px' }, 'Z czatu (ile bić):'), ...arr.map(h => el('div', { style: 'display:flex;justify-content:space-between;gap:8px;padding:1px 3px;border-bottom:1px solid rgba(255,255,255,.07)' }, el('span', { style: 'color:#e8e8e8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, h.nick), el('b', { style: 'color:#ffd54f' }, '×' + h.n))));
+    }
+    let chatMo = null, chatRoot = null;
+    setInterval(() => { try {
+      if (!qpEnabled || !cfg.chat) return; const r = document.querySelector('.chat-message-wrapper');
+      if (r && r !== chatRoot) { chatRoot = r; if (chatMo) chatMo.disconnect(); r.querySelectorAll('.new-chat-message,.chat-message').forEach(n => doneRows.add(n)); chatMo = new MutationObserver(ms => { try { ms.forEach(m => m.addedNodes.forEach(n => { const e = n.nodeType === 1 ? n : n.parentElement; if (!e) return; const row = e.closest('.new-chat-message,.chat-message') || (e.matches && e.matches('.new-chat-message,.chat-message') ? e : null) || e; parseRow(row); })); } catch (e) { /* */ } }); chatMo.observe(r, { childList: true, subtree: true, characterData: false }); }
+      paintHits();
+    } catch (e) { /* */ } }, 1500);
     const status = el('div', { style: 'font-size:10px;color:#90a4ae;max-width:190px;margin-top:3px;line-height:1.3' });
     function candidates() {
       const E = W.Engine, hd = safe(() => E.hero.d, null); if (!hd) return { list: [], inParty: 0 };
@@ -5707,10 +5734,11 @@
       if (!list.length) { status.textContent = 'Brak odpowiednich graczy na tej mapie (klan / sojusz / przyjaciele, jeszcze nie w grupie).'; return; }
       if (!want) { status.textContent = 'Grupa jest już pełna (limit ' + cfg.max + ').'; return; }
       for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
+      if (cfg.prio) { const hn = new Map(hitsNow().map(h => [normName(h.nick), h.n])); list.sort((a, b) => (hn.get(normName(b.nick)) || 0) - (hn.get(normName(a.nick)) || 0)); }
       const pick = list.slice(0, want); busy = true; last = [];
       status.textContent = 'Zapraszam… (0/' + pick.length + ')';
       for (let i = 0; i < pick.length; i++) {
-        const ok = invitePlayer(pick[i].id); if (ok) last.push(pick[i].nick);
+        const ok = invitePlayer(pick[i].id); if (ok) { last.push(pick[i].nick); hits.delete(normName(pick[i].nick)); paintHits(); }
         status.textContent = 'Zapraszam… (' + (i + 1) + '/' + pick.length + '): ' + last.join(', ');
         if (i < pick.length - 1) await new Promise(r => setTimeout(r, Math.max(250, Number(cfg.delay) || 600)));
       }
@@ -5725,10 +5753,12 @@
     };
     paintGrid();
     const cnt = el('div', { style: 'font-size:10px;color:#b0bec5;text-align:center;margin-bottom:3px;white-space:nowrap' });
-    const root = el('div', { style: 'padding:4px 6px;font-size:11px;color:#e8e8e8' }, cnt, grid, status);
+    const root = el('div', { style: 'padding:4px 6px;font-size:11px;color:#e8e8e8' }, cnt, grid, status, hitsBox);
     setInterval(() => { try { if (!qpEnabled || !root.isConnected || !root.offsetParent) return; const c = candidates(); cnt.textContent = 'na mapie: ' + c.list.length + ' · w grupie: ' + c.inParty; } catch (e) { /* */ } }, 1000);
     root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' }, el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Kliknięcie kafelka wysyła zaproszenia do grupy losowym graczom z twojej mapy (tym samym poleceniem, co menu gry), jedno po drugim. Zaprasza tylko osoby z wybranych relacji, które nie są jeszcze w grupie.'),
       uiChk(cfg, 'clan', 'Klanowicze', save), uiChk(cfg, 'ally', 'Sojusznicy', save), uiChk(cfg, 'friend', 'Przyjaciele', save),
+      uiChk(cfg, 'chat', 'Czytaj czat: „2x”, „3x”, „x4”… (kto ile razy bije)', save), uiChk(cfg, 'prio', 'Najpierw zapraszaj tych z największą liczbą', save), uiRng(cfg, 'ttl', 'Zgłoszenie ważne', 1, 60, 1, save, null, ' min'),
+      el('button', { textContent: '💬 Diagnoza czatu (wklej mi wynik)', style: 'margin:6px 0', onclick: () => { const r = document.querySelector('.chat-message-wrapper'), rows = r ? [...r.querySelectorAll('.new-chat-message,.chat-message')].slice(-3) : []; const o = isolate(el('textarea', { readOnly: true, rows: 7, style: 'width:100%;box-sizing:border-box;font-size:10px' })); o.value = JSON.stringify({ czatZnaleziony: !!r, ostatnieOdczytane: chatDbg, zgloszenia: hitsNow().map(h => h.nick + ' ' + h.n + 'x'), htmlOstatnichWierszy: rows.map(n => n.outerHTML.replace(/\s+/g, ' ').slice(0, 500)) }, null, 1); root.settingsBox.append(o); o.select(); } }),
       uiRng(cfg, 'size', 'Rozmiar kafelków', 18, 60, 2, save, paintGrid, ' px'), uiSel(cfg, 'cols', 'Układ kafelków', [['3', '3 × 3'], ['5', '5 + 4'], ['9', 'jeden rząd']], save, paintGrid),
       uiRng(cfg, 'delay', 'Odstęp między zaproszeniami', 300, 2000, 100, save, null, ' ms'), uiRng(cfg, 'max', 'Maksymalna wielkość grupy', 2, 10, 1, save));
     return root;
@@ -7882,7 +7912,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.188.5' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.188.6' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
