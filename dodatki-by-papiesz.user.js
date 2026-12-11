@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.187.0
+// @version      2.187.1
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -4590,7 +4590,29 @@
     const mkB = (k, label) => { const c = isolate(el('input', { type: 'checkbox', checked: !!cfg[k] })); c.addEventListener('change', () => { cfg[k] = c.checked; save(); sigL = ''; }); return el('label', { style: 'display:block;margin:3px 0' }, c, ' ' + label); };
     root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' }, el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Pokazuje postęp wybranego questa w procentach i liczbach (np. 50/100 zabitych = 50%). Dane czyta z gry (tylko odczyt). Jeśli lista jest pusta albo postęp się nie zgadza, użyj diagnostyki i wklej wynik.'), mkB('onlyOpen', 'Ukryj ukończone questy'), (() => { const v = el('span', { textContent: Math.round(cfg.scale * 100) + '%', style: 'color:#90a4ae;margin-left:6px' }), i = isolate(el('input', { type: 'range', min: 0.5, max: 1.4, step: 0.05, value: cfg.scale, style: 'width:100%' })); i.addEventListener('input', () => { cfg.scale = Number(i.value); v.textContent = Math.round(cfg.scale * 100) + '%'; root.style.zoom = String(cfg.scale); save(); }); return el('div', { style: 'margin:6px 0' }, el('div', {}, 'Rozmiar okna', v), i); })(), el('div', { style: 'margin-top:8px' }, diag), out);
     root.settingsBox.append(questArrowDiag());
+    // 🧭 przycisk: jedno kliknięcie = jedno polecenie „idź do najbliższego celu śledzonego questa”, tak jak kliknięcie strzałki w grze (autoGoTo)
+    const goSt = el('div', { style: 'font-size:10px;color:#90a4ae;margin-top:3px;line-height:1.3;max-width:300px' });
+    const goBtn = el('button', { textContent: '🧭 Idź do celu questa', title: 'To samo, co kliknięcie strzałki prowadzącej do celu śledzonego questa w grze', style: 'margin-top:8px;padding:4px 10px;cursor:pointer;border:1px solid #d9b13a;border-radius:5px;background:#2a2412;color:#ffd54f;font-weight:bold', onclick: () => goQuestTarget(goSt) });
+    root.append(el('div', {}, goBtn, goSt));
     return root;
+  }
+  // Skrót do natywnej nawigacji gry: najbliższy cel śledzonego questa → Engine.hero.autoGoTo (jedno polecenie na kliknięcie)
+  async function goQuestTarget(st) {
+    const E = W.Engine, say = t => { st.textContent = t; };
+    try {
+      const qt = E.questTracking, hero = E.hero; if (!qt || !hero || typeof hero.autoGoTo !== 'function') { say('Ta wersja gry nie ma wbudowanej nawigacji (autoGoTo).'); return; }
+      let near = null; try { near = qt.getNearTrackingNpc(); } catch (e) { near = null; }
+      if (Array.isArray(near)) near = near[0];
+      const pos = o => { if (!o || typeof o !== 'object') return null; for (const c of [o, o.d, o.npc, o.npc && o.npc.d]) { if (c && isFinite(c.x) && isFinite(c.y)) return { x: Number(c.x), y: Number(c.y), nick: c.nick || c.name || '' }; } return null; };
+      const t = pos(near); if (!t) { say('Brak celu: włącz w grze śledzenie questa (ikona oka przy queście) i upewnij się, że cel jest na tej mapie.' + (near != null ? ' [zwrócono: ' + typeof near + ' ' + Object.keys(near).slice(0, 8).join(',') + ']' : '')); return; }
+      const hasRoad = () => { const ap = hero.autoPath || {}; return !!((ap.road && ap.road.length) || (ap.roadNodes && ap.roadNodes.length)); };
+      const hd = hero.d || {}; if (Math.abs(t.x - hd.x) + Math.abs(t.y - hd.y) <= 1) { say('Jesteś już przy celu' + (t.nick ? ' (' + t.nick + ')' : '') + '.'); return; }
+      let ok = false, err = '';
+      try { hero.autoGoTo({ x: t.x, y: t.y }); } catch (e) { err = String(e && e.message || e); }
+      await new Promise(r => setTimeout(r, 350)); ok = hasRoad();
+      if (!ok) { try { hero.autoGoTo(t.x, t.y); } catch (e) { err = String(e && e.message || e); } await new Promise(r => setTimeout(r, 350)); ok = hasRoad(); }
+      say(ok ? 'Idę do celu' + (t.nick ? ': ' + t.nick : '') + ' (' + t.x + ', ' + t.y + ').' : 'Gra nie przyjęła polecenia (autoGoTo)' + (err ? ': ' + err : '') + '. Cel: (' + t.x + ', ' + t.y + ').');
+    } catch (e) { say('Błąd: ' + String(e && e.message || e)); }
   }
   // Diagnoza strzałki prowadzącej do celu questa (wbudowanej w grę): jakie elementy i funkcje gra ma do nawigacji
   function questArrowDiag() {
@@ -7788,7 +7810,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.187.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.187.1' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
