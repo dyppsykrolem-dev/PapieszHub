@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.188.7
+// @version      2.188.8
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -5920,8 +5920,18 @@
   }
   const idsOf = it => { const r = []; ['sourceId', 'source_id', 'id', 'idSource', 'targetId', 'ownerId'].forEach(k => { if (it[k] != null && typeof it[k] !== 'object') r.push(String(it[k])); }); const so = it.source || it.sourceObject || it.obj; if (so && typeof so === 'object') { if (so.id != null) r.push(String(so.id)); if (so.d && so.d.id != null) r.push(String(so.d.id)); } return r; };
   const isFightEmo = it => { for (const k of Object.keys(it)) { const v = it[k]; if (typeof v === 'string' && /battle|fight|walk/i.test(v) && v.length < 40) return true; } return false; };
+  const EMO_TYPES = ['other', 'others', 'player', 'OTHER', 'PLAYER', 'character', 'hero', 'npc'];
+  const emoStr = v => { const seen = new Set(); try { return JSON.stringify(v, (k, x) => { if (typeof x === 'function') return undefined; if (x && typeof x === 'object') { if (seen.has(x) || x === window || (x.nodeType && x.nodeType > 0)) return undefined; seen.add(x); } return x; }) || ''; } catch (e) { return String(v); } };
+  const FIGHT_EMO_RE = /battle|fight|walk|sword|miecz|attack/i;
+  function emoGetter(id) {   // pytam menedżer emotek gry o emotki danego gracza (kilka znanych getterów, różne typy źródła)
+    const em = safe(() => W.Engine.emotions, null); if (!em) return false;
+    const calls = [() => em.getEmoByIdSource(id), ...EMO_TYPES.map(t => () => em.getEmoBySourceIdAndSourceType(id, t))];
+    for (const c of calls) { try { const r = c(); if (r && (!Array.isArray(r) || r.length)) { const st = emoStr(r); if (FIGHT_EMO_RE.test(st)) return true; } } catch (e) { /* */ } }
+    return false;
+  }
   function emoFight(id) {
     if (id == null) return false; const t = performance.now();
+    if (emoGetter(id)) return true;
     if (t - EMO_T > 300) { EMO_T = t; EMO_SET = new Set(); try { emoEntries().forEach(it => { if (isFightEmo(it)) idsOf(it).forEach(x => EMO_SET.add(x)); }); } catch (e) { /* */ } }
     return EMO_SET.has(String(id));
   }
@@ -5952,6 +5962,8 @@
           Object.keys(o || {}).forEach(k => { if (k !== 'd' && typeof o[k] !== 'function' && !/^(\$|frame|frames|collider|canvasObjectType|overMouse|inMove|isPlayer)$/.test(k)) r.pola['obj.' + k] = sv(o[k]); });
           res.gracze.push(r); });
         res.emocje = (() => { const r = {}, em = E.emotions; if (!em) return 'brak Engine.emotions'; Object.keys(em).forEach(k => { try { const v = em[k]; if (v && typeof v === 'object') { const arr = Array.isArray(v) ? v : Object.values(v); r[k] = { n: arr.length, przyklady: arr.slice(0, 4).map(x => { try { return JSON.stringify(x, (kk, vv) => (typeof vv === 'object' && vv && kk && !Array.isArray(vv) && Object.keys(vv).length > 12) ? '{…}' : vv).slice(0, 260); } catch (e) { return '(cykl)'; } }) }; } } catch (e) { /* */ } }); return r; })();
+        res.emoSondy = (() => { const em = E.emotions, r = []; if (!em) return 'brak'; r.push('własne pola: ' + Object.getOwnPropertyNames(em).map(k => { try { return k + ':' + (Array.isArray(em[k]) ? 'array' + em[k].length : typeof em[k]); } catch (e) { return k; } }).join(',')); try { const ed = em.emotionsDefinitions; r.push('definicje: ' + (ed ? Object.keys(ed).slice(0, 40).join(',') : '?')); } catch (e) { /* */ }
+          Object.values(safe(() => E.others.check(), null) || {}).slice(0, 14).forEach(o => { const d = (o && o.d) || o; const row = [d.nick + '#' + d.id]; try { const x = em.getEmoByIdSource(d.id); row.push('byId=' + (x == null ? x : emoStr(x).slice(0, 160))); } catch (e) { row.push('byId!' + String(e.message).slice(0, 40)); } EMO_TYPES.forEach(t => { try { const x = em.getEmoBySourceIdAndSourceType(d.id, t); if (x != null && !(Array.isArray(x) && !x.length) && x !== false) row.push(t + '=' + emoStr(x).slice(0, 160)); } catch (e) { /* */ } }); r.push(row.join(' | ')); }); return r; })();
         res.engineEmo = Object.keys(E).filter(k => /emo|battle|fight/i.test(k)).map(k => k + ':' + (E[k] && typeof E[k] === 'object' ? Object.keys(E[k]).slice(0, 25).join(',') : typeof E[k]));
       } catch (e) { res.blad = String(e); }
       out.value = JSON.stringify(res, null, 1); out.style.display = 'block'; out.select();
@@ -7913,7 +7925,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.188.7' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.188.8' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
