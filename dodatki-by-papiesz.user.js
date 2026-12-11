@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.188.0
+// @version      2.188.1
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -5853,7 +5853,7 @@
   let nkEnabled = (() => { try { return lsGet(NK_ON_KEY) === '1'; } catch (e) { return false; } })();
   // Nicki nad głowami: etykiety z nickiem (i poziomem) nad innymi graczami na mapie – czysto informacyjne, rysowane na własnej nakładce
   // Relacja gracza wobec bohatera. Dane z gry: d.relation (liczba), d.clan = {id,name}, Engine.party.getMembers(). Liczbowe kody relacji: 2 potwierdzone (klan), pozostałe to założenie.
-  const REL_NUM = { 1: 'ally', 2: 'clan', 3: 'friend', 4: 'enemy', 5: 'ally' };   // potwierdzone: 2 = własny klan, 1 i 5 = klany sojusznicze; 3 i 4 to założenie
+  const REL_NUM = { 1: 'ally', 2: 'clan', 3: 'friend', 4: 'enemy', 5: 'ally', 6: 'enemy' };   // potwierdzone: 2 = własny klan, 1 i 5 = klany sojusznicze; 3 i 4 to założenie
   let REL_USER = readLS('gi_relmap_v1', {}) || {};   // własne przypisania kodów relacji (ustawiane w menu PPM w „Kto jest na mapie”)
   const relUserSet = (code, cls) => { if (cls) REL_USER[code] = cls; else delete REL_USER[code]; writeLS('gi_relmap_v1', REL_USER); };
   function playerRel(o, d, hd) {
@@ -5863,7 +5863,13 @@
     const hc = hd && hd.clan, dc = d.clan;
     if (dc && hc) { const a = typeof dc === 'object' ? dc.id : dc, b = typeof hc === 'object' ? hc.id : hc; if (a != null && b != null && String(a) === String(b)) return 'clan'; }
     const raw = d.relation != null ? d.relation : (d.rel != null ? d.rel : (o && o.relation));
-    if (raw != null && raw !== '' && !isNaN(Number(raw))) return REL_USER[Number(raw)] || REL_NUM[Number(raw)] || 'neutral';
+    if (raw != null && raw !== '' && !isNaN(Number(raw))) {
+      const nr = Number(raw); if (REL_USER[nr]) return REL_USER[nr];
+      // kolor z gry (whoIsHere – ten sam, którym gra podświetla graczy): czerwony = wróg, zielony = swój; ma pierwszeństwo przed zgadywanym kodem
+      const wh = String(d.whoIsHere || '').toLowerCase(), m = /^#([0-9a-f]{6})$/.exec(wh);
+      if (m) { const n = parseInt(m[1], 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255; if (r > 200 && g < 110 && b < 110) return 'enemy'; if (g > 200 && r < 130 && b < 130) return REL_NUM[nr] && REL_NUM[nr] !== 'enemy' ? REL_NUM[nr] : 'clan'; }
+      return REL_NUM[nr] || 'neutral';
+    }
     const rel = String(raw || '').toLowerCase();
     if (/(^|-)en($|-)|enemy|wrog/.test(rel)) return 'enemy';
     if (rel === 'cl' || /^cl(?!-)/.test(rel)) return 'clan';
@@ -7824,7 +7830,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.188.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.188.1' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
