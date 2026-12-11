@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.188.1
+// @version      2.188.2
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -5294,10 +5294,10 @@
       Object.values(raw).forEach(o => {
         const d = (o && o.d) ? o.d : o; if (!d || !d.nick || d.nick === hd.nick) return; const key = String(d.id != null ? d.id : d.nick); if (seen.has(key)) return; seen.add(key);
         const rl = relOf(o || {}, d, hd); if (cfg[rl] === false) return;
-        arr.push({ id: d.id, relN: d.relation, nick: d.nick, lvl: d.lvl || 0, prof: String(d.prof || '').toLowerCase(), rl, dist: Math.max(Math.abs((d.x || 0) - hd.x), Math.abs((d.y || 0) - hd.y)), x: d.x, y: d.y });
+        arr.push({ id: d.id, relN: d.relation, nick: d.nick, fight: playerFight(o, d), lvl: d.lvl || 0, prof: String(d.prof || '').toLowerCase(), rl, dist: Math.max(Math.abs((d.x || 0) - hd.x), Math.abs((d.y || 0) - hd.y)), x: d.x, y: d.y });
       });
       arr.sort((a, b) => cfg.sort === 'lvl' ? (b.lvl - a.lvl) : cfg.sort === 'nick' ? a.nick.localeCompare(b.nick, 'pl') : ((RL[a.rl][2] - RL[b.rl][2]) || a.nick.localeCompare(b.nick, 'pl')));
-      const sg = safe(() => E.map.d.name, '') + '|' + arr.map(a => a.nick + a.lvl + a.rl).join(',');
+      const sg = safe(() => E.map.d.name, '') + '|' + arr.map(a => a.nick + a.lvl + a.rl + (a.fight ? 'F' : '')).join(',');
       if (sg === sig) return; sig = sg;
       const cnt = {}; arr.forEach(a => { cnt[a.rl] = (cnt[a.rl] || 0) + 1; });
       head.textContent = (safe(() => E.map.d.name, '') || 'Mapa') + ' – graczy: ' + arr.length + Object.keys(RL).filter(k => cnt[k] && k !== 'neutral').map(k => ' · ' + RL[k][0].toLowerCase() + ': ' + cnt[k]).join('');
@@ -5305,7 +5305,7 @@
       const fr = document.createDocumentFragment();
       arr.forEach(a => fr.append(el('div', { style: 'display:flex;align-items:center;gap:6px;padding:2px 2px;border-bottom:1px solid rgba(255,255,255,.06)', title: (PF[a.prof] || '') + ' · pozycja (' + a.x + ',' + a.y + ') · relacja ' + (a.relN != null ? a.relN : '–') + '\nPrawy przycisk: menu (zaproszenie do grupy)', oncontextmenu: e => { e.preventDefault(); e.stopPropagation(); whoMenu(e, a); } },
         el('span', { style: 'width:8px;height:8px;border-radius:50%;flex:none;background:' + RL[a.rl][1] }),
-        el('span', { style: 'flex:1;color:' + RL[a.rl][1] + ';overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, a.nick),
+        el('span', { style: 'flex:1;color:' + RL[a.rl][1] + ';overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, (a.fight ? '⚔ ' : '') + a.nick),
         el('span', { style: 'color:#ffd54f;flex:none' }, String(a.lvl || '')),
         el('span', { style: 'color:#90a4ae;flex:none;width:22px;text-align:center' }, (a.prof || '').toUpperCase())))); 
       if (!arr.length) fr.append(el('div', { style: 'color:#90a4ae;padding:6px 0' }, 'Nikogo więcej na tej mapie.'));
@@ -5332,7 +5332,7 @@
     const sel = isolate(el('select', {}, ...[['rel', 'wg relacji, potem alfabetycznie'], ['lvl', 'wg poziomu'], ['nick', 'alfabetycznie']].map(([v, t]) => el('option', { value: v, textContent: t, selected: cfg.sort === v }))));
     sel.addEventListener('change', () => { cfg.sort = sel.value; sig = ''; save(); });
     root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' }, el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Lista graczy na twojej mapie z kolorem relacji, poziomem i profesją. Tylko odczyt – to, co gra i tak pokazuje.'),
-      el('div', {}, cb('enemy', 'Wrogowie'), cb('group', 'Grupa'), cb('clan', 'Klan'), cb('ally', 'Sojusznicy'), cb('friend', 'Przyjaciele'), cb('neutral', 'Pozostali')), el('div', { style: 'margin-top:6px' }, 'Sortowanie: ', sel), playerDiagButton());
+      el('div', {}, cb('enemy', 'Wrogowie'), cb('group', 'Grupa'), cb('clan', 'Klan'), cb('ally', 'Sojusznicy'), cb('friend', 'Przyjaciele'), cb('neutral', 'Pozostali')), el('div', { style: 'margin-top:6px' }, 'Sortowanie: ', sel), playerDiagButton(), fightDiagButton());
     return root;
   }
 
@@ -5877,6 +5877,33 @@
     if (/fr/.test(rel)) return 'friend';
     return 'neutral';
   }
+  // Czy gracz jest teraz w walce. Gra nie ma (znanego mi) jednego pola, więc sprawdzam kilka możliwych: flagi walki w danych/obiekcie gracza oraz emotkę walki
+  const FIGHT_RE = /^(fight|fighting|infight|in_fight|inbattle|in_battle|battle|isfight|isfighting|isinbattle|walka)$/i;
+  function playerFight(o, d) {
+    try {
+      for (const c of [d, o]) { if (!c || typeof c !== 'object') continue; for (const k of Object.keys(c)) { if (FIGHT_RE.test(k)) { const v = c[k]; if (v && v !== '0' && v !== 'false' && typeof v !== 'function') return true; } } }
+      const emo = d && (d.emo || d.emotion) || o && (o.emo || o.emotion), es = emo && typeof emo === 'object' ? (emo.name || emo.type || emo.emo || '') : emo;
+      if (es && /battle|fight|walk|sword/i.test(String(es))) return true;
+      if (d && /fight|battle/i.test(String(d.action || ''))) return true;
+    } catch (e) { /* */ }
+    return false;
+  }
+  // Diagnoza walki innych graczy: wypisuje pola, które mogą oznaczać walkę (uruchom, gdy ktoś obok walczy)
+  function fightDiagButton() {
+    const out = isolate(el('textarea', { readOnly: true, rows: 8, style: 'width:100%;box-sizing:border-box;font-size:10px;display:none;margin-top:6px' }));
+    const btn = el('button', { textContent: '⚔ Diagnoza walki graczy (wklej mi wynik, gdy ktoś walczy)', style: 'margin-top:8px', onclick: () => {
+      const E = W.Engine, res = { gracze: [] }, sv = v => { try { return typeof v === 'object' ? JSON.stringify(v).slice(0, 100) : String(v).slice(0, 50); } catch (e) { return '?'; } };
+      try {
+        Object.values(safe(() => E.others.check(), null) || {}).slice(0, 40).forEach(o => { const d = (o && o.d) || o, r = { nick: d.nick, rozpoznanyJakoWalka: playerFight(o, d), pola: {} };
+          Object.keys(d).forEach(k => { if (!/^(wanted|account|icon|clan|x|y|dir|rights|lvl|oplvl|prof|id|nick|whoIsHere|hasMoved|stasis_incoming_seconds|relation|vip|is_blessed)$/.test(k)) r.pola[k] = sv(d[k]); });
+          Object.keys(o || {}).forEach(k => { if (k !== 'd' && typeof o[k] !== 'function' && !/^(\$|frame|frames|collider|canvasObjectType|overMouse|inMove|isPlayer)$/.test(k)) r.pola['obj.' + k] = sv(o[k]); });
+          res.gracze.push(r); });
+        res.engineEmo = Object.keys(E).filter(k => /emo|battle|fight/i.test(k)).map(k => k + ':' + (E[k] && typeof E[k] === 'object' ? Object.keys(E[k]).slice(0, 25).join(',') : typeof E[k]));
+      } catch (e) { res.blad = String(e); }
+      out.value = JSON.stringify(res, null, 1); out.style.display = 'block'; out.select();
+    } });
+    return el('div', {}, btn, out);
+  }
   // zaproszenie do grupy – to samo polecenie, które wysyła menu gry; wywoływane wyłącznie kliknięciem gracza
   function invitePlayer(id) { try { if (typeof W._g === 'function' && id) { W._g('party&a=inv&id=' + id); return true; } } catch (e) { /* */ } return false; }
   // Diagnoza relacji graczy: pokazuje, jakie pola gra podaje o innych graczach, grupie i klanie (do dopasowania kolorów relacji)
@@ -5901,7 +5928,7 @@
   }
   const NK_PROF = { w: ['Woj', 'Wojownik', '#ff8a65'], m: ['Mag', 'Mag', '#82b1ff'], p: ['Pal', 'Paladyn', '#fff176'], t: ['Tro', 'Tropiciel', '#a5d6a7'], h: ['Łow', 'Łowca', '#80deea'], b: ['Tan', 'Tancerz ostrzy', '#ce93d8'] };
   function buildNicksView() {
-    const cfg = Object.assign({ prof: true, profStyle: 'short', profCol: true, size: 13, lvl: true, own: false, offY: 0, col: '#ffffff', lvlCol: '#ffd54f', bg: true, top: false, cClan: '#69f0ae', cEnemy: '#ff5252', cGroup: '#40c4ff', cFriend: '#ffd740', cAlly: '#26c6da', cOwn: '#80d8ff' }, readLS(NK_CFG_KEY, {}));
+    const cfg = Object.assign({ prof: true, profStyle: 'short', profCol: true, size: 13, lvl: true, own: false, offY: 0, col: '#ffffff', lvlCol: '#ffd54f', bg: true, top: false, cClan: '#69f0ae', cEnemy: '#ff5252', cGroup: '#40c4ff', cFriend: '#ffd740', cAlly: '#26c6da', cOwn: '#80d8ff', fight: true }, readLS(NK_CFG_KEY, {}));
     const save = () => writeLS(NK_CFG_KEY, cfg);
     let cv = null, ctx = null, raf = 0, last = 0, info = '', relSeen = {}, sample = null; const dom = {};
     const relOf = playerRel;
@@ -5951,7 +5978,7 @@
         const sn = o.own ? (HERO_SEEN.b ? { b: HERO_SEEN.b, t: HERO_SEEN.t } : null) : seen.get(String(d.id != null ? d.id : o.id)); if (!sn || performance.now() - sn.t > 450) return;
         const bx = sn.b, scb = r.width / (bx.cw || gw), px = r.left + bx.x * scb, py = r.top + bx.top * scb + 50 * sc;
         if (px < r.left - 40 || px > r.right + 40 || py < r.top - 10 || py > r.bottom + 60) return;
-        const name = String(d.nick), lv = cfg.lvl && d.lvl ? ' ' + d.lvl + 'lv' : '', pk = String(d.prof || '').toLowerCase(), pn = NK_PROF[pk], pt = (cfg.prof && pn) ? ' ' + (cfg.profStyle === 'letter' ? '[' + pk.toUpperCase() + ']' : cfg.profStyle === 'full' ? '[' + pn[1] + ']' : '[' + pn[0] + ']') : '';
+        const name = ((cfg.fight && !o.own && playerFight(o, d)) ? '⚔ ' : '') + String(d.nick), lv = cfg.lvl && d.lvl ? ' ' + d.lvl + 'lv' : '', pk = String(d.prof || '').toLowerCase(), pn = NK_PROF[pk], pt = (cfg.prof && pn) ? ' ' + (cfg.profStyle === 'letter' ? '[' + pk.toUpperCase() + ']' : cfg.profStyle === 'full' ? '[' + pn[1] + ']' : '[' + pn[0] + ']') : '';
         const y = py - 50 * sc - 4 + (Number(cfg.offY) || 0), w1 = ctx.measureText(name).width, wp = pt ? ctx.measureText(pt).width : 0, w2 = lv ? ctx.measureText(lv).width : 0, tw = w1 + wp + w2, x0 = px - tw / 2;
         if (cfg.bg) { ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(x0 - 4, y - fs, tw + 8, fs + 4); }
         ctx.textAlign = 'left'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.lineJoin = 'round';
@@ -5972,9 +5999,9 @@
     root.apply = () => { if (!nkEnabled && cv) cv.style.display = 'none'; };
     root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' },
       el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Pokazuje nicki innych graczy nad ich postaciami na mapie. Czysto informacyjne – nic nie klika ani nie wysyła.'),
-      mkC('lvl', 'Pokazuj poziom'), mkC('prof', 'Pokazuj skrót profesji'), mkC('profCol', 'Koloruj profesję'), uiSel(cfg, 'profStyle', 'Zapis profesji', [['short', 'trzy litery (Woj, Mag…)'], ['letter', 'jedna litera (W, M…)'], ['full', 'pełna nazwa']], save), mkC('top', 'Rysuj nad wszystkim (jeśli nicków nie widać)'), mkC('own', 'Pokazuj też mój nick'), mkC('bg', 'Ciemne tło pod napisem'),
+      mkC('lvl', 'Pokazuj poziom'), mkC('prof', 'Pokazuj skrót profesji'), mkC('profCol', 'Koloruj profesję'), uiSel(cfg, 'profStyle', 'Zapis profesji', [['short', 'trzy litery (Woj, Mag…)'], ['letter', 'jedna litera (W, M…)'], ['full', 'pełna nazwa']], save), mkC('top', 'Rysuj nad wszystkim (jeśli nicków nie widać)'), mkC('own', 'Pokazuj też mój nick'), mkC('fight', 'Znacznik ⚔ przy graczach w walce'), mkC('bg', 'Ciemne tło pod napisem'),
       el('div', { style: 'margin-top:6px' }, 'Rozmiar: ', sz), el('div', { style: 'margin-top:6px' }, 'Wysokość (przesunięcie): ', oy), el('div', { style: 'margin-top:8px;font-weight:bold' }, 'Kolory nicków'), colRow('Neutralny', 'col'), colRow('Klanowicz', 'cClan'), colRow('Wrogi (klan/gracz)', 'cEnemy'), colRow('Grupa', 'cGroup'), colRow('Sojusznik (klanów)', 'cAlly'), colRow('Znajomy', 'cFriend'), colRow('Mój nick', 'cOwn'),
-      playerDiagButton('🔍 Diagnoza relacji graczy (wklej mi wynik)'),
+      playerDiagButton('🔍 Diagnoza relacji graczy (wklej mi wynik)'), fightDiagButton(),
       el('button', { textContent: '🔍 Diagnoza', style: 'margin-top:8px', onclick: () => { out.value = 'Nicki: ' + (nkEnabled ? 'włączone' : 'wyłączone') + '\n' + info + (sample ? '\npola gracza: ' + Object.keys(sample.d || sample).join(',') + '\nrelation=' + String((sample.d || sample).relation) + ' clan=' + String((sample.d || sample).clan) : ''); out.style.display = 'block'; out.select(); } }), out);
     return root;
   }
@@ -7830,7 +7857,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.188.1' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.188.2' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
