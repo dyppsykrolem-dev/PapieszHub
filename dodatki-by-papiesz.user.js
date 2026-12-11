@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.188.9
+// @version      2.189.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -1391,6 +1391,9 @@
       cb.addEventListener('change', () => { cfg[key] = cb.checked; writeLS(RCFG_KEY, cfg); if (onChange) onChange(cb.checked); });
       return el('label', { style: 'display:block' }, cb, ' ' + label);
     };
+    // Okno minutnika gry ma być otwarte (stąd czyta dokładne czasy), ale może być niewidoczne i nieklikalne – wtedy nie zasłania ekranu i nie da się go przypadkiem zamknąć
+    const hideGameApply = () => { let st0 = document.getElementById('gi-hide-gtimer'); if (!cfg.hideGame) { if (st0) st0.remove(); return; } if (!st0) { st0 = document.createElement('style'); st0.id = 'gi-hide-gtimer'; document.head.append(st0); } st0.textContent = '.elite-timer-wnd{opacity:0 !important;pointer-events:none !important}'; };
+    hideGameApply();
     const warnIn = isolate(el('input', { type: 'number', min: 0, value: cfg.warn }));
     warnIn.style.cssText = 'width:52px';
     warnIn.addEventListener('change', () => { cfg.warn = Math.max(0, Number(warnIn.value) || 0); writeLS(RCFG_KEY, cfg); });
@@ -1556,6 +1559,7 @@
           } });
           return el('div', {}, btn, out);
         })(),
+        chk('hideGame', 'Ukryj okno minutnika gry (zostaw je otwarte – jest niewidoczne i nieklikalne, a czasy nadal są odczytywane)', hideGameApply),
         el('div', { textContent: 'WYMAGA: włączonego i widocznego minutnika z gry. Schowaj go pod tym oknem, a czasy będą dokładne.', style: 'color:#ffd54f;margin-bottom:4px' }),
         el('div', { textContent: 'Licznik powstaje, gdy elita, heros lub tytan zniknie z Twojej mapy. Zabójca to przypuszczenie: gracz najbliżej potwora.', style: 'color:#888;margin-bottom:4px' }),
         chk('alwaysSelf', 'Zawsze zapisuj moją (aktualną) postać jako zabójcę – dwuklik przełącza na nią także przy biciu w grupie'),
@@ -7946,7 +7950,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.188.9' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.189.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
