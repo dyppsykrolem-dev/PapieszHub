@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.189.3
+// @version      2.189.4
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -6080,7 +6080,12 @@
         n++;
       });
       // nicki leżą na własnej warstwie, więc okna gry (zestawy, ekwipunek…) je nie zasłaniają – wycinam z nakładki obszary widocznych okien gry
-      if (!dom.wt || nowT - dom.wt > 250) { dom.wt = nowT; dom.wr = []; document.querySelectorAll('.border-window').forEach(w => { try { if (w.closest('.gi-float,#gi-panel') || (w.parentElement && w.parentElement.closest('.border-window'))) return; const cs = getComputedStyle(w); if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) < 0.2) return; const q = w.getBoundingClientRect(); if (q.width > 30 && q.height > 30) dom.wr.push(q); } catch (e) { /* */ } }); }
+      if (!dom.wt || nowT - dom.wt > 250) { dom.wt = nowT; dom.wr = []; document.querySelectorAll('.border-window').forEach(w => { try { if (w.closest('.gi-float,#gi-panel') || (w.parentElement && w.parentElement.closest('.border-window'))) return; const cs = getComputedStyle(w); if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) < 0.2) return; const q = w.getBoundingClientRect(); if (q.width > 30 && q.height > 30) dom.wr.push(q); } catch (e) { /* */ } });
+        // okna cudzych dodatków (np. „Ekwipunek”) – elementy na poziomie body / okna gry, które nie są oknami .border-window
+        try { const gp = document.querySelector('.game-window-positioner'), cand = [...document.body.children]; if (gp) cand.push(...gp.children);
+          cand.forEach(c => { try { if (c === gp || (gp && c.contains(gp)) || /^(SCRIPT|STYLE|IFRAME|LINK|NOSCRIPT|CANVAS|SVG)$/i.test(c.tagName) || c.matches('[id^="gi-"],[class*="gi-"],.gi-float,#gi-panel,.game-layer,.interface-layer,.tip-layer,.layer,.border-window') || !c.childElementCount) return;
+            const cs = getComputedStyle(c); if (!/fixed|absolute/.test(cs.position) || cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) < 0.2 || cs.pointerEvents === 'none') return;
+            const q = c.getBoundingClientRect(); if (q.width > 40 && q.height > 40 && q.width * q.height < innerWidth * innerHeight * 0.6) dom.wr.push(q); } catch (e) { /* */ } }); } catch (e) { /* */ } }
       (dom.wr || []).forEach(q => ctx.clearRect(q.left, q.top, q.width, q.height));
       ctx.restore(); info = 'graczy: ' + n + ', podpięte rysowanie: ' + hooked + ', widziane: ' + seen.size + ', relacje ' + JSON.stringify(relSeen) + ', mapa ' + mx + 'x' + my + ', bohater ' + htx + ',' + hty;
     }
@@ -7956,7 +7961,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.189.3' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.189.4' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
