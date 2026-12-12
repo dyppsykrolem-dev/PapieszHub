@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.189.2
+// @version      2.189.3
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -7773,8 +7773,12 @@
       if (on) otherRoots().forEach(([c, cs]) => { const z = /^-?\d+$/.test(cs.zIndex) ? Number(cs.zIndex) : 0; if (z < Z_OTHERS) { if (!c.hasAttribute('data-gi-z0')) c.setAttribute('data-gi-z0', c.style.zIndex || '-'); c.style.setProperty('z-index', String(Z_OTHERS), 'important'); } });
       else document.querySelectorAll('[data-gi-z0]').forEach(c => { const o = c.getAttribute('data-gi-z0'); if (o === '-') c.style.removeProperty('z-index'); else c.style.zIndex = o; c.removeAttribute('data-gi-z0'); });
     }
+    // gdy gra pokazuje opis przedmiotu, okna cudzych dodatków (podniesione nad grę) wracają na swoje miejsce, żeby nie zasłaniały opisu
+    const tipActive = () => { const l = document.querySelector('.tip-layer'); return !!(l && l.childElementCount && (l.textContent || '').trim().length > 2); };
+    let lastTipState = null;
+    setInterval(() => { try { const t = tipActive(); if (t !== lastTipState) { lastTipState = t; if (layerCfg.mode !== 'under') raiseOthers(!t); } } catch (e) { /* */ } }, 100);
     function layerApply() {
-      if (layerCfg.mode !== 'under') { setZ(null); raiseOthers(true); return; }
+      if (layerCfg.mode !== 'under') { setZ(null); raiseOthers(!tipActive()); return; }
       raiseOthers(false);
       const zs = gameWins().map(n => Number(getComputedStyle(n).zIndex)).filter(z => isFinite(z));
       if (!zs.length) return;
@@ -7952,7 +7956,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.189.2' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.189.3' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
