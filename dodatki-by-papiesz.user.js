@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.204.0
+// @version      2.205.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -7195,74 +7195,170 @@
     node.addEventListener('pointerup', end); node.addEventListener('pointercancel', end);
   }
 
-  // ===== Edytor układu (przesuwanie elementów interfejsu gry) =====
+  // ===== Edytor układu (przesuwanie i skalowanie elementów interfejsu gry) =====
+  // kolejność: rodzice przed dziećmi, żeby małe ramki były na wierzchu
   const LAY_TARGETS = [
-    ['bottom', 'Dolny pasek (glob, exp, sloty)', '.bottom-panel-of-bottom-positioner'],
+    ['bottom', 'Dolny pasek (całość)', '.bottom-panel-of-bottom-positioner'],
+    ['globe', 'Glob życia', '.hp-indicator-wrapper'],
+    ['lag', 'Wskaźnik laga', '.lagmeter'],
+    ['slotsL', 'Sloty skrótów (lewe)', '.bottom-panel .slots.left'],
+    ['slotsR', 'Sloty skrótów (prawe)', '.bottom-panel .slots.right'],
+    ['exp', 'Pasek expa', '.exp-progress'],
+    ['expTxt', 'Napisy expa', '.bottom-panel-pointer-bg'],
     ['buttonsL', 'Przyciski lewe (dół)', '.bottom-left.main-buttons-container'],
     ['buttonsR', 'Przyciski prawe (dół)', '.bottom-right.main-buttons-container'],
-    ['gold', 'Złoto i kredyty', '.hud-container'],
+    ['gold', 'Złoto i kredyty (całość)', '.hud-container'],
+    ['herogold', 'Złoto', '.hud-container .herogold'],
+    ['herocr', 'Kredyty', '.hud-container .herocredits'],
     ['chat', 'Okno czatu', '.new-chat-window'],
     ['stats', 'Statystyki i ekwipunek (prawa kolumna)', '.right-column .stats-wrapper'],
-    ['battle', 'Panel walki', '.battle-controller'],
+    ['battle', 'Panel walki (całość)', '.battle-controller'],
+    ['bcontent', 'Walka: dziennik i przyciski', '.battle-controller .battle-content'],
+    ['bskills', 'Walka: umiejętności', '.battle-skills-wrapper'],
+    ['auto', 'Walka: auto-walka', '.auto-fight-btn'],
+    ['chtgt', 'Walka: zmiana celu', '.change-target-btn'],
+    ['benergy', 'Walka: pasek energii', '.battle-bar.energy'],
+    ['bmana', 'Walka: pasek many', '.battle-bar.mana'],
     ['turns', 'Kolejka tur', '.turn-prediction']
   ];
+  function layGetSel(n) {
+    const esc = s => (window.CSS && CSS.escape) ? CSS.escape(s) : s.replace(/[^\w-]/g, '\\$&');
+    const part = e => {
+      if (e.id && !/\d{3,}/.test(e.id)) return '#' + esc(e.id);
+      const cls = [...e.classList].filter(c => c.length < 40 && !/^(selected|active|hover|disabled|open|show|hidden|bad-target)$/i.test(c)).slice(0, 3);
+      return e.tagName.toLowerCase() + cls.map(c => '.' + esc(c)).join('');
+    };
+    let cur = n; const chain = [];
+    while (cur && cur !== document.body && cur !== document.documentElement && chain.length < 6) {
+      const p = part(cur); chain.unshift(p); const sel = chain.join(' > ');
+      try { if (document.querySelectorAll(sel).length === 1) return sel; } catch (e) { /* */ }
+      if (p[0] === '#') break; cur = cur.parentElement;
+    }
+    const ch = []; cur = n;
+    while (cur && cur !== document.body && cur.parentElement && ch.length < 9) {
+      ch.unshift(cur.tagName.toLowerCase() + ':nth-child(' + ([...cur.parentElement.children].indexOf(cur) + 1) + ')');
+      cur = cur.parentElement; if (cur && cur.id && !/\d{3,}/.test(cur.id)) { ch.unshift('#' + esc(cur.id)); break; }
+    }
+    return ch.join(' > ');
+  }
   function buildLayoutView(on) {
-    const cfg = Object.assign({ snap: 0, show: true }, readLS('gi_layout_cfg_v1', {}));
+    const cfg = Object.assign({ snap: 0 }, readLS('gi_layout_cfg_v1', {}));
     const pos = readLS('gi_layout_pos_v1', {});
-    let edit = false, lay = null, raf = 0;
+    const custom = readLS('gi_layout_custom_v1', []);
+    let edit = false, lay = null, raf = 0, listBox = null;
     const st = document.createElement('style'); st.id = 'gi-layout-css'; document.head.append(st);
+    const all = () => LAY_TARGETS.map(t => ({ k: t[0], name: t[1], sel: t[2] })).concat(custom.map(c => ({ k: c.k, name: c.name, sel: c.sel })));
     const savePos = () => { writeLS('gi_layout_pos_v1', pos); apply(); };
-    const saveCfg = () => { writeLS('gi_layout_cfg_v1', cfg); };
+    const isDef = p => !p || (!p[0] && !p[1] && (p[2] || 100) === 100);
     function css() {
       if (!on()) return '';
-      return LAY_TARGETS.filter(t => pos[t[0]] && (pos[t[0]][0] || pos[t[0]][1])).map(t => `html ${t[2]}{translate:${pos[t[0]][0]}px ${pos[t[0]][1]}px !important}`).join('\n');
+      const o = ['html [data-gi-lv]{overflow:visible !important;clip-path:none !important;contain:none !important}'];
+      all().forEach(t => { const p = pos[t.k]; if (isDef(p)) return; const s = p[2] || 100; o.push(`html ${t.sel}{translate:${p[0] || 0}px ${p[1] || 0}px !important;${s !== 100 ? `scale:${s / 100} !important;` : ''}}`); });
+      return o.join('\n');
     }
-    function apply() { st.textContent = css(); if (!on() && edit) stopEdit(); }
+    // przesunięte elementy nie mogą być ucinane przez rodziców (overflow:hidden) – odblokuj ich przodków
+    function unclip(full) {
+      if (full) document.querySelectorAll('[data-gi-lv]').forEach(n => n.removeAttribute('data-gi-lv'));
+      if (!on()) return;
+      all().forEach(t => {
+        if (isDef(pos[t.k])) return;
+        let n = null; try { n = document.querySelector(t.sel); } catch (e) { /* */ }
+        let p = n && n.parentElement;
+        while (p && p !== document.body && p !== document.documentElement) { if (!p.hasAttribute('data-gi-lv')) p.setAttribute('data-gi-lv', '1'); p = p.parentElement; }
+      });
+    }
+    function apply() { st.textContent = css(); unclip(true); if (!on() && edit) stopEdit(); }
+    setInterval(() => { if (on()) unclip(false); }, 1500);
     function stopEdit() { edit = false; if (lay) lay.remove(); lay = null; cancelAnimationFrame(raf); btn.textContent = '✏️ Włącz tryb edycji'; }
     function startEdit() {
       if (!on()) return;
+      if (lay) lay.remove(); cancelAnimationFrame(raf);
       edit = true; lay = document.createElement('div'); lay.id = 'gi-layout-ov';
       lay.style.cssText = 'position:fixed;inset:0;z-index:2147482000;pointer-events:none';
       document.body.append(lay); btn.textContent = '✅ Zakończ edycję';
-      const boxes = {};
-      LAY_TARGETS.forEach(t => {
-        const b = document.createElement('div'); b.dataset.k = t[0];
-        b.style.cssText = 'position:fixed;box-sizing:border-box;border:2px dashed #ffd54f;background:rgba(255,213,79,.12);cursor:move;pointer-events:auto;display:none;touch-action:none';
-        const lab = document.createElement('div'); lab.textContent = t[1] + '  ·  2× klik = reset';
-        lab.style.cssText = 'position:absolute;left:0;top:-18px;background:#ffd54f;color:#222;font:11px sans-serif;padding:1px 6px;border-radius:3px;white-space:nowrap;pointer-events:none';
-        b.append(lab); lay.append(b); boxes[t[0]] = b;
+      const boxes = {}, labs = {};
+      all().forEach(t => {
+        const b = document.createElement('div'); b.dataset.k = t.k;
+        b.style.cssText = 'position:fixed;box-sizing:border-box;border:2px dashed #ffd54f;background:rgba(255,213,79,.10);cursor:move;pointer-events:auto;display:none;touch-action:none';
+        const lab = document.createElement('div');
+        lab.style.cssText = 'position:absolute;left:-2px;top:-17px;background:#ffd54f;color:#222;font:10px sans-serif;padding:1px 5px;border-radius:3px;white-space:nowrap;pointer-events:none';
+        b.append(lab); lay.append(b); boxes[t.k] = b; labs[t.k] = [lab, t.name];
         let d = null;
-        b.addEventListener('pointerdown', e => { if (e.button !== 0) return; const p = pos[t[0]] || [0, 0]; d = { x: e.clientX, y: e.clientY, ox: p[0], oy: p[1], id: e.pointerId }; try { b.setPointerCapture(e.pointerId); } catch (x) { /* */ } e.preventDefault(); e.stopPropagation(); });
+        b.addEventListener('pointerdown', e => { if (e.button !== 0) return; const p = pos[t.k] || [0, 0, 100]; d = { x: e.clientX, y: e.clientY, ox: p[0] || 0, oy: p[1] || 0, id: e.pointerId }; try { b.setPointerCapture(e.pointerId); } catch (x) { /* */ } e.preventDefault(); e.stopPropagation(); });
         b.addEventListener('pointermove', e => {
           if (!d || e.pointerId !== d.id) return;
           let nx = d.ox + e.clientX - d.x, ny = d.oy + e.clientY - d.y; const g = Number(cfg.snap) || 0;
           if (g) { nx = Math.round(nx / g) * g; ny = Math.round(ny / g) * g; }
-          pos[t[0]] = [Math.round(nx), Math.round(ny)]; st.textContent = css();
+          pos[t.k] = [Math.round(nx), Math.round(ny), (pos[t.k] || [])[2] || 100]; st.textContent = css();
         });
         const end = e => { if (d && e.pointerId === d.id) { d = null; savePos(); } };
         b.addEventListener('pointerup', end); b.addEventListener('pointercancel', end);
-        b.addEventListener('dblclick', () => { delete pos[t[0]]; savePos(); });
+        b.addEventListener('dblclick', () => { delete pos[t.k]; savePos(); });
+        b.addEventListener('wheel', e => { e.preventDefault(); const p = pos[t.k] || [0, 0, 100]; pos[t.k] = [p[0] || 0, p[1] || 0, Math.max(30, Math.min(300, (p[2] || 100) - Math.sign(e.deltaY) * 5))]; savePos(); }, { passive: false });
       });
       const tick = () => {
         if (!edit) return;
-        LAY_TARGETS.forEach(t => {
-          const n = document.querySelector(t[2]), b = boxes[t[0]];
+        all().forEach(t => {
+          let n = null; try { n = document.querySelector(t.sel); } catch (e) { /* */ }
+          const b = boxes[t.k]; if (!b) return;
           if (!n) { b.style.display = 'none'; return; }
           const r = n.getBoundingClientRect();
           if (r.width < 4 || r.height < 4) { b.style.display = 'none'; return; }
           b.style.display = 'block'; b.style.left = r.left + 'px'; b.style.top = r.top + 'px'; b.style.width = r.width + 'px'; b.style.height = r.height + 'px';
+          const s = (pos[t.k] || [])[2] || 100; labs[t.k][0].textContent = labs[t.k][1] + (s !== 100 ? ' · ' + s + '%' : '') + '  ·  kółko = skala, 2× klik = reset';
         });
         raf = requestAnimationFrame(tick);
       };
       tick();
     }
+    // wybór dowolnego elementu kliknięciem
+    function pick() {
+      if (!on()) return;
+      const wasEdit = edit; if (lay) lay.style.display = 'none';
+      const sh = document.createElement('div'); sh.style.cssText = 'position:fixed;inset:0;z-index:2147482500;cursor:crosshair;background:rgba(0,0,0,.12)';
+      const hl = document.createElement('div'); hl.style.cssText = 'position:fixed;border:2px solid #00e5ff;background:rgba(0,229,255,.15);pointer-events:none;z-index:2147482501';
+      const tip = document.createElement('div'); tip.textContent = 'Kliknij element gry, który chcesz przesuwać  (Esc = anuluj)';
+      tip.style.cssText = 'position:fixed;left:50%;top:10px;transform:translateX(-50%);background:#00e5ff;color:#000;font:13px sans-serif;padding:5px 12px;border-radius:5px;z-index:2147482501;pointer-events:none';
+      document.body.append(sh, hl, tip);
+      const under = (x, y) => {
+        sh.style.display = 'none'; hl.style.display = 'none';
+        const list = document.elementsFromPoint(x, y); sh.style.display = ''; hl.style.display = '';
+        return list.find(n => n !== document.documentElement && n !== document.body && n.tagName !== 'CANVAS' && !n.closest('[id^="gi-"],.gi-float'));
+      };
+      const done = () => { sh.remove(); hl.remove(); tip.remove(); removeEventListener('keydown', key, true); if (lay) lay.style.display = ''; if (!wasEdit) stopEdit(); };
+      const key = e => { if (e.key === 'Escape') { e.preventDefault(); done(); } };
+      addEventListener('keydown', key, true);
+      sh.addEventListener('mousemove', e => { const n = under(e.clientX, e.clientY); if (!n) { hl.style.display = 'none'; return; } const r = n.getBoundingClientRect(); hl.style.display = 'block'; hl.style.left = r.left + 'px'; hl.style.top = r.top + 'px'; hl.style.width = r.width + 'px'; hl.style.height = r.height + 'px'; });
+      sh.addEventListener('click', e => {
+        e.preventDefault(); e.stopPropagation();
+        const n = under(e.clientX, e.clientY); done(); if (!n) return;
+        const sel = layGetSel(n); if (!sel || all().some(t => t.sel === sel)) return;
+        const nm = (n.className && typeof n.className === 'string' ? n.className.split(/\s+/)[0] : n.tagName.toLowerCase()) || n.tagName.toLowerCase();
+        custom.push({ k: 'c' + Date.now().toString(36), name: 'Własny: ' + nm, sel }); writeLS('gi_layout_custom_v1', custom);
+        renderList(); apply(); startEdit();
+      });
+    }
     const btn = el('button', { textContent: '✏️ Włącz tryb edycji', style: 'padding:7px 10px;font-weight:bold;cursor:pointer;width:100%;margin-bottom:6px' });
     btn.onclick = () => { if (edit) stopEdit(); else startEdit(); };
+    const add = el('button', { textContent: '➕ Dodaj dowolny element (kliknij go w grze)', style: 'padding:6px 10px;cursor:pointer;width:100%;margin-bottom:6px' });
+    add.onclick = () => { if (!edit) startEdit(); pick(); };
     const reset = el('button', { textContent: '↺ Przywróć domyślny układ', style: 'padding:5px 10px;cursor:pointer;width:100%;margin-top:6px' });
     reset.onclick = () => { Object.keys(pos).forEach(k => delete pos[k]); savePos(); };
-    const hint = el('div', { style: 'color:#90a4ae;font-size:11px;margin-bottom:6px' }, 'W trybie edycji przeciągaj żółte ramki myszą. Podwójne kliknięcie ramki przywraca jej domyślne miejsce. Układ jest tylko wizualny.');
+    const hint = el('div', { style: 'color:#90a4ae;font-size:11px;margin-bottom:6px' }, 'W trybie edycji przeciągaj żółte ramki. Kółko myszy nad ramką zmienia rozmiar, podwójne kliknięcie przywraca domyślne miejsce. Przycisk „Dodaj” pozwala wybrać dowolny element interfejsu. Układ jest tylko wizualny.');
+    listBox = el('div', { style: 'margin-top:6px' });
+    function renderList() {
+      listBox.textContent = '';
+      if (!custom.length) return;
+      listBox.append(el('div', { style: 'color:#90a4ae;font-size:11px;margin-bottom:3px' }, 'Własne elementy:'));
+      custom.forEach((c, i) => {
+        const rm = el('button', { textContent: '✖', title: 'Usuń z listy', style: 'cursor:pointer;margin-left:6px' });
+        rm.onclick = () => { delete pos[c.k]; custom.splice(i, 1); writeLS('gi_layout_custom_v1', custom); renderList(); savePos(); if (edit) startEdit(); };
+        listBox.append(el('div', { style: 'font-size:11px;margin:2px 0;display:flex;align-items:center;justify-content:space-between' }, el('span', { title: c.sel }, c.name), rm));
+      });
+    }
+    renderList();
     const root = el('div');
-    root.settingsBox = el('div', {}, hint, btn, uiRng(cfg, 'snap', 'Przyciąganie do siatki (0 = brak)', 0, 40, 5, saveCfg, null, ' px'), reset);
+    root.settingsBox = el('div', {}, hint, btn, add, uiRng(cfg, 'snap', 'Przyciąganie do siatki (0 = brak)', 0, 40, 5, () => writeLS('gi_layout_cfg_v1', cfg), null, ' px'), listBox, reset);
     root.apply = apply; apply();
     return root;
   }
@@ -8317,7 +8413,7 @@
       simple('look', '🎭', 'Profile wyglądu', 'Zapisuje cały wygląd dodatków wizualnych jako profil i przełącza je jednym kliknięciem. Profile można eksportować i importować jako kod.', buildProfilesView),
       simple('hudfx', '🎛️', 'Wygląd HUD i walki', 'Zmienia wygląd dolnego paska (glob życia, exp, sloty) i panelu walki (dziennik, kolejka tur, umiejętności, zaznaczony cel). Rozmiary, kolory, przezroczystość i podświetlenia. Tylko kosmetyka.', buildHudFxView),
       simple('bars', '❤️', 'Paski życia i many', 'Własne paski życia i many: pasek, segmenty, cienki pasek lub kule. Biały ślad po utracie życia, pulsowanie i czerwone brzegi ekranu przy niskim życiu.', buildBarsView),
-      simple('layout', '🧩', 'Edytor układu', 'Przesuwaj elementy interfejsu gry myszą: dolny pasek, przyciski, złoto, czat, statystyki, panel walki i kolejkę tur. Pozycje się zapamiętują. Tylko wygląd.', buildLayoutView)
+      simple('layout', '🧩', 'Edytor układu', 'Przesuwaj i skaluj myszą dowolne elementy interfejsu gry (dolny pasek, glob, sloty, przyciski, złoto, czat, statystyki, panel walki, kolejka tur) albo wskaż własny element kliknięciem. Działa też poza oknem gry. Tylko wygląd.', buildLayoutView)
     ];
     NEWA.forEach(n => document.body.append(n.setWin.el));
     const chSetWin = mkSetWin('gi-ch-set', 'Ustawienia – Zmieniacz czatu', 'gi_win_chset_v1', chView.settingsBox || el('div'), 340);
@@ -8847,7 +8943,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.204.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.205.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
