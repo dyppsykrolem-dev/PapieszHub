@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.199.0
+// @version      2.200.1
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -2566,6 +2566,7 @@
         html [data-gi-lw="yes"]{box-shadow:0 0 16px 4px rgba(102,187,106,.75) !important}
         html [data-gi-lw="very"]{box-shadow:0 0 18px 5px rgba(255,202,40,.9) !important}
         html [data-gi-lw="no"]{filter:grayscale(.85) brightness(.75) !important}\n`;
+      if (rc && cfg.panels) o += `html [data-gi-gf]{filter:${fil} !important}\n`;
       if (rc && cfg.panels) o += `html [data-gi-gi]{background-color:hsl(${H} ${Math.round(S * .8)}% 34%) !important;background-blend-mode:luminosity !important}html [data-gi-gc]{background-color:hsl(${H} ${Math.round(S * .5)}% calc(var(--gi-l) * 1% * ${L})) !important}\n`;
       if (cfg.hideThin) o += `html [data-gi-thin]{visibility:hidden !important}html [data-gi-bd]{border-color:transparent !important;border-image:none !important;box-shadow:none !important;outline:none !important}\n`;
       if (cfg.hideBars) o += `html .positioner>.bg{background-image:none !important}\n`;
@@ -3057,12 +3058,18 @@
         if (cs.backgroundImage === 'none' && cs.backgroundColor === 'rgba(0, 0, 0, 0)' && cs.borderImageSource === 'none') return;
         mark.add(n);
       });
-      const gwi = new Set(), gwc = new Set();
+      const gwi = new Set(), gwc = new Set(), gwf = new Set();
       if (cfg.theme !== 'none' && cfg.panels) [...document.querySelectorAll('.border-window'), ...(cfg.themeOther ? otherCache.l.filter(n => n.isConnected) : [])].forEach(w => {
         if (w.closest(OURS) || riddle.includes(w) || pops.includes(w) || w.offsetParent === null && getComputedStyle(w).position !== 'fixed') return;
         [w, ...w.querySelectorAll('*')].forEach(n => {
-          const r = n.getBoundingClientRect(); if (r.width < 30 || r.height < 18) return;
+          const r = n.getBoundingClientRect();
           if (/item-id|icon|npc|avatar|portrait|outfit|canvas|slot|button|btn|checkbox|close/i.test(String(n.className && n.className.baseVal === undefined ? n.className : ''))) return;
+          if (r.width < 30 || r.height < 18) {
+            // cienkie elementy ramki okna (paski, narożniki, ozdoby): barwione filtrem, który zachowuje przezroczystość grafiki
+            if (r.width >= 3 && r.height >= 3 && Math.max(r.width, r.height) >= 12) { const cf = getComputedStyle(n); if (cf.display !== 'none' && (/url\(/.test(cf.backgroundImage) || (cf.borderImageSource !== 'none' && n.children.length <= 1))) gwf.add(n); }
+            return;
+          }
+          { const cf = getComputedStyle(n); if (cf.borderImageSource !== 'none' && cf.backgroundImage === 'none' && n.children.length <= 1 && !n.matches('.border-window')) { gwf.add(n); return; } }
           if (n.hasAttribute('data-gi-gc') && n.style.getPropertyValue('--gi-l')) { gwc.add(n); return; }
           if (n.hasAttribute('data-gi-gi')) { gwi.add(n); return; }
           const cs = getComputedStyle(n); if (cs.display === 'none') return;
@@ -3073,6 +3080,8 @@
       });
       document.querySelectorAll('[data-gi-gi]').forEach(n => { if (!gwi.has(n)) n.removeAttribute('data-gi-gi'); });
       document.querySelectorAll('[data-gi-gc]').forEach(n => { if (!gwc.has(n)) { n.removeAttribute('data-gi-gc'); n.style.removeProperty('--gi-l'); } });
+      document.querySelectorAll('[data-gi-gf]').forEach(n => { if (!gwf.has(n)) n.removeAttribute('data-gi-gf'); });
+      gwf.forEach(n => n.setAttribute('data-gi-gf', '1'));
       gwi.forEach(n => n.setAttribute('data-gi-gi', '1')); gwc.forEach(n => n.setAttribute('data-gi-gc', '1'));
       const bd = new Set();
       root.querySelectorAll('*').forEach(n => {
@@ -3091,7 +3100,7 @@
     function thinSync() {
       clearInterval(thinTimer); thinTimer = 0;
       if (gtEnabled && (cfg.hideThin || cfg.theme !== 'none')) { thinScan(); thinTimer = setInterval(() => { if (!document.hidden && !inBattle() && mutGate('thin', 8000)) thinScan(); }, 2500); }
-      else document.querySelectorAll('[data-gi-thin],[data-gi-bd],[data-gi-gi],[data-gi-gc]').forEach(n => { n.removeAttribute('data-gi-thin'); n.removeAttribute('data-gi-bd'); n.removeAttribute('data-gi-gw'); n.removeAttribute('data-gi-gi'); n.removeAttribute('data-gi-gc'); });
+      else document.querySelectorAll('[data-gi-thin],[data-gi-bd],[data-gi-gi],[data-gi-gc],[data-gi-gf]').forEach(n => { n.removeAttribute('data-gi-gf'); n.removeAttribute('data-gi-thin'); n.removeAttribute('data-gi-bd'); n.removeAttribute('data-gi-gw'); n.removeAttribute('data-gi-gi'); n.removeAttribute('data-gi-gc'); });
     }
     const chg = () => { save(); apply(); thinSync(); };
 
@@ -7422,13 +7431,23 @@
   }
   const CONIC = 'conic-gradient(#f44,#fd4,#4f4,#4df,#44f,#f4f,#f44)';
   const auraTile = v => v === 'custom' ? `background:${CONIC}` : (AURA_COLORS[v] ? `background:linear-gradient(135deg,${AURA_COLORS[v][1]},${AURA_COLORS[v][2]},${AURA_COLORS[v][3]})` : null);
+  // Upraszcza okno ustawień: pierwsze opcje widoczne, reszta pod przyciskiem „Więcej opcji”.
+  function collapseOpts(box, keep) {
+    try {
+      if (!box || box.__giCol) return; box.__giCol = true;
+      const kids = [...box.children]; if (kids.length <= keep + 1) return;
+      const rest = kids.slice(keep), hold = el('div', { style: 'display:none' });
+      const tg = el('button', { textContent: '▾ Więcej opcji (' + rest.length + ')', style: 'margin:6px 0;padding:3px 10px;border-radius:10px;cursor:pointer;background:#123446;border:1px solid #2b6c8a;color:#fff;font-size:11px', onclick: () => { const o = hold.style.display === 'none'; hold.style.display = o ? '' : 'none'; tg.textContent = (o ? '▴ Mniej opcji' : '▾ Więcej opcji (' + rest.length + ')'); } });
+      rest[0].before(tg); tg.after(hold); rest.forEach(n => hold.append(n));
+    } catch (e) { /* */ }
+  }
   function setTabs(groups) {
     const bar = el('div', { className: 'gi-stabs' });
     const wrap = el('div', { className: 'gi-rset gi-sbox' }, bar);
     const panes = groups.map(([, nodes]) => el('div', { className: 'gi-spane' }, ...nodes));
     const tabs = groups.map(([label], i) => { const t = el('div', { className: 'gi-stab', textContent: label }); t.addEventListener('click', () => pick(i)); bar.append(t); return t; });
     function pick(i) { tabs.forEach((t, j) => t.classList.toggle('on', i === j)); panes.forEach((pn, j) => { pn.style.display = i === j ? '' : 'none'; }); }
-    wrap.append(...panes); pick(0);
+    wrap.append(...panes); panes.forEach(pn => collapseOpts(pn, 5)); pick(0);
     return wrap;
   }
 
@@ -7841,7 +7860,7 @@
 
     const mkSetWin = (id, title, key, box, top) => {
       try {
-        box.style.display = 'block';
+        box.style.display = 'block'; if (!box.classList || !box.classList.contains('gi-sbox')) collapseOpts(box, 6);
         return makeFloatWindow({ id, title, key, content: box, width: 360, top, center: true });
       } catch (err) { log('błąd okna ustawień', err); return { el: el('div'), toggle() {}, restore() {}, setOpen() {} }; }
     };
@@ -8120,11 +8139,12 @@
         if (!force && nsig === sig) return; sig = nsig;
         if (!list.length) { scBody.replaceChildren(el('div', { style: 'color:#90a4ae;max-width:170px' }, 'Pusto. W panelu dodatków kliknij 📌 na kafelku, żeby go tu dodać.')); return; }
         scBody.replaceChildren(...list.map(a => {
-          const on = a.isOn(), go = el('button', { textContent: a.icon + ' ' + a.title, title: a.settings ? 'Otwórz ustawienia' : 'Otwórz', style: 'flex:1;text-align:left;margin:0;padding:3px 6px;cursor:pointer;background:#123446;border:1px solid #2b6c8a;color:#fff;border-radius:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis' });
-          go.addEventListener('click', () => { if (!a.isOn()) { a.setOn(true); a.paint && a.paint(); SC.render(true); } if (a.settings) a.settings(); else if (a.action) a.action(); else { panel.style.display = ''; showView(a.id); } });
+          const on = a.isOn(), go = el('button', { textContent: a.icon + ' ' + a.title, title: a.action ? 'Otwórz dodatek' : a.settings ? 'Otwórz ustawienia' : 'Otwórz', style: 'flex:1;text-align:left;margin:0;padding:3px 6px;cursor:pointer;background:#123446;border:1px solid #2b6c8a;color:#fff;border-radius:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis' });
+          go.addEventListener('click', () => { if (!a.isOn()) { a.setOn(true); a.paint && a.paint(); SC.render(true); } if (a.action) a.action(); else if (a.settings) a.settings(); else { panel.style.display = ''; showView(a.id); } });
           const sw2 = el('button', { textContent: on ? '✔ ON' : '✖ OFF', title: 'Włącz / wyłącz', style: `flex:none;margin:0;min-width:48px;padding:3px 5px;border-radius:10px;cursor:pointer;font:bold 10px Arial;border:1px solid ${on ? '#5dff95' : '#ff6b6b'};background:${on ? '#17a34a' : '#b3261e'};color:#fff` });
           sw2.addEventListener('click', () => { a.setOn(!a.isOn()); a.paint && a.paint(); SC.render(true); });
-          return el('div', { style: 'display:flex;gap:4px;margin:2px 0;align-items:center' }, go, sw2);
+          const gear = (a.settings && a.action) ? el('button', { textContent: '⚙', title: 'Ustawienia', style: 'flex:none;margin:0;padding:2px 6px;border-radius:10px;cursor:pointer;background:#123446;border:1px solid #2b6c8a;color:#fff', onclick: () => a.settings() }) : null;
+          return el('div', { style: 'display:flex;gap:4px;margin:2px 0;align-items:center' }, go, ...(gear ? [gear] : []), sw2);
         }));
       };
       SC.render(true); setInterval(() => { try { if (scEnabled && scBody.isConnected) SC.render(); } catch (e) { /* */ } }, 1200);
@@ -8374,7 +8394,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.199.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.200.1' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
