@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.189.4
+// @version      2.189.5
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -7780,10 +7780,20 @@
     }
     // gdy gra pokazuje opis przedmiotu, okna cudzych dodatków (podniesione nad grę) wracają na swoje miejsce, żeby nie zasłaniały opisu
     const tipActive = () => { const l = document.querySelector('.tip-layer'); return !!(l && l.childElementCount && (l.textContent || '').trim().length > 2); };
+    const tipRect = () => { const l = document.querySelector('.tip-layer'); if (!l) return null; let r = null; l.querySelectorAll('*').forEach(n => { const q = n.getBoundingClientRect(); if (q.width > 60 && q.height > 20) r = r ? { left: Math.min(r.left, q.left), top: Math.min(r.top, q.top), right: Math.max(r.right, q.right), bottom: Math.max(r.bottom, q.bottom) } : { left: q.left, top: q.top, right: q.right, bottom: q.bottom }; }); return r; };
+    // okna cudzych dodatków są podniesione nad grę, ale na czas opisu przedmiotu/potwora wraca tylko to okno, które opis zasłania (reszta zostaje na wierzchu)
+    function applyOthers(tip) {
+      const tr = tip ? tipRect() : null;
+      otherRoots().forEach(([c, cs]) => {
+        const q = tr ? c.getBoundingClientRect() : null, hit = !!(tr && q.left < tr.right && q.right > tr.left && q.top < tr.bottom && q.bottom > tr.top), raised = c.hasAttribute('data-gi-z0');
+        if (!hit && !raised) { const z = /^-?\d+$/.test(cs.zIndex) ? Number(cs.zIndex) : 0; if (z < Z_OTHERS) { c.setAttribute('data-gi-z0', c.style.zIndex || '-'); c.style.setProperty('z-index', String(Z_OTHERS), 'important'); } }
+        else if (hit && raised) { const o = c.getAttribute('data-gi-z0'); if (o === '-') c.style.removeProperty('z-index'); else c.style.zIndex = o; c.removeAttribute('data-gi-z0'); }
+      });
+    }
     let lastTipState = null;
-    setInterval(() => { try { const t = tipActive(); if (t !== lastTipState) { lastTipState = t; if (layerCfg.mode !== 'under') raiseOthers(!t); } } catch (e) { /* */ } }, 100);
+    setInterval(() => { try { if (layerCfg.mode === 'under') return; const t = tipActive(); if (t || t !== lastTipState) { lastTipState = t; applyOthers(t); } } catch (e) { /* */ } }, 120);
     function layerApply() {
-      if (layerCfg.mode !== 'under') { setZ(null); raiseOthers(!tipActive()); return; }
+      if (layerCfg.mode !== 'under') { setZ(null); applyOthers(tipActive()); return; }
       raiseOthers(false);
       const zs = gameWins().map(n => Number(getComputedStyle(n).zIndex)).filter(z => isFinite(z));
       if (!zs.length) return;
@@ -7961,7 +7971,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.189.4' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.189.5' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
