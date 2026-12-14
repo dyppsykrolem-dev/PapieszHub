@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.205.0
+// @version      2.205.2
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -7245,6 +7245,7 @@
     const cfg = Object.assign({ snap: 0 }, readLS('gi_layout_cfg_v1', {}));
     const pos = readLS('gi_layout_pos_v1', {});
     const custom = readLS('gi_layout_custom_v1', []);
+    const hid = readLS('gi_layout_hid_v1', {});
     let edit = false, lay = null, raf = 0, listBox = null;
     const st = document.createElement('style'); st.id = 'gi-layout-css'; document.head.append(st);
     const all = () => LAY_TARGETS.map(t => ({ k: t[0], name: t[1], sel: t[2] })).concat(custom.map(c => ({ k: c.k, name: c.name, sel: c.sel })));
@@ -7253,6 +7254,7 @@
     function css() {
       if (!on()) return '';
       const o = ['html [data-gi-lv]{overflow:visible !important;clip-path:none !important;contain:none !important}'];
+      all().forEach(t => { if (hid[t.k]) o.push(`html ${t.sel}{display:none !important}`); });
       all().forEach(t => { const p = pos[t.k]; if (isDef(p)) return; const s = p[2] || 100; o.push(`html ${t.sel}{translate:${p[0] || 0}px ${p[1] || 0}px !important;${s !== 100 ? `scale:${s / 100} !important;` : ''}}`); });
       return o.join('\n');
     }
@@ -7282,7 +7284,12 @@
         b.style.cssText = 'position:fixed;box-sizing:border-box;border:2px dashed #ffd54f;background:rgba(255,213,79,.10);cursor:move;pointer-events:auto;display:none;touch-action:none';
         const lab = document.createElement('div');
         lab.style.cssText = 'position:absolute;left:-2px;top:-17px;background:#ffd54f;color:#222;font:10px sans-serif;padding:1px 5px;border-radius:3px;white-space:nowrap;pointer-events:none';
-        b.append(lab); lay.append(b); boxes[t.k] = b; labs[t.k] = [lab, t.name];
+        const isC = custom.some(c => c.k === t.k);
+        const xb = document.createElement('div'); xb.textContent = '✖'; xb.title = isC ? 'Usuń ten element z listy' : 'Ukryj ten element w grze';
+        xb.style.cssText = 'position:absolute;right:-2px;top:-17px;background:#e53935;color:#fff;font:11px sans-serif;padding:1px 6px;border-radius:3px;cursor:pointer;pointer-events:auto';
+        xb.addEventListener('pointerdown', e => e.stopPropagation());
+        xb.addEventListener('click', e => { e.stopPropagation(); removeT(t); });
+        b.append(lab, xb); lay.append(b); boxes[t.k] = b; labs[t.k] = [lab, t.name];
         let d = null;
         b.addEventListener('pointerdown', e => { if (e.button !== 0) return; const p = pos[t.k] || [0, 0, 100]; d = { x: e.clientX, y: e.clientY, ox: p[0] || 0, oy: p[1] || 0, id: e.pointerId }; try { b.setPointerCapture(e.pointerId); } catch (x) { /* */ } e.preventDefault(); e.stopPropagation(); });
         b.addEventListener('pointermove', e => {
@@ -7311,13 +7318,18 @@
       };
       tick();
     }
+    function removeT(t) {
+      const i = custom.findIndex(c => c.k === t.k);
+      if (i >= 0) { custom.splice(i, 1); delete pos[t.k]; writeLS('gi_layout_custom_v1', custom); } else { hid[t.k] = true; writeLS('gi_layout_hid_v1', hid); }
+      renderList(); savePos(); if (edit) startEdit();
+    }
     // wybór dowolnego elementu kliknięciem
     function pick() {
       if (!on()) return;
       const wasEdit = edit; if (lay) lay.style.display = 'none';
       const sh = document.createElement('div'); sh.style.cssText = 'position:fixed;inset:0;z-index:2147482500;cursor:crosshair;background:rgba(0,0,0,.12)';
       const hl = document.createElement('div'); hl.style.cssText = 'position:fixed;border:2px solid #00e5ff;background:rgba(0,229,255,.15);pointer-events:none;z-index:2147482501';
-      const tip = document.createElement('div'); tip.textContent = 'Kliknij element gry, który chcesz przesuwać  (Esc = anuluj)';
+      const tip = document.createElement('div'); tip.textContent = 'Najedź na element · kółko myszy / strzałki ↑↓ = większy / mniejszy element · klik = wybierz · Esc = anuluj';
       tip.style.cssText = 'position:fixed;left:50%;top:10px;transform:translateX(-50%);background:#00e5ff;color:#000;font:13px sans-serif;padding:5px 12px;border-radius:5px;z-index:2147482501;pointer-events:none';
       document.body.append(sh, hl, tip);
       const under = (x, y) => {
@@ -7325,13 +7337,24 @@
         const list = document.elementsFromPoint(x, y); sh.style.display = ''; hl.style.display = '';
         return list.find(n => n !== document.documentElement && n !== document.body && n.tagName !== 'CANVAS' && !n.closest('[id^="gi-"],.gi-float'));
       };
+      let base = null, lvl = 0;
+      const maxLvl = () => { let t = base, c = 0; while (t && t.parentElement && t.parentElement !== document.body && t.parentElement !== document.documentElement) { t = t.parentElement; c++; } return c; };
+      const cur = () => { let n = base; for (let i = 0; i < lvl && n && n.parentElement; i++) n = n.parentElement; return n; };
+      const show = () => {
+        const n = cur(); if (!n) { hl.style.display = 'none'; return; }
+        const r = n.getBoundingClientRect(); hl.style.display = 'block'; hl.style.left = r.left + 'px'; hl.style.top = r.top + 'px'; hl.style.width = r.width + 'px'; hl.style.height = r.height + 'px';
+        tip.textContent = 'Poziom ' + lvl + ': ' + n.tagName.toLowerCase() + (typeof n.className === 'string' && n.className ? '.' + n.className.trim().split(/\s+/).slice(0, 2).join('.') : '') + ' (' + Math.round(r.width) + '×' + Math.round(r.height) + ')  ·  kółko/↑↓ = zmień rozmiar · klik = wybierz · Esc = anuluj';
+      };
+      const lvlMove = d => { const was = lvl; lvl = Math.max(0, Math.min(maxLvl(), lvl + d)); if (lvl !== was) show(); };
       const done = () => { sh.remove(); hl.remove(); tip.remove(); removeEventListener('keydown', key, true); if (lay) lay.style.display = ''; if (!wasEdit) stopEdit(); };
-      const key = e => { if (e.key === 'Escape') { e.preventDefault(); done(); } };
+      const key = e => { if (e.key === 'Escape') { e.preventDefault(); done(); } else if (e.key === 'ArrowUp') { e.preventDefault(); lvlMove(1); } else if (e.key === 'ArrowDown') { e.preventDefault(); lvlMove(-1); } };
       addEventListener('keydown', key, true);
-      sh.addEventListener('mousemove', e => { const n = under(e.clientX, e.clientY); if (!n) { hl.style.display = 'none'; return; } const r = n.getBoundingClientRect(); hl.style.display = 'block'; hl.style.left = r.left + 'px'; hl.style.top = r.top + 'px'; hl.style.width = r.width + 'px'; hl.style.height = r.height + 'px'; });
+      sh.addEventListener('wheel', e => { e.preventDefault(); lvlMove(e.deltaY < 0 ? 1 : -1); }, { passive: false });
+      sh.addEventListener('mousemove', e => { const n = under(e.clientX, e.clientY); if (n !== base) { base = n; lvl = 0; } show(); });
       sh.addEventListener('click', e => {
         e.preventDefault(); e.stopPropagation();
-        const n = under(e.clientX, e.clientY); done(); if (!n) return;
+        if (!base) { base = under(e.clientX, e.clientY); lvl = 0; }
+        const n = cur(); done(); if (!n) return;
         const sel = layGetSel(n); if (!sel || all().some(t => t.sel === sel)) return;
         const nm = (n.className && typeof n.className === 'string' ? n.className.split(/\s+/)[0] : n.tagName.toLowerCase()) || n.tagName.toLowerCase();
         custom.push({ k: 'c' + Date.now().toString(36), name: 'Własny: ' + nm, sel }); writeLS('gi_layout_custom_v1', custom);
@@ -7343,16 +7366,25 @@
     const add = el('button', { textContent: '➕ Dodaj dowolny element (kliknij go w grze)', style: 'padding:6px 10px;cursor:pointer;width:100%;margin-bottom:6px' });
     add.onclick = () => { if (!edit) startEdit(); pick(); };
     const reset = el('button', { textContent: '↺ Przywróć domyślny układ', style: 'padding:5px 10px;cursor:pointer;width:100%;margin-top:6px' });
-    reset.onclick = () => { Object.keys(pos).forEach(k => delete pos[k]); savePos(); };
-    const hint = el('div', { style: 'color:#90a4ae;font-size:11px;margin-bottom:6px' }, 'W trybie edycji przeciągaj żółte ramki. Kółko myszy nad ramką zmienia rozmiar, podwójne kliknięcie przywraca domyślne miejsce. Przycisk „Dodaj” pozwala wybrać dowolny element interfejsu. Układ jest tylko wizualny.');
+    reset.onclick = () => { Object.keys(pos).forEach(k => delete pos[k]); Object.keys(hid).forEach(k => delete hid[k]); writeLS('gi_layout_hid_v1', hid); renderList(); savePos(); if (edit) startEdit(); };
+    const hint = el('div', { style: 'color:#90a4ae;font-size:11px;margin-bottom:6px' }, 'W trybie edycji przeciągaj żółte ramki. Kółko myszy nad ramką zmienia rozmiar, czerwony ✖ ukrywa element (przywrócisz go na liście poniżej), podwójne kliknięcie przywraca domyślne miejsce. Przycisk „Dodaj” pozwala wybrać dowolny element interfejsu (kółko myszy wybiera większy lub mniejszy element, np. cały ekwipunek razem z siatką). Układ jest tylko wizualny.');
     listBox = el('div', { style: 'margin-top:6px' });
     function renderList() {
       listBox.textContent = '';
+      const hh = LAY_TARGETS.concat(custom.map(c => [c.k, c.name, c.sel])).filter(t => hid[t[0]]);
+      if (hh.length) {
+        listBox.append(el('div', { style: 'color:#90a4ae;font-size:11px;margin:4px 0 3px' }, 'Ukryte elementy:'));
+        hh.forEach(t => {
+          const rs = el('button', { textContent: '↩ Przywróć', style: 'cursor:pointer;margin-left:6px' });
+          rs.onclick = () => { delete hid[t[0]]; writeLS('gi_layout_hid_v1', hid); renderList(); savePos(); if (edit) startEdit(); };
+          listBox.append(el('div', { style: 'font-size:11px;margin:2px 0;display:flex;align-items:center;justify-content:space-between' }, el('span', {}, t[1]), rs));
+        });
+      }
       if (!custom.length) return;
-      listBox.append(el('div', { style: 'color:#90a4ae;font-size:11px;margin-bottom:3px' }, 'Własne elementy:'));
-      custom.forEach((c, i) => {
-        const rm = el('button', { textContent: '✖', title: 'Usuń z listy', style: 'cursor:pointer;margin-left:6px' });
-        rm.onclick = () => { delete pos[c.k]; custom.splice(i, 1); writeLS('gi_layout_custom_v1', custom); renderList(); savePos(); if (edit) startEdit(); };
+      listBox.append(el('div', { style: 'color:#90a4ae;font-size:11px;margin:4px 0 3px' }, 'Własne elementy:'));
+      custom.forEach(c => {
+        const rm = el('button', { textContent: '✖ Usuń', title: 'Usuń z listy', style: 'cursor:pointer;margin-left:6px' });
+        rm.onclick = () => removeT(c);
         listBox.append(el('div', { style: 'font-size:11px;margin:2px 0;display:flex;align-items:center;justify-content:space-between' }, el('span', { title: c.sel }, c.name), rm));
       });
     }
@@ -8943,7 +8975,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.205.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.205.2' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
