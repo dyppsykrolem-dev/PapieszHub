@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.206.0
+// @version      2.206.1
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -7297,7 +7297,7 @@
         const lab = document.createElement('div');
         lab.style.cssText = 'position:absolute;left:-2px;top:-17px;background:#ffd54f;color:#222;font:10px sans-serif;padding:1px 5px;border-radius:3px;white-space:nowrap;pointer-events:none';
         const isC = custom.some(c => c.k === t.k);
-        const xb = document.createElement('div'); xb.textContent = '✖'; xb.title = isC ? 'Usuń ten element z listy' : 'Ukryj ten element w grze';
+        const xb = document.createElement('div'); xb.textContent = '✖'; xb.title = 'Ukryj ten element w grze (przywrócisz go w ustawieniach)';
         xb.style.cssText = 'position:absolute;right:-2px;top:-17px;background:#e53935;color:#fff;font:11px sans-serif;padding:1px 6px;border-radius:3px;cursor:pointer;pointer-events:auto';
         xb.addEventListener('pointerdown', e => e.stopPropagation());
         xb.addEventListener('click', e => { e.stopPropagation(); removeT(t); });
@@ -7397,9 +7397,14 @@
       tick();
     }
     function removeT(t) {
-      const i = custom.findIndex(c => c.k === t.k);
-      if (i >= 0) { custom.splice(i, 1); delete pos[t.k]; writeLS('gi_layout_custom_v1', custom); } else { hid[t.k] = true; writeLS('gi_layout_hid_v1', hid); }
+      hid[t.k] = true; writeLS('gi_layout_hid_v1', hid);
       if (selK === t.k) selK = null;
+      renderList(); savePos(); if (edit) startEdit();
+    }
+    function dropC(c) {
+      const i = custom.findIndex(x => x.k === c.k); if (i >= 0) custom.splice(i, 1);
+      delete pos[c.k]; delete hid[c.k]; writeLS('gi_layout_custom_v1', custom); writeLS('gi_layout_hid_v1', hid);
+      if (selK === c.k) selK = null;
       renderList(); savePos(); if (edit) startEdit();
     }
     // wybór dowolnego elementu kliknięciem (kółko / strzałki = większy lub mniejszy element)
@@ -7461,10 +7466,10 @@
         });
       }
       if (!custom.length) return;
-      listBox.append(el('div', { style: 'color:#90a4ae;font-size:11px;margin:4px 0 3px' }, 'Własne elementy:'));
+      listBox.append(el('div', { style: 'color:#90a4ae;font-size:11px;margin:4px 0 3px' }, 'Własne elementy (usunięcie z listy nie ukrywa ich, tylko przestaje je edytować):'));
       custom.forEach(c => {
-        const rm = el('button', { textContent: '✖ Usuń', title: 'Usuń z listy', style: 'cursor:pointer;margin-left:6px' });
-        rm.onclick = () => removeT(c);
+        const rm = el('button', { textContent: '🗑 Usuń z listy', title: 'Usuwa wpis z listy własnych elementów (element wraca do gry)', style: 'cursor:pointer;margin-left:6px' });
+        rm.onclick = () => dropC(c);
         listBox.append(el('div', { style: 'font-size:11px;margin:2px 0;display:flex;align-items:center;justify-content:space-between' }, el('span', { title: c.sel }, c.name), rm));
       });
     }
@@ -9056,7 +9061,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.206.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.206.1' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
