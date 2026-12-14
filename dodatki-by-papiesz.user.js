@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.193.0
+// @version      2.194.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -3950,6 +3950,23 @@
   const BG_ON_KEY = 'gi_bg_on_v1', BG_CFG_KEY = 'gi_bg_cfg_v1', BG_IMG_KEY = 'gi_bg_img_v1';
   try { lsDel(BG_IMG_KEY); } catch (e) {  }
   let bgEnabled = (() => { try { return lsGet(BG_ON_KEY) === '1'; } catch (e) { return false; } })();
+
+  // --- sceny tła: warstwy SVG (sylwetki) + gradienty ---
+  const bgSvg = (w, h, body) => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${w} ${h}' preserveAspectRatio='none'>${body}</svg>`)}")`;
+  const bgRidge = (ys, fill, extra) => { const w = 800, h = 200, st = w / (ys.length - 1); return bgSvg(w, h, `<path d='M0,${h} ` + ys.map((y, i) => `L${Math.round(i * st)},${y}`).join(' ') + ` L${w},${h} Z' fill='${fill}'/>` + (extra || '')); };
+  const bgPines = (fill, n) => { let d = ''; for (let i = 0; i < n; i++) { const x = i * (800 / n) + ((i * 37) % 17), hh = 70 + (i * 53) % 90, wd = 26 + (i * 29) % 22; d += `<path d='M${x},200 L${x + wd / 2},${200 - hh} L${x + wd},200 Z M${x + 3},${200 - hh * .45} L${x + wd / 2},${200 - hh * 1.1} L${x + wd - 3},${200 - hh * .45} Z' fill='${fill}'/>`; } return bgSvg(800, 200, d); };
+  const bgCity = (fill, win, n) => { let d = ''; for (let i = 0; i < n; i++) { const x = i * (800 / n), wd = 800 / n - 3, hh = 50 + (i * 71) % 120; d += `<rect x='${x}' y='${200 - hh}' width='${wd}' height='${hh}' fill='${fill}'/>`; if (win) for (let r = 0; r < hh / 14 - 1; r++) for (let c = 0; c < Math.floor(wd / 9); c++) if ((i * 7 + r * 13 + c * 5) % 5 < 2) d += `<rect x='${x + 3 + c * 9}' y='${200 - hh + 6 + r * 14}' width='4' height='6' fill='${win}'/>`; } return bgSvg(800, 200, d); };
+  const bgCastle = fill => bgSvg(800, 200, `<path fill='${fill}' d='M0,200 L0,170 L120,170 L120,130 L135,130 L135,110 L150,110 L150,130 L165,130 L165,170 L300,170 L300,100 L310,100 L310,80 L320,60 L330,80 L330,100 L340,100 L340,170 L380,170 L380,120 L395,120 L395,90 L410,50 L425,90 L425,120 L440,120 L440,170 L560,170 L560,140 L575,140 L575,115 L590,115 L590,140 L605,140 L605,170 L800,170 L800,200 Z'/>`);
+  const bgGrid = c => bgSvg(800, 300, `<g stroke='${c}' stroke-width='2' fill='none'>` + [-1200, -800, -500, -250, -100, 0, 100, 250, 500, 800, 1200].map(x => `<line x1='${400 + x * 0.08}' y1='0' x2='${400 + x}' y2='300'/>`).join('') + [8, 24, 50, 90, 150, 235, 300].map(y => `<line x1='0' y1='${y}' x2='800' y2='${y}'/>`).join('') + `</g>`);
+  const bgCrystals = (a, b) => bgSvg(800, 200, [[40, 90], [120, 140], [210, 70], [330, 120], [450, 80], [560, 150], [680, 100], [760, 130]].map(([x, hh], i) => `<path d='M${x},200 L${x + 14},${200 - hh} L${x + 30},200 Z' fill='${i % 2 ? a : b}' opacity='.85'/>`).join(''));
+  const bgCracks = c => bgSvg(800, 400, `<g stroke='${c}' stroke-width='3' fill='none' stroke-linecap='round'><path d='M0,60 L90,110 L150,90 L260,170 L330,150 L470,250 L560,230 L700,330 L800,320'/><path d='M150,90 L180,10'/><path d='M260,170 L240,260 L300,360'/><path d='M470,250 L430,340'/><path d='M560,230 L620,120 L760,80'/><path d='M700,330 L740,400'/></g>`);
+  const bgWaves = (c1, c2) => bgSvg(800, 200, `<path d='M0,80 Q100,40 200,80 T400,80 T600,80 T800,80 V200 H0Z' fill='${c1}' opacity='.55'/><path d='M0,110 Q100,70 200,110 T400,110 T600,110 T800,110 V200 H0Z' fill='${c2}' opacity='.8'/>`);
+  const bgSc = (name, layers, base, ex) => {
+    const L = layers.slice(); L.push({ img: base, size: '100% 100%', pos: '0 0', rep: 'repeat' });
+    return [name, L.map(l => l.img).join(','), L.map(l => l.size || '100% 40%').join(','), Object.assign({ pos: L.map(l => l.pos || 'left bottom').join(','), rep: L.map(l => l.rep || 'no-repeat').join(',') }, ex || {})];
+  };
+  const bgStyle = pr => `background:${pr[1]};` + (pr[2] ? `background-size:${pr[2]};` : '') + (pr[3] && pr[3].pos ? `background-position:${pr[3].pos};` : '') + (pr[3] && pr[3].rep ? `background-repeat:${pr[3].rep};` : '');
+  const moon = (x, y, r) => `radial-gradient(circle at ${x}% ${y}%,#fffbe8 0,#fffbe8 ${r}%,#fffbe855 ${r + 0.8}%,#fffbe811 ${r + 5}%,transparent ${r + 14}%)`;
   const BG_PRESETS = [
     ['Noc', 'linear-gradient(160deg,#0b1026,#1b2a5a 55%,#3b1d5a)'],
     ['Północ', 'linear-gradient(180deg,#020410,#0a1a3a)'],
@@ -3978,7 +3995,38 @@
     ['Gwiazdy', 'radial-gradient(1.5px 1.5px at 20px 30px,#fff,transparent 60%),radial-gradient(1px 1px at 90px 70px,#cde,transparent 60%),radial-gradient(1.5px 1.5px at 150px 120px,#fff,transparent 60%),linear-gradient(#05050f,#0d1030)', '180px 160px,180px 160px,180px 160px,100% 100%'],
     ['Kratka', 'linear-gradient(#ffffff10 1px,transparent 1px),linear-gradient(90deg,#ffffff10 1px,transparent 1px),linear-gradient(#0c1220,#0c1220)', '32px 32px,32px 32px,100% 100%'],
     ['Paski', 'repeating-linear-gradient(45deg,#14101c 0 18px,#1c1628 18px 36px)'],
-    ['Kropki', 'radial-gradient(#ffffff18 1.5px,transparent 2px),linear-gradient(#10141c,#10141c)', '22px 22px,100% 100%']
+    ['Kropki', 'radial-gradient(#ffffff18 1.5px,transparent 2px),linear-gradient(#10141c,#10141c)', '22px 22px,100% 100%'],
+    bgSc('Góry o zmierzchu', [{ img: bgRidge([90, 60, 100, 40, 90, 50, 110, 70, 100], '#3a2a5a'), size: '100% 45%' }, { img: bgRidge([120, 90, 130, 80, 140, 100, 150, 110, 130], '#1b1030'), size: '100% 32%' }], 'linear-gradient(180deg,#1a1040,#8a3f78 55%,#ffb27a)'),
+    bgSc('Zimowe góry', [{ img: bgRidge([70, 30, 80, 20, 70, 35, 90, 45, 75], '#dcebf8'), size: '100% 50%' }, { img: bgRidge([110, 80, 120, 90, 125, 95, 130, 100, 115], '#8fb0cf'), size: '100% 34%' }], 'linear-gradient(180deg,#0b1a33,#2d5585 70%,#7fa9d6)', { fx: 'snow', fxC: '#ffffff' }),
+    bgSc('Las nocą', [{ img: bgPines('#02080a', 30), size: '100% 38%' }], 'linear-gradient(180deg,#02060c,#0b2a3a 80%,#14423f)', { fx: 'fireflies', fxC: '#d4ff6a' }),
+    bgSc('Księżycowy las', [{ img: bgPines('#04100c', 22), size: '100% 42%' }, { img: moon(78, 22, 4), size: '100% 100%', pos: '0 0', rep: 'no-repeat' }], 'linear-gradient(180deg,#050b1d,#0f2447 75%,#1f4a5a)', { fx: 'stars', fxC: '#ffffff' }),
+    bgSc('Miasto nocą', [{ img: bgCity('#0a0a18', '#ffd86a', 28), size: '100% 45%' }], 'linear-gradient(180deg,#0a0626,#2a1a60 70%,#7a3a8a)', { fx: 'stars', fxC: '#ffffff' }),
+    bgSc('Deszczowe miasto', [{ img: bgCity('#0a0d12', '#7fb8ff', 22), size: '100% 50%' }], 'linear-gradient(180deg,#0c1015,#1e2832 80%,#2f3d4c)', { fx: 'rain', fxC: '#9cc7ff' }),
+    bgSc('Zamek w nocy', [{ img: bgCastle('#05060d'), size: '100% 38%' }, { img: moon(20, 24, 3.5), size: '100% 100%', pos: '0 0', rep: 'no-repeat' }], 'linear-gradient(180deg,#04051a,#141a4a 80%,#3a2a6a)', { fx: 'stars', fxC: '#ffffff' }),
+    bgSc('Wydmy', [{ img: bgRidge([80, 60, 90, 70, 100, 80, 95, 85, 90], '#c98a3d'), size: '100% 36%' }, { img: bgRidge([130, 110, 140, 120, 135, 115, 140, 125, 135], '#8f5a22'), size: '100% 26%' }], 'linear-gradient(180deg,#e0864a,#f2b266 55%,#ffe3a8)'),
+    bgSc('Wulkan', [{ img: bgRidge([180, 150, 110, 60, 30, 20, 40, 90, 140, 170, 190], '#120505'), size: '100% 70%' }, { img: 'radial-gradient(ellipse 22% 14% at 50% 66%,#ffb347aa,#ff5a1a55 50%,transparent)', size: '100% 100%', pos: '0 0' }], 'linear-gradient(180deg,#120303,#5a1008 60%,#d4501a)', { fx: 'embers', fxC: '#ff8a3a' }),
+    bgSc('Lawa', [{ img: bgCracks('#ff7a1a'), size: '100% 100%', pos: '0 0' }, { img: bgCracks('#ffd27a'), size: '100% 100%', pos: '0 0' }], 'radial-gradient(circle at 50% 50%,#2a0a05,#0a0201 80%)', { fx: 'embers', fxC: '#ff7a1a' }),
+    bgSc('Podwodne światło', [{ img: bgWaves('#04334f', '#021f33'), size: '100% 30%' }, { img: 'repeating-conic-gradient(from 168deg at 50% -12%,#ffffff00 0 4deg,#aef0ff1c 4deg 6deg,#ffffff00 6deg 11deg)', size: '100% 100%', pos: '0 0' }], 'linear-gradient(180deg,#0a6a9a,#033a60 55%,#011a30)', { fx: 'bubbles', fxC: '#bfe8ff' }),
+    bgSc('Zorza nad śniegiem', [{ img: bgRidge([120, 100, 130, 110, 125, 105, 130, 115, 120], '#e8f2ff'), size: '100% 22%' }, { img: bgPines('#02101a', 18), size: '100% 26%' }], 'linear-gradient(180deg,#02060f,#0a2a3a 70%,#14485a)', { fx: 'aurora', fxC: '' }),
+    bgSc('Mgławica', [{ img: 'radial-gradient(ellipse 40% 35% at 25% 30%,#ff2a9a66,transparent 70%),radial-gradient(ellipse 45% 40% at 75% 65%,#00c8ff55,transparent 70%),radial-gradient(ellipse 35% 30% at 55% 20%,#8a5cff66,transparent 70%)', size: '100% 100%', pos: '0 0' }], '#05010f', { fx: 'stars', fxC: '#ffffff' }),
+    bgSc('Galaktyka', [{ img: 'radial-gradient(ellipse 70% 12% at 50% 50%,#ffffff55,#a98bff44 35%,transparent 75%),radial-gradient(ellipse 28% 6% at 50% 50%,#fff3c8aa,transparent 80%)', size: '100% 100%', pos: '0 0' }], 'radial-gradient(circle at 50% 50%,#10082a,#02010a 85%)', { fx: 'stars', fxC: '#cfd8ff' }),
+    bgSc('Czerwona planeta', [{ img: 'radial-gradient(circle at 78% 30%,#ff9a5a 0,#c0401a 5%,#5a1408 7%,#5a140855 8%,transparent 13%)', size: '100% 100%', pos: '0 0' }], 'linear-gradient(160deg,#04010a,#150826 70%,#2a0a1a)', { fx: 'stars', fxC: '#ffffff' }),
+    bgSc('Synthwave', [{ img: bgGrid('#ff2a9a'), size: '100% 42%' }, { img: 'radial-gradient(circle at 50% 60%,#ffe14a 0,#ff6a3a 9%,#ff2a9a 13%,transparent 14%)', size: '100% 100%', pos: '0 0' }], 'linear-gradient(180deg,#0e0028,#3a0a6a 45%,#ff2a9a 59%,#12002b 59.2%)'),
+    ['Hex tech', `url("data:image/svg+xml,${encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' width='56' height='97'><g fill='none' stroke='#2ab8ff' stroke-opacity='.28' stroke-width='1.5'><path d='M28,2 L54,17 L54,47 L28,62 L2,47 L2,17 Z'/><path d='M28,62 L28,95 M2,47 L-4,50 M54,47 L60,50'/></g></svg>")}"),linear-gradient(#050d1a,#0a2036)`, '56px 97px,100% 100%', { pos: '0 0,0 0', rep: 'repeat,no-repeat' }],
+    ['Szachownica', 'repeating-conic-gradient(#14141c 0 25%,#20202c 0 50%)', '56px 56px'],
+    ['Romby', `url("data:image/svg+xml,${encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' width='40' height='64'><path d='M20,0 L40,32 L20,64 L0,32 Z' fill='#ffffff08' stroke='#ffffff14'/></svg>")}"),linear-gradient(160deg,#2a0a3a,#0a1a4a)`, '40px 64px,100% 100%', { pos: '0 0,0 0', rep: 'repeat,no-repeat' }],
+    ['Łuski smoka', `url("data:image/svg+xml,${encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' width='48' height='32'><g fill='none' stroke='#6aff9a' stroke-opacity='.22' stroke-width='1.5'><path d='M0,16 A24,16 0 0 0 48,16 M-24,0 A24,16 0 0 0 24,0 M24,0 A24,16 0 0 0 72,0'/></g></svg>")}"),linear-gradient(180deg,#04170f,#0d3a24)`, '48px 32px,100% 100%', { pos: '0 0,0 0', rep: 'repeat,no-repeat' }],
+    ['Cegły (loch)', `url("data:image/svg+xml,${encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' width='96' height='48'><g fill='none' stroke='#00000066' stroke-width='3'><path d='M0,0 H96 M0,24 H96 M0,48 H96 M48,0 V24 M0,24 V48 M96,24 V48'/></g></svg>")}"),linear-gradient(160deg,#3a3a44,#24242c)`, '96px 48px,100% 100%', { pos: '0 0,0 0', rep: 'repeat,no-repeat' }],
+    ['Deski', 'repeating-linear-gradient(90deg,#3b2616 0 46px,#1c1008 46px 48px),linear-gradient(#2e1c10,#2e1c10)', '100% 100%,100% 100%'],
+    ['Pergamin', 'radial-gradient(ellipse at center,#efe0b4,#c9a766 75%,#8a6a34)'],
+    bgSc('Jesień', [{ img: bgPines('#3a1a05', 16), size: '100% 34%' }], 'linear-gradient(180deg,#3a1f0a,#b8601c 65%,#f0a64a)', { fx: 'embers', fxC: '#ffb347' }),
+    bgSc('Łąka', [{ img: bgRidge([100, 70, 110, 80, 105, 75, 115, 85, 100], '#4aa83a'), size: '100% 32%' }, { img: bgRidge([140, 120, 150, 125, 145, 125, 150, 130, 140], '#2f7d2a'), size: '100% 22%' }], 'linear-gradient(180deg,#5db4ff,#bfe8ff 70%,#eaffd9)'),
+    bgSc('Jaskinia kryształów', [{ img: bgCrystals('#4dd0e1', '#b388ff'), size: '100% 34%' }], 'radial-gradient(ellipse at 50% 100%,#0a4a5a,#061a24 60%,#02080c)', { fx: 'fireflies', fxC: '#7fe9ff' }),
+    ['Pastelowy', 'linear-gradient(120deg,#ffd1dc,#c1e1ff 50%,#d5ffd1)'],
+    ['Aksamit', 'radial-gradient(circle at 50% 30%,#6a0a2a,#2a0212 70%,#0e0106)'],
+    ['Szmaragd', 'conic-gradient(from 210deg at 50% 120%,#021a10,#0a5a3a,#021a10 40%,#04281a)'],
+    ['Zmrok', 'linear-gradient(180deg,#0a0a1a,#1f2a5a 40%,#8a5a7a 80%,#e8a87c)'],
+    ['Czarna dziura', 'radial-gradient(circle at 50% 50%,#000 0,#000 6%,#ffb34766 7%,#ff4a1a22 14%,transparent 30%),linear-gradient(#020208,#020208)']
   ];
   const BG_FX = [['none', 'Brak'], ['stars', 'Migające gwiazdy'], ['snow', 'Śnieg'], ['rain', 'Deszcz'], ['embers', 'Unoszący się żar'], ['fireflies', 'Świetliki'], ['bubbles', 'Bąbelki'], ['meteors', 'Spadające gwiazdy'], ['aurora', 'Zorza polarna'], ['flow', 'Płynący gradient'], ['shift', 'Zmiana barw']];
   const BG_FXC = { stars: '#ffffff', snow: '#ffffff', rain: '#9cc7ff', embers: '#ff8a3a', fireflies: '#d4ff6a', bubbles: '#bfe8ff', meteors: '#ffffff' };
@@ -3999,7 +4047,7 @@
       if (cfg.fx === 'flow') return `background:linear-gradient(135deg,${cfg.g1},${cfg.g2},${cfg.g1},${cfg.g2});background-size:400% 400%`;
       if (cfg.mode === 'color') return `background:${cfg.color}`;
       if (cfg.mode === 'gradient') return `background:linear-gradient(${Number(cfg.ang) || 0}deg,${cfg.g1},${cfg.g2})`;
-      const p = BG_PRESETS[cfg.preset] || BG_PRESETS[0]; return `background:${p[1]}` + (p[2] ? `;background-size:${p[2]}` : '');
+      const p = BG_PRESETS[cfg.preset] || BG_PRESETS[0]; return bgStyle(p);
     };
     const sp = () => Math.max(0.1, (Number(cfg.fxS) || 50) / 50);
     const fxColor = () => cfg.fxC || BG_FXC[cfg.fx] || '#ffffff';
@@ -4055,12 +4103,12 @@
       r.addEventListener('input', () => { cfg[key] = Number(r.value); show(); save(); }); show();
       return el('div', { style: 'display:flex;align-items:center;gap:6px;margin:3px 0' }, el('span', { textContent: label, style: 'min-width:92px' }), r, val);
     };
-    const grid = el('div', { style: 'display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin:4px 0' });
+    const grid = el('div', { style: 'display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin:4px 0;max-height:300px;overflow-y:auto;padding:2px' });
     const marks = [];
     const paintMarks = () => marks.forEach((m, i) => { m.style.outline = cfg.mode === 'preset' && cfg.preset === i ? '2px solid #ffd54a' : '1px solid #fff4'; });
     BG_PRESETS.forEach((p, i) => {
-      const b = el('div', { title: p[0], style: `height:38px;border-radius:4px;cursor:pointer;position:relative;background:${p[1]};${p[2] ? 'background-size:' + p[2] + ';' : ''}` }, el('span', { textContent: p[0], style: 'position:absolute;left:0;right:0;bottom:1px;text-align:center;font-size:10px;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000' }));
-      b.addEventListener('click', () => { cfg.mode = 'preset'; cfg.preset = i; paintMarks(); save(); });
+      const b = el('div', { title: p[0], style: `height:38px;border-radius:4px;cursor:pointer;position:relative;${bgStyle(p)}` }, el('span', { textContent: p[0], style: 'position:absolute;left:0;right:0;bottom:1px;text-align:center;font-size:10px;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000' }));
+      b.addEventListener('click', () => { cfg.mode = 'preset'; cfg.preset = i; const x = p[3]; if (x && x.fx) { cfg.fxC = x.fxC || ''; cfg.fx = x.fx; try { fxSel.value = x.fx; fxSel.dispatchEvent(new Event('change')); } catch (e) { /* */ } } paintMarks(); save(); });
       marks.push(b); grid.append(b);
     });
     paintMarks();
@@ -7864,7 +7912,7 @@
         settings: () => ifSetWin.toggle(),
         isOn: () => ifEnabled,
         setOn: v => { ifEnabled = v; try { lsSet(IF_ON_KEY, v ? '1' : '0'); } catch (e) {} if (ifView.apply) ifView.apply(); if (!v) ifSetWin.setOpen(false); } },
-      { id: 'bg', icon: '🌄', title: 'Zmieniacz tła', desc: 'Własne tło za grą: 28 gotowych gradientów i wzorów, własny gradient lub kolor oraz efekty w tle (gwiazdy, śnieg, deszcz, żar, świetliki, bąbelki, spadające gwiazdy, zorza, płynący gradient), z przyciemnieniem i winietą.', view: el('div'), action: () => { if (bgEnabled) bgSetWin.toggle(); },
+      { id: 'bg', icon: '🌄', title: 'Zmieniacz tła', desc: 'Własne tło za grą: ponad 60 gotowych teł (gradienty, wzory i sceny z sylwetkami) i wzorów, własny gradient lub kolor oraz efekty w tle (gwiazdy, śnieg, deszcz, żar, świetliki, bąbelki, spadające gwiazdy, zorza, płynący gradient), z przyciemnieniem i winietą.', view: el('div'), action: () => { if (bgEnabled) bgSetWin.toggle(); },
         settings: () => bgSetWin.toggle(),
         isOn: () => bgEnabled,
         setOn: v => { bgEnabled = v; try { lsSet(BG_ON_KEY, v ? '1' : '0'); } catch (e) {} if (bgView.apply) bgView.apply(); if (!v) bgSetWin.setOpen(false); } },
@@ -8202,7 +8250,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.193.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.194.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
