@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.200.1
+// @version      2.201.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -40,7 +40,7 @@
   const GI_GPFX = ['gi_drops_v2_', 'gi_ks_v1_', 'gi_kc_s_v1_'];
   // Wspólne ustawienia wizualne: dla wybranych dodatków klucze zapisują się bez sufiksu postaci (te same na wszystkich postaciach).
   const SHARE_KEY = 'gi_share_v1'; GI_GLOBAL.add(SHARE_KEY);
-  const SHARE_MAP = { flame: ['gi_flame_on_v1', 'gi_flame_cfg_v1'], haura: ['gi_haura_on_v1', 'gi_haura_cfg_v1'], legend: ['gi_lg_on_v1', 'gi_lg_cfg_v1'], nicks: ['gi_nk_on_v1', 'gi_nk_cfg_v1'], itemfr: ['gi_if_on_v1', 'gi_if_cfg_v1'], bg: ['gi_bg_on_v1', 'gi_bg_cfg_v1'], dmg: ['gi_dmg_on_v1', 'gi_dmg_cfg_v1'], aura: ['gi_aura_on_v1', 'gi_aura_cfg_v1'], gt: ['gi_gt_on_v1', 'gi_gt_cfg_v1'], e2border: ['gi_e2b_on_v1', 'gi_e2b_cfg_v1'], grouphl: ['gi_gh_on_v1', 'gi_gh_cfg_v1'], mapbright: ['gi_mb_on_v1', 'gi_mb_cfg_v1'] };
+  const SHARE_MAP = { flame: ['gi_flame_on_v1', 'gi_flame_cfg_v1'], haura: ['gi_haura_on_v1', 'gi_haura_cfg_v1'], legend: ['gi_lg_on_v1', 'gi_lg_cfg_v1'], gamefont: ['gi_gf_on_v1', 'gi_gf_cfg_v1'], nicks: ['gi_nk_on_v1', 'gi_nk_cfg_v1'], itemfr: ['gi_if_on_v1', 'gi_if_cfg_v1'], bg: ['gi_bg_on_v1', 'gi_bg_cfg_v1'], dmg: ['gi_dmg_on_v1', 'gi_dmg_cfg_v1'], aura: ['gi_aura_on_v1', 'gi_aura_cfg_v1'], gt: ['gi_gt_on_v1', 'gi_gt_cfg_v1'], e2border: ['gi_e2b_on_v1', 'gi_e2b_cfg_v1'], grouphl: ['gi_gh_on_v1', 'gi_gh_cfg_v1'], mapbright: ['gi_mb_on_v1', 'gi_mb_cfg_v1'] };
   const SHARE_KEYS = {}; Object.keys(SHARE_MAP).forEach(id => SHARE_MAP[id].forEach(k => { SHARE_KEYS[k] = id; }));
   let SHARE_CFG = null;
   const shareCfg = () => { if (!SHARE_CFG) { try { SHARE_CFG = JSON.parse(window.localStorage.getItem(SHARE_KEY) || 'null') || {}; } catch (e) { SHARE_CFG = {}; } if (!SHARE_CFG.ids) SHARE_CFG.ids = {}; } return SHARE_CFG; };
@@ -7172,6 +7172,59 @@
     return root;
   }
 
+  const GF_WEB = ['Cinzel', 'MedievalSharp', 'Almendra', 'Philosopher', 'Oswald', 'Raleway', 'Quicksand', 'Exo 2', 'Orbitron', 'Press Start 2P', 'Caveat', 'Bitter', 'Rubik', 'Fira Sans', 'Noto Sans'];
+  // ===== Czcionka gry =====
+  const GF_ON_KEY = 'gi_gf_on_v1', GF_CFG_KEY = 'gi_gf_cfg_v1';
+  let gfEnabled = (() => { try { return lsGet(GF_ON_KEY) === '1'; } catch (e) { return false; } })();
+  function buildGameFontView() {
+    const cfg = Object.assign({ font: '', bold: false, outline: false, ls: 0, ui: true, tips: true, addons: false, chat: false }, readLS(GF_CFG_KEY, {}));
+    const save = () => { writeLS(GF_CFG_KEY, cfg); apply(); };
+    const style = document.createElement('style'); style.id = 'gi-gf-css'; document.head.append(style);
+    const isWeb = f => CH_FONTS.web.includes(f) || GF_WEB.includes(f);
+    const loadWeb = f => { if (!isWeb(f)) return; const id = 'gi-gf-font-' + f.replace(/\W+/g, ''); if (document.getElementById(id)) return; const l = document.createElement('link'); l.id = id; l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=' + encodeURIComponent(f).replace(/%20/g, '+') + ':wght@400;700&display=swap&subset=latin-ext'; document.head.append(l); };
+    const NOT = ':not(canvas):not(img):not(svg):not(i):not([class*="icon"]):not([class*="Icon"])';
+    const css = () => {
+      if (!gfEnabled || !(cfg.font || cfg.bold || cfg.outline || cfg.ls)) return '';
+      const f = [];
+      if (cfg.font) f.push(`font-family:"${cfg.font.replace(/["';{}\\]/g, '')}",sans-serif !important`);
+      if (cfg.bold) f.push('font-weight:bold !important');
+      if (cfg.ls) f.push(`letter-spacing:${cfg.ls / 10}px !important`);
+      if (cfg.outline) f.push('text-shadow:1px 0 #000,-1px 0 #000,0 1px #000,0 -1px #000 !important');
+      const sel = [];
+      if (cfg.ui) sel.push(`html .interface-layer ${NOT}`, `html .interface-layer`);
+      if (cfg.tips) sel.push(`html .tip-layer ${NOT}`, `html .tip-layer`);
+      if (cfg.addons) sel.push(`html .gi-float ${NOT}`, `html #gi-panel ${NOT}`);
+      if (cfg.chat) sel.push(`html .new-chat-window ${NOT}`);
+      return sel.length ? `${sel.join(',')}{${f.join(';')}}` : '';
+    };
+    function apply() { if (gfEnabled && cfg.font) loadWeb(cfg.font); style.textContent = css(); updPrev(); }
+    const fontSel = isolate(el('select', {}));
+    fontSel.append(el('option', { value: '', textContent: 'Domyślna (z gry)' }));
+    const g1 = el('optgroup', { label: 'Systemowe' }), g2 = el('optgroup', { label: 'Z internetu (Google Fonts, ładują się po wyborze)' });
+    CH_FONTS.sys.forEach(f => g1.append(el('option', { value: f, textContent: f }))); [...CH_FONTS.web, ...GF_WEB].forEach(f => g2.append(el('option', { value: f, textContent: f })));
+    fontSel.append(g1, g2);
+    const known = [...CH_FONTS.sys, ...CH_FONTS.web, ...GF_WEB];
+    fontSel.value = known.includes(cfg.font) ? cfg.font : '';
+    const fontIn = isolate(el('input', { type: 'text', placeholder: 'lub wpisz własną nazwę czcionki', value: known.includes(cfg.font) ? '' : cfg.font })); fontIn.style.cssText = 'width:100%;box-sizing:border-box;margin:3px 0';
+    fontSel.addEventListener('change', () => { cfg.font = fontSel.value; fontIn.value = ''; save(); });
+    fontIn.addEventListener('change', () => { if (fontIn.value.trim()) { cfg.font = fontIn.value.trim(); fontSel.value = ''; } save(); });
+    const prev = el('div', { style: 'margin:6px 0;padding:6px;background:#0008;border:1px solid #fff3;border-radius:4px' }, 'Podgląd: Smocza Jaskinia — poziom 245, ątęśćżźółń 0123456789');
+    function updPrev() { prev.style.fontFamily = cfg.font ? `"${cfg.font.replace(/["';{}\\]/g, '')}",sans-serif` : ''; prev.style.fontWeight = cfg.bold ? 'bold' : ''; prev.style.letterSpacing = cfg.ls ? cfg.ls / 10 + 'px' : ''; prev.style.textShadow = cfg.outline ? '1px 0 #000,-1px 0 #000,0 1px #000,0 -1px #000' : ''; }
+    const mkC = (key, label) => { const c = isolate(el('input', { type: 'checkbox', checked: !!cfg[key] })); c.addEventListener('change', () => { cfg[key] = c.checked; save(); }); return el('label', { style: 'display:block;cursor:pointer;margin:2px 0' }, c, ' ' + label); };
+    const ls = isolate(el('input', { type: 'range', min: -5, max: 20, step: 1, value: cfg.ls, style: 'flex:1' })), lsV = el('span', { style: 'min-width:46px;text-align:right;color:#aaa' });
+    const showLs = () => { lsV.textContent = cfg.ls ? (cfg.ls / 10) + ' px' : 'z gry'; }; ls.addEventListener('input', () => { cfg.ls = Number(ls.value); showLs(); save(); }); showLs();
+    const root = el('div');
+    root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' },
+      el('div', { style: 'color:#90a4ae;font-size:11px;margin-bottom:4px' }, 'Zmienia czcionkę napisów w oknach gry, podpowiedziach i (opcjonalnie) w naszych dodatkach i na czacie. Napisy rysowane bezpośrednio na mapie (np. nicki graczy) są częścią obrazu gry i się nie zmieniają.'),
+      el('div', {}, 'Czcionka: ', fontSel), fontIn, prev,
+      mkC('ui', 'Okna i interfejs gry'), mkC('tips', 'Podpowiedzi (przedmioty, umiejętności)'), mkC('chat', 'Czat (nadpisuje się ustawieniami „Zmieniacza czatu”, jeśli jest włączony)'), mkC('addons', 'Okna naszych dodatków'),
+      mkC('bold', 'Pogrubienie'), mkC('outline', 'Czarny obrys liter (lepsza czytelność)'),
+      el('div', { style: 'display:flex;align-items:center;gap:6px;margin:4px 0' }, el('span', { style: 'min-width:92px' }, 'Odstęp liter'), ls, lsV));
+    root.test = () => apply(); root.apply = apply; root.stop = () => apply();
+    apply();
+    return root;
+  }
+
   const DM_ON_KEY = 'gi_dmg_on_v1', DM_CFG_KEY = 'gi_dmg_cfg_v1';
   let dmEnabled = (() => { try { return lsGet(DM_ON_KEY) === '1'; } catch (e) { return false; } })();
   const DM_KINDS = [['dmg', 'Obrażenia', '#ffffff'], ['crit', 'Krytyki', '#ffd54f'], ['dot', 'Krwawienie i rany', '#ef5350'], ['heal', 'Leczenie / regeneracja', '#69f0ae'], ['bonus', 'Siła uderzenia i bonusy', '#ff9800'], ['block', 'Osłona i unik', '#90caf9'], ['combo', 'Kombinacje', '#ce93d8']];
@@ -7872,6 +7925,8 @@
     const gtSetWin = mkSetWin('gi-gt-set', 'Ustawienia – Motyw gry', 'gi_win_gtset_v1', gtView.settingsBox || el('div'), 360);
     const auraSetWin = mkSetWin('gi-aura-set', 'Ustawienia – Aura ekwipunku', 'gi_win_auraset_v1', auraView.settingsBox || el('div'), 340);
     const haSetWin = mkSetWin('gi-ha-set', 'Ustawienia – Aura postaci', 'gi_win_haset_v1', haView.settingsBox || el('div'), 340);
+    const gfView = safeView('Czcionka gry', buildGameFontView);
+    const gfSetWin = mkSetWin('gi-gf-set', 'Ustawienia – Czcionka gry', 'gi_win_gfset_v1', gfView.settingsBox || el('div'), 340);
     const chSetWin = mkSetWin('gi-ch-set', 'Ustawienia – Zmieniacz czatu', 'gi_win_chset_v1', chView.settingsBox || el('div'), 340);
     const pcView = safeView('Postacie gracza', buildPlayerCharsView);
     const pcSetWin = mkSetWin('gi-pc-set', 'Ustawienia – Postacie gracza', 'gi_win_pcset_v1', pcView.settingsBox || el('div'), 330);
@@ -8065,7 +8120,11 @@
         setOn: v => { ufEnabled = v; try { lsSet(UF_ON_KEY, v ? '1' : '0'); } catch (e) {} if (v) ufWin.setOpen(true); else { ufWin.setOpen(false); ufSetWin.setOpen(false); } } },
       { id: 'shortcuts', icon: '📌', title: 'Skróty do ustawień', view: el('div'), action: () => { if (scEnabled) scWin.toggle(); }, desc: 'Mały panel z wybranymi przez ciebie dodatkami. Przypinasz je przyciskiem 📌 na kafelku w panelu; z mini panelu jednym kliknięciem otwierasz ustawienia dodatku albo go włączasz/wyłączasz.',
         isOn: () => scEnabled,
-        setOn: v => { scEnabled = v; try { lsSet(SC_ON_KEY, v ? '1' : '0'); } catch (e) {} if (v) { scWin.setOpen(true); SC.render(); } else scWin.setOpen(false); } }
+        setOn: v => { scEnabled = v; try { lsSet(SC_ON_KEY, v ? '1' : '0'); } catch (e) {} if (v) { scWin.setOpen(true); SC.render(); } else scWin.setOpen(false); } },
+      { id: 'gamefont', icon: '🔤', title: 'Czcionka gry', view: el('div'), action: () => { if (gfEnabled) gfSetWin.toggle(); }, desc: 'Zmienia czcionkę napisów w całej grze: okna, interfejs, podpowiedzi, opcjonalnie czat i nasze dodatki. Czcionki systemowe i z internetu (z polskimi znakami), pogrubienie, obrys liter i odstęp liter.',
+        settings: () => gfSetWin.toggle(),
+        isOn: () => gfEnabled,
+        setOn: v => { gfEnabled = v; try { lsSet(GF_ON_KEY, v ? '1' : '0'); } catch (e) {} if (gfView.apply) gfView.apply(); if (v) gfSetWin.setOpen(true, true); else gfSetWin.setOpen(false); } }
     ];
 
     const WIN_KEY = 'gi_win_v1';
@@ -8107,7 +8166,7 @@
       const FK = 'gi_menu_f_v1', fcfg = Object.assign({ mode: 'all', q: '' }, readLS(FK, {}));
       const norm = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l');
       const CATS = [['all', 'Wszystkie'], ['look', '🎨 Wygląd'], ['info', '📊 Informacje'], ['tools', '🧰 Narzędzia']];
-      const LOOK = 'grafiki flame haura chat legend nicks itemfr bg aura gt e2border grouphl mapbright dmg'.split(' '), TOOLS = 'booster shortcuts quickparty relog search pmap herohunt radar'.split(' ');
+      const LOOK = 'grafiki gamefont flame haura chat legend nicks itemfr bg aura gt e2border grouphl mapbright dmg'.split(' '), TOOLS = 'booster shortcuts quickparty relog search pmap herohunt radar'.split(' ');
       const catOf = id => LOOK.includes(id) ? 'look' : TOOLS.includes(id) ? 'tools' : 'info';
       const chips = el('div', { style: 'display:flex;gap:4px;flex-wrap:wrap;width:100%' });
       const qIn = isolate(el('input', { type: 'text', placeholder: '🔍 Szukaj dodatku…', value: fcfg.q, style: 'flex:1;min-width:120px;padding:4px 6px;box-sizing:border-box' }));
@@ -8347,7 +8406,7 @@
       if (panel.style.display === 'block' && typeof win.x === 'number') placePanel(win.x, win.y);
     });
 
-    document.body.append(btn, panel, imgSetWin.el, respWin.el, dropsWin.el, relogWin.el, respSetWin.el, dropsSetWin.el, relogSetWin.el, auraSetWin.el, haSetWin.el, chSetWin.el, lgSetWin.el, upSetWin.el, nkSetWin.el, kcWin.el, kcSetWin.el, rdWin.el, rdSetWin.el, qtWin.el, qtSetWin.el, ltSetWin.el, srWin.el, waWin.el, waSetWin.el, pmWin.el, pmSetWin.el, qpWin.el, qpSetWin.el, hhWin.el, hhSetWin.el, scWin.el, ufWin.el, ufSetWin.el, srSetWin.el, xpWin.el, xpSetWin.el, e2SetWin.el, ghSetWin.el, mbSetWin.el, boSetWin.el, ksWin.el, ksSetWin.el, pcSetWin.el, ifSetWin.el, bgSetWin.el, dmSetWin.el, flameSetWin.el, gtSetWin.el);
+    document.body.append(btn, panel, imgSetWin.el, respWin.el, dropsWin.el, relogWin.el, respSetWin.el, dropsSetWin.el, relogSetWin.el, auraSetWin.el, haSetWin.el, chSetWin.el, lgSetWin.el, upSetWin.el, nkSetWin.el, kcWin.el, kcSetWin.el, rdWin.el, rdSetWin.el, qtWin.el, qtSetWin.el, ltSetWin.el, srWin.el, waWin.el, waSetWin.el, pmWin.el, pmSetWin.el, qpWin.el, qpSetWin.el, hhWin.el, hhSetWin.el, gfSetWin.el, scWin.el, ufWin.el, ufSetWin.el, srSetWin.el, xpWin.el, xpSetWin.el, e2SetWin.el, ghSetWin.el, mbSetWin.el, boSetWin.el, ksWin.el, ksSetWin.el, pcSetWin.el, ifSetWin.el, bgSetWin.el, dmSetWin.el, flameSetWin.el, gtSetWin.el);
     respWin.restore();
     if (rdEnabled) rdWin.restore();
     if (qtEnabled) qtWin.restore();
@@ -8394,7 +8453,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.200.1' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.201.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
