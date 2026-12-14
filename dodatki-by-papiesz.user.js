@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.190.4
+// @version      2.191.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -5836,7 +5836,7 @@
   }
 
   function buildKillCounterView() {
-    const cfg = Object.assign({ gold: true, exp: true, drops: true, mobs: true, chart: true, radius: 7 }, readLS(KC_CFG_KEY, {}));
+    const cfg = Object.assign({ gold: true, exp: true, drops: true, mobs: true, chart: true, farm: true, radius: 7 }, readLS(KC_CFG_KEY, {}));
     const saveCfg = () => writeLS(KC_CFG_KEY, cfg);
     const fmtN = n => { n = Math.round(Number(n) || 0); return n >= 1e9 ? (n / 1e9).toFixed(2) + ' mld' : n >= 1e6 ? (n / 1e6).toFixed(2) + 'M' : n >= 1e4 ? (n / 1e3).toFixed(1) + 'k' : String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' '); };
     const fmtT = s => { s = Math.max(0, Math.floor(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ':' : '') + String(m).padStart(2, '0') + ':' + String(x).padStart(2, '0'); };
@@ -5854,9 +5854,14 @@
     const tagOf = d => { const wt = Number(d.wt) || 0; if (wt <= 0) return 'n'; const c = catByWt(wt); return TAG_BY_CAT[c] || 'n'; };
     const isMob = d => d && d.nick && (d.type === 2 || d.type === 3 || Number(d.wt) >= 1 || d.grp);
     const npcsNow = () => { const raw = safe(() => W.Engine.npcs.check(), null); if (!raw) return null; const m = new Map(); Object.entries(raw).forEach(([k, n]) => { const d = (n && n.d) ? n.d : n; if (isMob(d) && typeof d.x === 'number') m.set(k, { nick: d.nick, lvl: d.lvl || 0, wt: d.wt || 0, x: d.x, y: d.y, tag: tagOf(d) }); }); return m; };
+    let killBatch = { t: 0, names: [] }; const pendEq = [];
+    const EQ_CL = d => { const c = Number(d && d.cl); return c >= 1 && c <= 14; };   // klasy 1–14: bronie, zbroje, hełmy, buty, rękawice, pierścienie, naszyjniki, tarcze
     const addKill = (n, now) => {
       if (S.pauseAt) return; S.kills++; S.day.kills++; S.by[n.tag] = (S.by[n.tag] || 0) + 1;
       const mk = n.nick; const r = S.mobs[mk] || (S.mobs[mk] = { k: 0, lvl: n.lvl, tag: n.tag }); r.k++; r.lvl = n.lvl || r.lvl;
+      // czas farmienia tego potwora: przerwy do 90 s między kolejnymi zabiciami liczą się jako aktywne farmienie
+      if (r.lt && now - r.lt <= 90000) r.sec = (r.sec || 0) + (now - r.lt) / 1000; r.lt = now;
+      if (now - killBatch.t > 1500) killBatch = { t: now, names: [] }; killBatch.t = now; killBatch.names.push(mk);
       const b = Math.floor(now / 60000); S.hist[b] = (S.hist[b] || 0) + 1; Object.keys(S.hist).forEach(k => { if (Number(k) < b - 70) delete S.hist[k]; });
     };
     const RARC = /(?:^|\s)t-(leg|her|uni)\w*/;
@@ -5869,7 +5874,7 @@
         let r = '';
         for (const c of [node, ...node.querySelectorAll('*')]) { const m = RARC.exec(String(c.className && c.className.baseVal != null ? c.className.baseVal : c.className || '') + ' ' + (c.getAttribute && c.getAttribute('data-item-type') || '')); if (m) { r = m[1]; break; } }
         if (!r) { const m = /rarity=(unique|heroic|legendary|upgraded)/.exec(String((d && d.stat) || '')); if (m) r = { unique: 'uni', heroic: 'her', legendary: 'leg', upgraded: 'upg' }[m[1]]; }
-        out.push({ id: String(id), r: r || 'n', name: String((d && d.name) || 'Przedmiot') });
+        out.push({ id: String(id), r: r || 'n', name: String((d && d.name) || 'Przedmiot'), eq: EQ_CL(d) });
       });
       return out;
     }
@@ -5896,7 +5901,13 @@
         if (typeof h.exp === 'number') { if (lastExp != null && lastLvl === h.lvl && h.exp > lastExp && now - lastFight < 25000 && cfg.exp && !S.pauseAt) { S.exp += h.exp - lastExp; S.day.exp += h.exp - lastExp; } lastExp = h.exp; lastLvl = h.lvl; }
       }
       const seen = new Set(S.seen); let nl = 0;
-      lootNow().forEach(x => { if (seen.has(x.id)) return; seen.add(x.id); S.seen.push(x.id); if (S.pauseAt) return; S.loot[x.r] = (S.loot[x.r] || 0) + 1; nl++; if (x.r !== 'n') S.drops.push({ n: x.name, r: x.r, t: now }); });
+      lootNow().forEach(x => { if (seen.has(x.id)) return; seen.add(x.id); S.seen.push(x.id); if (S.pauseAt) return; S.loot[x.r] = (S.loot[x.r] || 0) + 1; nl++; if (x.eq) { S.eq = (S.eq || 0) + 1; pendEq.push(now); } if (x.r !== 'n') S.drops.push({ n: x.name, r: x.r, t: now }); });
+      // przypisanie ubieralnych przedmiotów do zabitych potworów (po równo, jeśli w walce było kilka rodzajów)
+      while (pendEq.length && now - pendEq[0] > 60000) pendEq.shift();
+      if (killBatch.names.length && now - killBatch.t < 45000 && pendEq.length) {
+        const mine = pendEq.filter(t => t >= killBatch.t - 20000);
+        if (mine.length) { const sh = mine.length / killBatch.names.length; killBatch.names.forEach(nm => { const r = S.mobs[nm]; if (r) r.eq = (r.eq || 0) + sh; }); for (let i = pendEq.length - 1; i >= 0; i--) if (pendEq[i] >= killBatch.t - 20000) pendEq.splice(i, 1); }
+      }
       diagInfo = 'bohater ' + id + ', potwory na mapie: ' + prevNpcs.size + ', walka: ' + b + ', łupy: ' + nl;
       if (now - lastSave > 5000) { lastSave = now; save(); }
     }
@@ -5930,6 +5941,12 @@
       if (cfg.drops) { parts.push(el('h4', { textContent: 'Ostatnie wartościowe dropy' })); const dr = S.drops.slice(-6).reverse(); parts.push(...(dr.length ? dr.map(d => el('div', { className: 'kc-d', style: '--c:' + ((LR.find(x => x[0] === d.r) || [])[2] || '#ddd') }, el('span', { textContent: d.n }), el('span', { textContent: fmtT((Date.now() - d.t) / 1000) + ' temu' }))) : [el('div', { style: 'color:#78909c;font-size:11px', textContent: 'Brak – unikaty, heroiki i legendy pojawią się tutaj.' })])); }
       if (cfg.mobs) { parts.push(el('h4', { textContent: 'Najczęściej zabijani' })); const tm = Object.entries(S.mobs).sort((a, b) => b[1].k - a[1].k).slice(0, 5), mx = tm.length ? tm[0][1].k : 1; parts.push(...(tm.length ? tm.map(([nm, r]) => el('div', { className: 'kc-m', style: '--c:' + ((RK.find(x => x[0] === r.tag) || [])[2] || '#90a4ae') }, el('i', { style: 'width:' + Math.round(r.k / mx * 100) + '%' }), el('span', {}, el('span', { textContent: nm + (r.lvl ? ' (' + r.lvl + ')' : '') }), el('span', { textContent: String(r.k) })))) : [el('div', { style: 'color:#78909c;font-size:11px', textContent: 'Brak danych.' })])); }
       if (cfg.chart) { parts.push(el('h4', { textContent: 'Zabici na minutę (ostatnie 30 min)' })); let mxh = 1; const vals = []; for (let i = 29; i >= 0; i--) { const v = S.hist[nowM - i] || 0; vals.push(v); mxh = Math.max(mxh, v); } parts.push(el('div', { className: 'kc-ch' }, ...vals.map(v => { const i = el('i'); i.style.height = Math.round(v / mxh * 100) + '%'; i.title = v + ''; return i; }))); }
+      if (cfg.farm) {
+        parts.push(el('h4', { textContent: 'Gdzie najszybciej farmić ulepszenia (ubieralne / h)' }));
+        const rows = Object.entries(S.mobs).filter(([, r]) => r.k >= 8 && (r.sec || 0) >= 120).map(([nm, r]) => ({ nm, r, h: (r.sec || 0) / 3600, eqh: (r.eq || 0) / ((r.sec || 1) / 3600), per: (r.eq || 0) / r.k, kh: r.k / ((r.sec || 1) / 3600) })).sort((a, b) => b.eqh - a.eqh).slice(0, 7);
+        if (!rows.length) parts.push(el('div', { style: 'color:#78909c;font-size:10px', textContent: 'Za mało danych – farm co najmniej 8 zabić i 2 min przy jednym rodzaju potwora. Liczą się ubieralne przedmioty z okna łupów.' }));
+        else { const mx = rows[0].eqh || 1; parts.push(...rows.map(x => el('div', { className: 'kc-m', style: '--c:#66bb6a', title: 'zabitych: ' + x.r.k + ' · ubieralnych: ' + Math.round(x.r.eq || 0) + ' · czas farmienia: ' + fmtT((x.r.sec || 0)) }, el('i', { style: 'width:' + Math.max(4, Math.round(x.eqh / mx * 100)) + '%' }), el('span', {}, el('span', { textContent: x.nm + (x.r.lvl ? ' (' + x.r.lvl + ')' : '') }), el('span', { textContent: x.eqh.toFixed(1) + ' / h · ' + x.per.toFixed(2) + ' / zab. · ' + Math.round(x.kh) + ' zab./h' }))))); }
+      }
       const dy = S.day || {}; parts.push(el('div', { style: 'margin-top:6px;color:#78909c;font-size:10px', textContent: 'Dziś łącznie: ' + fmtN(dy.kills) + ' zabitych · ' + fmtN(dy.gold) + ' zł · ' + fmtN(dy.exp) + ' exp' }));
       parts.push(el('div', { className: 'kc-b' },
         el('button', { textContent: S.pauseAt ? '▶ Wznów' : '⏸ Pauza', onclick: () => { if (S.pauseAt) { S.pausedMs += Date.now() - S.pauseAt; S.pauseAt = 0; } else S.pauseAt = Date.now(); save(); render(); } }),
@@ -5943,7 +5960,7 @@
     const out = isolate(el('textarea', { readOnly: true, rows: 3, style: 'width:100%;box-sizing:border-box;font-size:10px;display:none' }));
     root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' },
       el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Zlicza przeciwników znikających z mapy po walce, przedmioty z okna łupów oraz przyrost złota i doświadczenia. Dane osobno dla każdej postaci.'),
-      mkC('gold', 'Licz złoto z walk'), mkC('exp', 'Licz doświadczenie z walk'), mkC('drops', 'Pokazuj ostatnie dropy'), mkC('mobs', 'Pokazuj najczęściej zabijanych'), mkC('chart', 'Pokazuj wykres zabić'),
+      mkC('gold', 'Licz złoto z walk'), mkC('exp', 'Licz doświadczenie z walk'), mkC('drops', 'Pokazuj ostatnie dropy'), mkC('mobs', 'Pokazuj najczęściej zabijanych'), mkC('chart', 'Pokazuj wykres zabić'), mkC('farm', 'Pokazuj ranking farmienia ulepszeń (ubieralne na godzinę wg potwora)'),
       el('div', { style: 'margin-top:6px' }, 'Zasięg zabić od postaci (pól): ', rad),
       el('button', { textContent: '🔍 Diagnoza', style: 'margin-top:8px', onclick: () => { out.value = diagInfo; out.style.display = 'block'; out.select(); } }), out);
     root.apply = () => { if (kcEnabled) render(); };
@@ -8044,7 +8061,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.190.4' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.191.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
