@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.190.0
+// @version      2.190.1
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -884,7 +884,7 @@
     const TAG_WT = { E: 5, E2: 25, E3: 35, H: 85, T: 100, K: 120 };
     let _gtrC = { t: -1e9, v: null };
     function readGameTimerRows() {
-      const nw = performance.now(); if (nw - _gtrC.t < 350) return _gtrC.v;
+      const nw = performance.now(); if (nw - _gtrC.t < 1200) return _gtrC.v;
       const v = readGameTimerRows0(); _gtrC = { t: performance.now(), v }; return v;
     }
     function readGameTimerRows0() {
@@ -6075,6 +6075,7 @@
       last = ts;
       try { draw(); } catch (e) { info = 'błąd: ' + e.message; }
     }
+    const RELC = new Map(), LBL = new Map();
     function draw() {
       const nowT = performance.now(); if (!dom.t || nowT - dom.t > 400 || !dom.box || !dom.box.isConnected) { const lay = document.querySelector('.game-layer'), gc0 = document.querySelector('#GAME_CANVAS') || (lay && lay.querySelector('canvas')); dom.t = nowT; dom.gc = gc0; dom.box = gc0 || lay; dom.party = null; }
       const gc = dom.gc, box = dom.box; ensure();
@@ -6100,13 +6101,27 @@
         const bx = sn.b, scb = r.width / (bx.cw || gw), px = r.left + bx.x * scb, py = r.top + bx.top * scb + 50 * sc;
         if (px < r.left - 40 || px > r.right + 40 || py < r.top - 10 || py > r.bottom + 60) return;
         const fi = cfg.fight && !o.own && playerFight(o, d), name = String(d.nick), lv = cfg.lvl && d.lvl ? ' ' + d.lvl + 'lv' : '', pk = String(d.prof || '').toLowerCase(), pn = NK_PROF[pk], pt = (cfg.prof && pn) ? ' ' + (cfg.profStyle === 'letter' ? '[' + pk.toUpperCase() + ']' : cfg.profStyle === 'full' ? '[' + pn[1] + ']' : '[' + pn[0] + ']') : '';
-        const y = py - 50 * sc - 4 + (Number(cfg.offY) || 0), w1 = ctx.measureText(name).width, wp = pt ? ctx.measureText(pt).width : 0, w2 = lv ? ctx.measureText(lv).width : 0, iw = fi ? Math.round(fs * 1.5) + 4 : 0, tw = iw + w1 + wp + w2, x0 = px - tw / 2 + iw;
-        if (cfg.bg) { ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(x0 - iw - 4, y - fs, tw + 8, fs + 4); }
-        if (fi) { const sf = Math.round(fs * 1.5); ctx.font = 'bold ' + sf + 'px Arial,"Segoe UI Symbol",sans-serif'; ctx.textAlign = 'left'; ctx.lineWidth = 4; ctx.strokeStyle = '#000'; ctx.lineJoin = 'round'; ctx.strokeText('⚔', x0 - iw, y + 2); ctx.fillStyle = '#ff2d2d'; ctx.fillText('⚔', x0 - iw, y + 2); ctx.font = 'bold ' + fs + 'px Arial,sans-serif'; }
-        ctx.textAlign = 'left'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.lineJoin = 'round';
-        ctx.strokeText(name, x0, y); const rl = o.own ? 'own' : relOf(o, d, hd); relSeen[rl] = (relSeen[rl] || 0) + 1; ctx.fillStyle = rl === 'own' ? cfg.cOwn : rl === 'enemy' ? cfg.cEnemy : rl === 'clan' ? cfg.cClan : rl === 'group' ? cfg.cGroup : rl === 'ally' ? cfg.cAlly : rl === 'friend' ? cfg.cFriend : cfg.col; ctx.fillText(name, x0, y);
-        if (pt) { ctx.strokeText(pt, x0 + w1, y); ctx.fillStyle = cfg.profCol ? pn[2] : cfg.lvlCol; ctx.fillText(pt, x0 + w1, y); }
-        if (lv) { ctx.strokeText(lv, x0 + w1 + wp, y); ctx.fillStyle = cfg.lvlCol; ctx.fillText(lv, x0 + w1 + wp, y); }
+        const y = py - 50 * sc - 4 + (Number(cfg.offY) || 0);
+        const ck = o.own ? 'own' : String(d.id != null ? d.id : o.id), cr = RELC.get(ck); let rl; if (cr && nowT - cr.t < 400) rl = cr.v; else { rl = o.own ? 'own' : relOf(o, d, hd); RELC.set(ck, { t: nowT, v: rl }); if (RELC.size > 400) RELC.clear(); }
+        relSeen[rl] = (relSeen[rl] || 0) + 1;
+        const fill = rl === 'own' ? cfg.cOwn : rl === 'enemy' ? cfg.cEnemy : rl === 'clan' ? cfg.cClan : rl === 'group' ? cfg.cGroup : rl === 'ally' ? cfg.cAlly : rl === 'friend' ? cfg.cFriend : cfg.col;
+        // gotowy obrazek etykiety z pamięci podręcznej (strokeText/measureText co klatkę były najdroższe)
+        const lk = [fs, name, pt, lv, fi ? 1 : 0, fill, cfg.bg ? 1 : 0, cfg.profCol && pn ? pn[2] : cfg.lvlCol, cfg.lvlCol].join('|');
+        let lb = LBL.get(lk);
+        if (!lb) {
+          const sf = Math.round(fs * 1.5), big = fi ? Math.max(fs, sf) : fs; ctx.font = 'bold ' + fs + 'px Arial,sans-serif';
+          const w1 = ctx.measureText(name).width, wp = pt ? ctx.measureText(pt).width : 0, w2 = lv ? ctx.measureText(lv).width : 0, iw = fi ? sf + 4 : 0, tw = iw + w1 + wp + w2, PAD = 8;
+          const c = document.createElement('canvas'); c.width = Math.ceil(tw) + PAD * 2 + 8; c.height = Math.ceil(big) + PAD * 2 + 6; const g = c.getContext('2d'), ox = PAD + 4, oy = PAD + Math.ceil(big);
+          g.textBaseline = 'alphabetic'; g.lineJoin = 'round';
+          if (cfg.bg) { g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(ox - 4, oy - fs, tw + 8, fs + 4); }
+          if (fi) { g.font = 'bold ' + sf + 'px Arial,"Segoe UI Symbol",sans-serif'; g.textAlign = 'left'; g.lineWidth = 4; g.strokeStyle = '#000'; g.strokeText('⚔', ox, oy + 2); g.fillStyle = '#ff2d2d'; g.fillText('⚔', ox, oy + 2); }
+          g.font = 'bold ' + fs + 'px Arial,sans-serif'; g.textAlign = 'left'; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.85)';
+          const x0 = ox + iw; g.strokeText(name, x0, oy); g.fillStyle = fill; g.fillText(name, x0, oy);
+          if (pt) { g.strokeText(pt, x0 + w1, oy); g.fillStyle = cfg.profCol && pn ? pn[2] : cfg.lvlCol; g.fillText(pt, x0 + w1, oy); }
+          if (lv) { g.strokeText(lv, x0 + w1 + wp, oy); g.fillStyle = cfg.lvlCol; g.fillText(lv, x0 + w1 + wp, oy); }
+          lb = { c, ox: ox + tw / 2, oy }; if (LBL.size > 500) LBL.clear(); LBL.set(lk, lb);
+        }
+        ctx.drawImage(lb.c, Math.round(px - lb.ox), Math.round(y - lb.oy));
         n++;
       });
       // nicki leżą na własnej warstwie, więc okna gry (zestawy, ekwipunek…) je nie zasłaniają – wycinam z nakładki obszary widocznych okien gry
@@ -8001,7 +8016,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.190.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.190.1' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
