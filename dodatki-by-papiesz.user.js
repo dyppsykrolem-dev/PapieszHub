@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.209.0
+// @version      2.209.1
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -7321,7 +7321,7 @@
         const lab = document.createElement('div');
         lab.style.cssText = 'position:absolute;left:-2px;top:-17px;background:#ffd54f;color:#222;font:10px sans-serif;padding:1px 5px;border-radius:3px;white-space:nowrap;pointer-events:none';
         const isC = custom.some(c => c.k === t.k);
-        const xb = document.createElement('div'); xb.textContent = '✖'; xb.title = 'Ukryj ten element w grze (przywrócisz go w ustawieniach)';
+        const xb = document.createElement('div'); xb.textContent = '✖'; xb.title = 'Ukryj ten element w grze. Jeśli w środku jest inny wybrany element, zostanie na miejscu (przywrócisz w ustawieniach)';
         xb.style.cssText = 'position:absolute;right:-2px;top:-17px;background:#e53935;color:#fff;font:11px sans-serif;padding:1px 6px;border-radius:3px;cursor:pointer;pointer-events:auto';
         xb.addEventListener('pointerdown', e => e.stopPropagation());
         xb.addEventListener('click', e => { e.stopPropagation(); removeT(t); });
@@ -7493,7 +7493,10 @@
       fr.readAsDataURL(blob);
     }
     function removeT(t) {
-      hid[t.k] = true; writeLS('gi_layout_hid_v1', hid);
+      // jeśli w środku jest inny widoczny element z listy (np. inner-wrapper w right-column), ukrywamy tylko sam ten element
+      let mode = 'all';
+      try { const me = document.querySelector(t.sel); if (me) mode = all().some(o => { if (o.k === t.k || hid[o.k] === true || hid[o.k] === 'all') return false; try { const n = document.querySelector(o.sel); return !!n && n !== me && me.contains(n); } catch (e) { return false; } }) ? 'self' : 'all'; } catch (e) { /* */ }
+      hid[t.k] = mode; writeLS('gi_layout_hid_v1', hid);
       if (selK === t.k) selK = null;
       renderList(); savePos(); if (edit) startEdit();
     }
@@ -9206,7 +9209,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.209.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.209.1' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
