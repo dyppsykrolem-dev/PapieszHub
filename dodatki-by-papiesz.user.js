@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.207.1
+// @version      2.208.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -6334,9 +6334,17 @@
   }
   const NK_PROF = { w: ['Woj', 'Wojownik', '#ff8a65'], m: ['Mag', 'Mag', '#82b1ff'], p: ['Pal', 'Paladyn', '#fff176'], t: ['Tro', 'Tropiciel', '#a5d6a7'], h: ['Łow', 'Łowca', '#80deea'], b: ['Tan', 'Tancerz ostrzy', '#ce93d8'] };
   function buildNicksView() {
-    const cfg = Object.assign({ prof: true, profStyle: 'short', profCol: true, size: 13, lvl: true, own: false, offY: 0, col: '#ffffff', lvlCol: '#ffd54f', bg: true, top: false, cClan: '#69f0ae', cEnemy: '#ff5252', cGroup: '#b554ff', cFriend: '#ffd740', cAlly: '#26c6da', cOwn: '#80d8ff', fight: true }, readLS(NK_CFG_KEY, {}));
+    const cfg = Object.assign({ prof: true, profStyle: 'short', profCol: true, size: 13, lvl: true, own: false, offY: 0, col: '#ffffff', lvlCol: '#ffd54f', bg: true, top: false, cClan: '#69f0ae', cEnemy: '#ff5252', cGroup: '#b554ff', cFriend: '#ffd740', cAlly: '#26c6da', cOwn: '#80d8ff', fight: true, clanOn: true, clanPos: 'after', clanStyle: 'br', cTag: '#9ad0ff', cTagRel: false, clanMax: 14 }, readLS(NK_CFG_KEY, {}));
     if (cfg.cGroup === '#40c4ff') cfg.cGroup = '#b554ff';   // migracja: grupa ma być fioletowa jak w grze
     const save = () => writeLS(NK_CFG_KEY, cfg);
+    // nazwa klanu gracza (gra podaje d.clan jako {id, name}); zwraca gotowy napis albo ''
+    const clanNm = d => {
+      const c = d && d.clan; let n = c && typeof c === 'object' ? (c.name || c.nick || '') : (typeof c === 'string' ? c : '');
+      n = String(n || '').trim(); if (!n) return '';
+      const mx = Math.max(3, Number(cfg.clanMax) || 14); if (n.length > mx) n = n.slice(0, mx - 1) + '…';
+      const br = { br: ['[', ']'], an: ['<', '>'], pa: ['(', ')'], no: ['', ''] }[cfg.clanStyle] || ['[', ']'], t = br[0] + n + br[1];
+      return cfg.clanPos === 'before' ? t + ' ' : ' ' + t;
+    };
     let cv = null, ctx = null, raf = 0, last = 0, info = '', relSeen = {}, sample = null; const dom = {};
     const relOf = playerRel;
     // Warstwa nicków: domyślnie tuż nad warstwą gry (pod oknami, minimapą i innymi dodatkami); opcja „na wierzchu” – nad wszystkim
@@ -6388,24 +6396,27 @@
         const bx = sn.b, scb = r.width / (bx.cw || gw), px = r.left + bx.x * scb, py = r.top + bx.top * scb + 50 * sc;
         if (px < r.left - 40 || px > r.right + 40 || py < r.top - 10 || py > r.bottom + 60) return;
         const fi = cfg.fight && !o.own && playerFight(o, d), name = String(d.nick), lv = cfg.lvl && d.lvl ? ' ' + d.lvl + 'lv' : '', pk = String(d.prof || '').toLowerCase(), pn = NK_PROF[pk], pt = (cfg.prof && pn) ? ' ' + (cfg.profStyle === 'letter' ? '[' + pk.toUpperCase() + ']' : cfg.profStyle === 'full' ? '[' + pn[1] + ']' : '[' + pn[0] + ']') : '';
+        const ct = cfg.clanOn ? clanNm(d) : '';
         const y = py - 50 * sc - 4 + (Number(cfg.offY) || 0);
         const ck = o.own ? 'own' : String(d.id != null ? d.id : o.id), cr = RELC.get(ck); let rl; if (cr && nowT - cr.t < 400) rl = cr.v; else { rl = o.own ? 'own' : relOf(o, d, hd); RELC.set(ck, { t: nowT, v: rl }); if (RELC.size > 400) RELC.clear(); }
         relSeen[rl] = (relSeen[rl] || 0) + 1;
         const fill = rl === 'own' ? cfg.cOwn : rl === 'enemy' ? cfg.cEnemy : rl === 'clan' ? cfg.cClan : rl === 'group' ? cfg.cGroup : rl === 'ally' ? cfg.cAlly : rl === 'friend' ? cfg.cFriend : cfg.col;
         // gotowy obrazek etykiety z pamięci podręcznej (strokeText/measureText co klatkę były najdroższe)
-        const lk = [fs, name, pt, lv, fi ? 1 : 0, fill, cfg.bg ? 1 : 0, cfg.profCol && pn ? pn[2] : cfg.lvlCol, cfg.lvlCol].join('|');
+        const lk = [fs, name, pt, lv, fi ? 1 : 0, ct, cfg.cTag, cfg.cTagRel ? 1 : 0, fill, cfg.bg ? 1 : 0, cfg.profCol && pn ? pn[2] : cfg.lvlCol, cfg.lvlCol].join('|');
         let lb = LBL.get(lk);
         if (!lb) {
           const sf = Math.round(fs * 1.5), big = fi ? Math.max(fs, sf) : fs; ctx.font = 'bold ' + fs + 'px Arial,sans-serif';
-          const w1 = ctx.measureText(name).width, wp = pt ? ctx.measureText(pt).width : 0, w2 = lv ? ctx.measureText(lv).width : 0, iw = fi ? sf + 4 : 0, tw = iw + w1 + wp + w2, PAD = 8;
+          const w1 = ctx.measureText(name).width, wp = pt ? ctx.measureText(pt).width : 0, w2 = lv ? ctx.measureText(lv).width : 0, wc = ct ? ctx.measureText(ct).width : 0, iw = fi ? sf + 4 : 0, tw = iw + w1 + wp + w2 + wc, PAD = 8;
           const c = document.createElement('canvas'); c.width = Math.ceil(tw) + PAD * 2 + 8; c.height = Math.ceil(big) + PAD * 2 + 6; const g = c.getContext('2d'), ox = PAD + 4, oy = PAD + Math.ceil(big);
           g.textBaseline = 'alphabetic'; g.lineJoin = 'round';
           if (cfg.bg) { g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(ox - 4, oy - fs, tw + 8, fs + 4); }
           if (fi) { g.font = 'bold ' + sf + 'px Arial,"Segoe UI Symbol",sans-serif'; g.textAlign = 'left'; g.lineWidth = 4; g.strokeStyle = '#000'; g.strokeText('⚔', ox, oy + 2); g.fillStyle = '#ff2d2d'; g.fillText('⚔', ox, oy + 2); }
           g.font = 'bold ' + fs + 'px Arial,sans-serif'; g.textAlign = 'left'; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.85)';
-          const x0 = ox + iw; g.strokeText(name, x0, oy); g.fillStyle = fill; g.fillText(name, x0, oy);
-          if (pt) { g.strokeText(pt, x0 + w1, oy); g.fillStyle = cfg.profCol && pn ? pn[2] : cfg.lvlCol; g.fillText(pt, x0 + w1, oy); }
-          if (lv) { g.strokeText(lv, x0 + w1 + wp, oy); g.fillStyle = cfg.lvlCol; g.fillText(lv, x0 + w1 + wp, oy); }
+          const x0 = ox + iw, cb = ct && cfg.clanPos === 'before', xn = x0 + (cb ? wc : 0);
+          g.strokeText(name, xn, oy); g.fillStyle = fill; g.fillText(name, xn, oy);
+          if (ct) { const cx = cb ? x0 : xn + w1 + wp + w2; g.strokeText(ct, cx, oy); g.fillStyle = cfg.cTagRel ? fill : cfg.cTag; g.fillText(ct, cx, oy); }
+          if (pt) { g.strokeText(pt, xn + w1, oy); g.fillStyle = cfg.profCol && pn ? pn[2] : cfg.lvlCol; g.fillText(pt, xn + w1, oy); }
+          if (lv) { g.strokeText(lv, xn + w1 + wp, oy); g.fillStyle = cfg.lvlCol; g.fillText(lv, xn + w1 + wp, oy); }
           lb = { c, ox: ox + tw / 2, oy }; if (LBL.size > 500) LBL.clear(); LBL.set(lk, lb);
         }
         // jeśli w miejscu etykiety jest jakiś element interfejsu (menu, okno, dymek), nicka nie rysuję – sprawdzam trafieniem myszy, co leży na wierzchu (co 0,25 s na gracza)
@@ -6434,7 +6445,8 @@
     root.apply = () => { if (!nkEnabled && cv) cv.style.display = 'none'; };
     root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' },
       el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Pokazuje nicki innych graczy nad ich postaciami na mapie. Czysto informacyjne – nic nie klika ani nie wysyła.'),
-      mkC('lvl', 'Pokazuj poziom'), mkC('prof', 'Pokazuj skrót profesji'), mkC('profCol', 'Koloruj profesję'), uiSel(cfg, 'profStyle', 'Zapis profesji', [['short', 'trzy litery (Woj, Mag…)'], ['letter', 'jedna litera (W, M…)'], ['full', 'pełna nazwa']], save), mkC('top', 'Rysuj nad wszystkim (jeśli nicków nie widać)'), mkC('own', 'Pokazuj też mój nick'), mkC('fight', 'Znacznik ⚔ przy graczach w walce'), mkC('bg', 'Ciemne tło pod napisem'),
+      mkC('lvl', 'Pokazuj poziom'), mkC('prof', 'Pokazuj skrót profesji'), mkC('profCol', 'Koloruj profesję'), uiSel(cfg, 'profStyle', 'Zapis profesji', [['short', 'trzy litery (Woj, Mag…)'], ['letter', 'jedna litera (W, M…)'], ['full', 'pełna nazwa']], save), mkC('top', 'Rysuj nad wszystkim (jeśli nicków nie widać)'),
+      mkC('clanOn', 'Pokazuj klan gracza'), uiSel(cfg, 'clanPos', 'Położenie klanu', [['after', 'po nicku'], ['before', 'przed nickiem']], save), uiSel(cfg, 'clanStyle', 'Zapis klanu', [['br', '[Klan]'], ['an', '<Klan>'], ['pa', '(Klan)'], ['no', 'Klan']], save), uiRng(cfg, 'clanMax', 'Maks. długość nazwy klanu', 4, 30, 1, save, null, ' zn.'), colRow('Kolor napisu klanu', 'cTag'), mkC('cTagRel', 'Klan w kolorze nicka'), mkC('own', 'Pokazuj też mój nick'), mkC('fight', 'Znacznik ⚔ przy graczach w walce'), mkC('bg', 'Ciemne tło pod napisem'),
       el('div', { style: 'margin-top:6px' }, 'Rozmiar: ', sz), el('div', { style: 'margin-top:6px' }, 'Wysokość (przesunięcie): ', oy), el('div', { style: 'margin-top:8px;font-weight:bold' }, 'Kolory nicków'), colRow('Neutralny', 'col'), colRow('Klanowicz', 'cClan'), colRow('Wrogi (klan/gracz)', 'cEnemy'), colRow('Grupa', 'cGroup'), colRow('Sojusznik (klanów)', 'cAlly'), colRow('Znajomy', 'cFriend'), colRow('Mój nick', 'cOwn'),
       playerDiagButton('🔍 Diagnoza relacji graczy (wklej mi wynik)'), fightDiagButton(),
       el('button', { textContent: '🔍 Diagnoza', style: 'margin-top:8px', onclick: () => { out.value = 'Nicki: ' + (nkEnabled ? 'włączone' : 'wyłączone') + '\n' + info + (sample ? '\npola gracza: ' + Object.keys(sample.d || sample).join(',') + '\nrelation=' + String((sample.d || sample).relation) + ' clan=' + String((sample.d || sample).clan) : ''); out.style.display = 'block'; out.select(); } }), out);
@@ -9119,7 +9131,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.207.1' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.208.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
