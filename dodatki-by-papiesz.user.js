@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.192.0
+// @version      2.192.1
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -5772,7 +5772,7 @@
     const ingPts = p => Math.floor(.1 * baseOf(p));
     const eligible = p => p.cl >= 1 && p.cl <= 14 && p.lvl >= (Number(cfg.minLvl) || 20) && p.up === 0;
     const allItems = () => { const it = safe(() => W.Engine.items, null); if (!it) return []; const src = it.items || it.allItems || it.itemsData || it.fetchedItems || safe(() => it.getAllItems && it.getAllItems(), null); if (!src) return []; return (Array.isArray(src) ? src : Object.values(src)).map(x => (x && x.d) ? x.d : x).filter(Boolean); };
-    const blank = () => ({ target: null, t0: Date.now(), pausedMs: 0, pauseAt: 0, pts: 0, n: 0, drops: 0, by: {} });
+    const blank = () => ({ target: null, t0: Date.now(), pausedMs: 0, pauseAt: 0, pts: 0, n: 0, drops: 0, by: {}, cnt: {}, used: 0 });
     let hid = 0, S = blank(), known = new Set(), baseline = false, lastFight = 0, lastSave = 0, picking = false, hlN = null, status = '';
     const keyFor = id => UF_S_KEY + '_' + id, load = id => { const v = readLS(keyFor(id), null); return v && typeof v === 'object' ? Object.assign(blank(), v) : blank(); }, save = () => { if (hid) writeLS(keyFor(hid), S); };
     const activeSec = () => ((S.pauseAt || Date.now()) - S.t0 - (S.pausedMs || 0)) / 1000;
@@ -5784,9 +5784,10 @@
       bag.forEach(d => { const k = String(d.id); if (!known.has(k)) { known.add(k); if (baseline) fresh.push(d); } });
       if (known.size > 4000) known = new Set(bag.map(d => String(d.id)));
       if (!baseline) { baseline = bag.length > 0 || now - S.t0 > 8000; return; }
+      if (baseline && bag.length) { const have = new Set(bag.map(d => String(d.id))); Object.keys(S.cnt).forEach(k => { if (!have.has(k)) { S.used += S.cnt[k]; delete S.cnt[k]; } }); }
       if (S.pauseAt || !fresh.length) return;
       if (cfg.fightOnly && now - lastFight > 25000) return;
-      fresh.forEach(d => { const p = parse(d); if (p.cl < 1 || p.cl > 14) return; S.drops++; if (!eligible(p)) return; S.n++; S.pts += ingPts(p); S.by[p.rar] = (S.by[p.rar] || 0) + 1; });
+      fresh.forEach(d => { const p = parse(d); if (p.cl < 1 || p.cl > 14) return; S.drops++; if (!eligible(p)) return; S.n++; S.pts += ingPts(p); S.cnt[String(d.id)] = ingPts(p); S.by[p.rar] = (S.by[p.rar] || 0) + 1; });
       if (now - lastSave > 4000) { lastSave = now; save(); }
     }
     setInterval(() => { try { if (ufEnabled) scan(); } catch (e) { status = 'błąd: ' + e.message; } }, 1000);
@@ -5798,7 +5799,7 @@
       const node = itemNodeOf(e.target); if (!node) { status = 'To nie wygląda na przedmiot – kliknij wprost na ikonę.'; return; }
       const id = idOf(node), d = id ? itemData(id) : null; if (!d) { status = 'Nie mam danych tego przedmiotu.'; return; }
       const p = parse(d); if (!(p.cl >= 1 && p.cl <= 14)) { status = 'Tego przedmiotu nie da się ulepszyć (to nie ekwipunek).'; stopPick(); return; }
-      S.target = { id: String(id), name: p.name }; status = ''; save(); stopPick(); render();
+      S.target = { id: String(id), name: p.name }; S.used = 0; S.cnt = S.cnt || {}; status = ''; save(); stopPick(); render();
     }, true));
     document.addEventListener('mouseover', e => { if (!picking) return; if (hlN) { hlN.style.outline = ''; hlN = null; } const n = itemNodeOf(e.target); if (n && !(n.closest && n.closest('.gi-float,#gi-panel'))) { n.style.outline = '2px dashed #ffa726'; hlN = n; } }, true);
     const pickBtn = el('button', { textContent: '🎯 Wybierz przedmiot do ulepszania', style: 'width:100%;margin:2px 0', onclick: () => { if (picking) { stopPick(); return; } picking = true; pickBtn.textContent = '🎯 Kliknij przedmiot w grze… (anuluj)'; } });
@@ -5817,19 +5818,20 @@
         parts.push(el('div', { style: 'display:flex;justify-content:space-between;align-items:center;margin:6px 0 4px;color:#ffa726;font-weight:bold' }, el('span', { textContent: tp.name + ' (' + tp.lvl + ')' }), el('span', {}, ...pips)));
         if (tp.up >= 5) parts.push(el('div', { style: 'color:#81c784' }, 'Ten przedmiot ma już maksymalne ulepszenie (+5).'));
         else {
-          const need1 = ce(st(tp.up + 1)), need5 = ce(cumTo(5) - cumTo(tp.up)), have = tp.prog != null ? tp.prog : 0;
+          const need1 = ce(st(tp.up + 1)), need5 = ce(cumTo(5) - cumTo(tp.up)), have = (tp.prog != null ? tp.prog : 0) + (S.used || 0);
+          if (S.used) parts.push(row('Wrzucone do ulepszenia', fmt(S.used) + ' pkt', '#ffa726'));
           parts.push(row('Do +' + (tp.up + 1), fmt(Math.max(0, need1 - have)) + ' pkt'), row('Do +5', fmt(Math.max(0, need5 - have)) + ' pkt'));
           const bar = (v, mx, c) => el('div', { style: 'height:8px;background:#1a1a1a;border-radius:4px;overflow:hidden;margin:2px 0 4px' }, el('i', { style: 'display:block;height:100%;width:' + Math.min(100, Math.round(v / Math.max(1, mx) * 100)) + '%;background:' + c }));
           parts.push(el('div', { style: 'color:#aaa;font-size:11px;margin-top:4px' }, 'Torba (składniki w torbie: ' + fmt(bagPts) + ' pkt)'), bar(bagPts + have, need1, '#66bb6a'), el('div', { style: 'color:#78909c;font-size:10px' }, (bagPts + have >= need1 ? 'Wystarczy na +' + (tp.up + 1) + (bagPts + have >= need5 ? ' i na +5' : '') : 'Brakuje ' + fmt(need1 - bagPts - have) + ' pkt do +' + (tp.up + 1))));
           if (ph > 0 && S.n >= 3) { const eta = x => fmtT(Math.max(0, x - bagPts - have) / ph * 3600); parts.push(row('Czas do +' + (tp.up + 1), bagPts + have >= need1 ? 'gotowe' : '≈ ' + eta(need1), '#ffd54f'), row('Czas do +5', bagPts + have >= need5 ? 'gotowe' : '≈ ' + eta(need5), '#ffd54f')); }
           else parts.push(el('div', { style: 'color:#78909c;font-size:10px;margin-top:4px' }, 'Czas do celu pojawi się po 3 dropach, które wpadną do torby.'));
-          if (tp.prog == null) parts.push(el('div', { style: 'color:#78909c;font-size:10px;margin-top:2px' }, 'Uwaga: nie znam punktów już włożonych w ten przedmiot – liczę od zera.'));
+          if (tp.prog == null) parts.push(el('div', { style: 'color:#78909c;font-size:10px;margin-top:2px' }, 'Wrzucone składniki liczę po tym, jak znikną z torby (sprzedaż też się policzy). Punkty włożone przed uruchomieniem dodatku nie są znane.'));
         }
         parts.push(el('div', { style: 'margin-top:6px;border-top:1px solid #333;padding-top:4px' }, row('Dropy w sesji', S.n + ' szt. (' + fmt(S.pts) + ' pkt)'), row('Tempo', fmt(ph) + ' pkt / h', '#81d4fa'), row('Sesja', fmtT(sec))));
         const bk = Object.keys(S.by).filter(k => S.by[k]); if (bk.length) parts.push(el('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;margin-top:3px;font-size:11px' }, ...bk.map(k => el('span', { style: 'color:' + RC[k] }, S.by[k] + ' ' + (RN[k] || k)))));
       }
       if (status) parts.push(el('div', { style: 'color:#ffcc80;margin-top:4px' }, status));
-      parts.push(el('div', { style: 'display:flex;gap:6px;margin-top:8px' }, el('button', { textContent: S.pauseAt ? '▶ Wznów' : '⏸ Pauza', onclick: () => { if (S.pauseAt) { S.pausedMs += Date.now() - S.pauseAt; S.pauseAt = 0; } else S.pauseAt = Date.now(); save(); render(); } }), el('button', { textContent: '↺ Reset sesji', onclick: () => { const t = S.target; S = blank(); S.target = t; save(); render(); } })));
+      parts.push(el('div', { style: 'display:flex;gap:6px;margin-top:8px' }, el('button', { textContent: S.pauseAt ? '▶ Wznów' : '⏸ Pauza', onclick: () => { if (S.pauseAt) { S.pausedMs += Date.now() - S.pauseAt; S.pauseAt = 0; } else S.pauseAt = Date.now(); save(); render(); } }), el('button', { textContent: '↺ Reset sesji', onclick: () => { const t = S.target; S = blank(); S.target = t; known = new Set(); save(); render(); } })));
       root.replaceChildren(...parts);
     }
     setInterval(() => { try { if (ufEnabled && root.isConnected && !picking) render(); } catch (e) { /* */ } }, 1000);
@@ -5840,7 +5842,7 @@
       el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Liczy przedmioty do ubrania (broń, zbroje, biżuteria…), które wpadają do torby po walkach, i przelicza je na punkty ulepszenia wybranego przedmiotu. Dane osobno dla każdej postaci.'),
       mkC('fightOnly', 'Licz tylko przedmioty, które pojawiły się w ciągu 25 s od walki'),
       el('div', { style: 'margin-top:4px' }, 'Najniższy poziom składnika: ', mnIn),
-      el('button', { textContent: '🔍 Diagnoza (wklej mi wynik)', style: 'margin-top:8px', onclick: () => { const bag = allItems().filter(d => d && d.loc === 'g'), t = S.target ? itemData(S.target.id) : null, locs = {}; allItems().forEach(d => { locs[d.loc] = (locs[d.loc] || 0) + 1; }); out.value = JSON.stringify({ przedmiotyWgLoc: locs, wTorbie: bag.length, przykladTorby: bag.slice(0, 3).map(d => ({ name: d.name, cl: d.cl, stat: String(d.stat || '').slice(0, 200) })), cel: t ? { name: t.name, cl: t.cl, stat: String(t.stat || '') } : null, sesja: S }, null, 1); out.style.display = 'block'; out.select(); } }), out);
+      el('button', { textContent: '🔍 Diagnoza (wklej mi wynik)', style: 'margin-top:8px', onclick: () => { const bag = allItems().filter(d => d && d.loc === 'g'), t = S.target ? itemData(S.target.id) : null, locs = {}; allItems().forEach(d => { locs[d.loc] = (locs[d.loc] || 0) + 1; }); out.value = JSON.stringify({ przedmiotyWgLoc: locs, wTorbie: bag.length, przykladTorby: bag.slice(0, 3).map(d => ({ name: d.name, cl: d.cl, stat: String(d.stat || '').slice(0, 200) })), okna: [...document.querySelectorAll('.border-window,.c-window')].filter(w => /ulepsz|enhanc/i.test(w.innerText || '')).slice(0, 2).map(w => w.innerText.slice(0, 400) + ' || ' + w.className), cel: t ? { name: t.name, cl: t.cl, stat: String(t.stat || '') } : null, sesja: S }, null, 1); out.style.display = 'block'; out.select(); } }), out);
     root.apply = () => { if (ufEnabled) render(); };
     root.render = render; render();
     return root;
@@ -8160,7 +8162,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.192.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.192.1' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
