@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.192.3
+// @version      2.193.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -3407,7 +3407,14 @@
     gold: ['Złoty', '#c79100', '#ffd54f', '#fffbe0'],
     ice: ['Lód', '#0097a7', '#4dd0e1', '#e0f7fa'],
     blood: ['Krew', '#7f0000', '#e53935', '#ffcdd2'],
-    rainbow: ['Tęcza (zmienia kolory)', '#ff3d00', '#ffd600', '#fffde7']
+    rainbow: ['Tęcza (zmienia kolory)', '#ff3d00', '#ffd600', '#fffde7'],
+    pink: ['Różowy', '#d81b60', '#ff80ab', '#fff0f5'],
+    silver: ['Srebrny', '#78909c', '#cfd8dc', '#ffffff'],
+    shadow: ['Cień', '#1a0033', '#6a1b9a', '#ce93d8'],
+    lime: ['Toksyczna limonka', '#64dd17', '#c6ff00', '#f4ffcf'],
+    sunset: ['Zachód słońca', '#d500f9', '#ff6d00', '#ffe082'],
+    ocean: ['Ocean', '#01579b', '#00bcd4', '#e0ffff'],
+    ember: ['Żar', '#3e0a00', '#bf360c', '#ff9e40']
   };
   const AURA_FX = [
     ['fire', 'Płomienie dookoła'], ['ring', 'Obracająca się ramka energii'], ['glow', 'Pulsująca poświata'],
@@ -3418,7 +3425,19 @@
     'Lód': { fx: { ring: true, stars: true, mist: true }, color: 'ice' },
     'Burza': { fx: { lightning: true, glow: true, mist: true }, color: 'violet' },
     'Magia': { fx: { chaser: true, stars: true, ring: true }, color: 'rainbow' },
-    'Smocza krew': { fx: { fire: true, lightning: true, sparks: true }, color: 'blood' }
+    'Smocza krew': { fx: { fire: true, lightning: true, sparks: true }, color: 'blood' },
+    'Mroźna zamieć': { fx: { ring: true, mist: true, stars: true, sparks: true }, color: 'silver' },
+    'Cień': { fx: { mist: true, ring: true, chaser: true }, color: 'shadow' },
+    'Piekielny żar': { fx: { fire: true, sparks: true, mist: true }, color: 'ember' },
+    'Toksyna': { fx: { mist: true, sparks: true, glow: true, chaser: true }, color: 'lime' },
+    'Gwiezdny pył': { fx: { stars: true, glow: true, chaser: true }, color: 'gold' },
+    'Różowa magia': { fx: { stars: true, ring: true, glow: true, sparks: true }, color: 'pink' },
+    'Zachód słońca': { fx: { glow: true, fire: true, stars: true }, color: 'sunset' },
+    'Głębia': { fx: { ring: true, mist: true, glow: true }, color: 'ocean' },
+    'Elektryczny': { fx: { lightning: true, chaser: true, ring: true, sparks: true }, color: 'blue' },
+    'Święta poświata': { fx: { glow: true, stars: true, ring: true }, color: 'gold' },
+    'Tęczowy szał': { fx: { ring: true, chaser: true, sparks: true, stars: true, glow: true }, color: 'rainbow' },
+    'Subtelny blask': { fx: { glow: true }, color: 'silver' }
   };
   function buildAuraView() {
     const cfg = Object.assign({ fx: null, style: 'fire', color: 'fire', custom: '#ff3d71', int: 1, spd: 1, op: 1, pad: 10, sync: false }, readLS(AURA_CFG_KEY, {}));
@@ -3689,7 +3708,22 @@
     'Toksyczny': { fx: { bubbles: true, smoke: true, glow: true, ring: true }, color: 'green' },
     'Święty': { fx: { pillar: true, spiral: true, stars: true, glow: true }, color: 'gold' },
     'Technologia': { fx: { scan: true, ring: true, waves: true, orbit: true }, color: 'blue' },
-    'Smocza krew': { fx: { flames: true, lightning: true, sparks: true, runes: true }, color: 'blood' }
+    'Smocza krew': { fx: { flames: true, lightning: true, sparks: true, runes: true }, color: 'blood' },
+    'Cień': { fx: { smoke: true, ring: true, orbit: true, waves: true }, color: 'shadow' },
+    'Piekielny': { fx: { flames: true, smoke: true, sparks: true, runes: true, glow: true }, color: 'ember' },
+    'Zamieć': { fx: { frost: true, smoke: true, stars: true, waves: true }, color: 'silver' },
+    'Gwiezdny': { fx: { stars: true, orbit: true, spiral: true, glow: true }, color: 'gold' },
+    'Różowy sen': { fx: { stars: true, bubbles: true, ring: true, glow: true }, color: 'pink' },
+    'Zachód słońca': { fx: { glow: true, waves: true, flames: true, sparks: true }, color: 'sunset' },
+    'Ocean': { fx: { waves: true, bubbles: true, ring: true, glow: true }, color: 'ocean' },
+    'Trujący opar': { fx: { smoke: true, bubbles: true, sparks: true, ring: true }, color: 'lime' },
+    'Błyskawica': { fx: { lightning: true, ring: true, scan: true, glow: true }, color: 'blue' },
+    'Anielski': { fx: { pillar: true, spiral: true, orbit: true, stars: true }, color: 'silver' },
+    'Wir energii': { fx: { spiral: true, orbit: true, runes: true, ring: true }, color: 'violet' },
+    'Tęczowy portal': { fx: { runes: true, spiral: true, waves: true, orbit: true, stars: true }, color: 'rainbow' },
+    'Leśny duch': { fx: { leaves: true, smoke: true, orbit: true, glow: true }, color: 'lime' },
+    'Radar': { fx: { scan: true, waves: true }, color: 'green' },
+    'Subtelny': { fx: { glow: true }, color: 'silver' }
   };
   const haHex = h => { h = String(h).trim(); return /^#[0-9a-f]{6}$/i.test(h) ? h : '#ff6d00'; };
   const haRgb = h => { const n = parseInt(haHex(h).slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
@@ -8168,7 +8202,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.192.3' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.193.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
