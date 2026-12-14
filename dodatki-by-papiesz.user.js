@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.203.0
+// @version      2.204.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -40,7 +40,7 @@
   const GI_GPFX = ['gi_drops_v2_', 'gi_ks_v1_', 'gi_kc_s_v1_'];
   // Wspólne ustawienia wizualne: dla wybranych dodatków klucze zapisują się bez sufiksu postaci (te same na wszystkich postaciach).
   const SHARE_KEY = 'gi_share_v1'; GI_GLOBAL.add(SHARE_KEY); GI_GLOBAL.add('gi_prof_v1');
-  const SHARE_MAP = { flame: ['gi_flame_on_v1', 'gi_flame_cfg_v1'], haura: ['gi_haura_on_v1', 'gi_haura_cfg_v1'], legend: ['gi_lg_on_v1', 'gi_lg_cfg_v1'], gamefont: ['gi_gf_on_v1', 'gi_gf_cfg_v1'], cursor: ['gi_cursor_on_v1', 'gi_cursor_cfg_v1'], mapfx: ['gi_mapfx_on_v1', 'gi_mapfx_cfg_v1'], clock: ['gi_clock_on_v1', 'gi_clock_cfg_v1'], bars: ['gi_bars_on_v1', 'gi_bars_cfg_v1'], hudfx: ['gi_hudfx_on_v1', 'gi_hudfx_cfg_v1'], nicks: ['gi_nk_on_v1', 'gi_nk_cfg_v1'], itemfr: ['gi_if_on_v1', 'gi_if_cfg_v1'], bg: ['gi_bg_on_v1', 'gi_bg_cfg_v1'], dmg: ['gi_dmg_on_v1', 'gi_dmg_cfg_v1'], aura: ['gi_aura_on_v1', 'gi_aura_cfg_v1'], gt: ['gi_gt_on_v1', 'gi_gt_cfg_v1'], e2border: ['gi_e2b_on_v1', 'gi_e2b_cfg_v1'], grouphl: ['gi_gh_on_v1', 'gi_gh_cfg_v1'], mapbright: ['gi_mb_on_v1', 'gi_mb_cfg_v1'] };
+  const SHARE_MAP = { flame: ['gi_flame_on_v1', 'gi_flame_cfg_v1'], haura: ['gi_haura_on_v1', 'gi_haura_cfg_v1'], legend: ['gi_lg_on_v1', 'gi_lg_cfg_v1'], gamefont: ['gi_gf_on_v1', 'gi_gf_cfg_v1'], cursor: ['gi_cursor_on_v1', 'gi_cursor_cfg_v1'], mapfx: ['gi_mapfx_on_v1', 'gi_mapfx_cfg_v1'], clock: ['gi_clock_on_v1', 'gi_clock_cfg_v1'], bars: ['gi_bars_on_v1', 'gi_bars_cfg_v1'], hudfx: ['gi_hudfx_on_v1', 'gi_hudfx_cfg_v1'], layout: ['gi_layout_on_v1', 'gi_layout_pos_v1'], nicks: ['gi_nk_on_v1', 'gi_nk_cfg_v1'], itemfr: ['gi_if_on_v1', 'gi_if_cfg_v1'], bg: ['gi_bg_on_v1', 'gi_bg_cfg_v1'], dmg: ['gi_dmg_on_v1', 'gi_dmg_cfg_v1'], aura: ['gi_aura_on_v1', 'gi_aura_cfg_v1'], gt: ['gi_gt_on_v1', 'gi_gt_cfg_v1'], e2border: ['gi_e2b_on_v1', 'gi_e2b_cfg_v1'], grouphl: ['gi_gh_on_v1', 'gi_gh_cfg_v1'], mapbright: ['gi_mb_on_v1', 'gi_mb_cfg_v1'] };
   const SHARE_KEYS = {}; Object.keys(SHARE_MAP).forEach(id => SHARE_MAP[id].forEach(k => { SHARE_KEYS[k] = id; }));
   let SHARE_CFG = null;
   const shareCfg = () => { if (!SHARE_CFG) { try { SHARE_CFG = JSON.parse(window.localStorage.getItem(SHARE_KEY) || 'null') || {}; } catch (e) { SHARE_CFG = {}; } if (!SHARE_CFG.ids) SHARE_CFG.ids = {}; } return SHARE_CFG; };
@@ -7195,6 +7195,78 @@
     node.addEventListener('pointerup', end); node.addEventListener('pointercancel', end);
   }
 
+  // ===== Edytor układu (przesuwanie elementów interfejsu gry) =====
+  const LAY_TARGETS = [
+    ['bottom', 'Dolny pasek (glob, exp, sloty)', '.bottom-panel-of-bottom-positioner'],
+    ['buttonsL', 'Przyciski lewe (dół)', '.bottom-left.main-buttons-container'],
+    ['buttonsR', 'Przyciski prawe (dół)', '.bottom-right.main-buttons-container'],
+    ['gold', 'Złoto i kredyty', '.hud-container'],
+    ['chat', 'Okno czatu', '.new-chat-window'],
+    ['stats', 'Statystyki i ekwipunek (prawa kolumna)', '.right-column .stats-wrapper'],
+    ['battle', 'Panel walki', '.battle-controller'],
+    ['turns', 'Kolejka tur', '.turn-prediction']
+  ];
+  function buildLayoutView(on) {
+    const cfg = Object.assign({ snap: 0, show: true }, readLS('gi_layout_cfg_v1', {}));
+    const pos = readLS('gi_layout_pos_v1', {});
+    let edit = false, lay = null, raf = 0;
+    const st = document.createElement('style'); st.id = 'gi-layout-css'; document.head.append(st);
+    const savePos = () => { writeLS('gi_layout_pos_v1', pos); apply(); };
+    const saveCfg = () => { writeLS('gi_layout_cfg_v1', cfg); };
+    function css() {
+      if (!on()) return '';
+      return LAY_TARGETS.filter(t => pos[t[0]] && (pos[t[0]][0] || pos[t[0]][1])).map(t => `html ${t[2]}{translate:${pos[t[0]][0]}px ${pos[t[0]][1]}px !important}`).join('\n');
+    }
+    function apply() { st.textContent = css(); if (!on() && edit) stopEdit(); }
+    function stopEdit() { edit = false; if (lay) lay.remove(); lay = null; cancelAnimationFrame(raf); btn.textContent = '✏️ Włącz tryb edycji'; }
+    function startEdit() {
+      if (!on()) return;
+      edit = true; lay = document.createElement('div'); lay.id = 'gi-layout-ov';
+      lay.style.cssText = 'position:fixed;inset:0;z-index:2147482000;pointer-events:none';
+      document.body.append(lay); btn.textContent = '✅ Zakończ edycję';
+      const boxes = {};
+      LAY_TARGETS.forEach(t => {
+        const b = document.createElement('div'); b.dataset.k = t[0];
+        b.style.cssText = 'position:fixed;box-sizing:border-box;border:2px dashed #ffd54f;background:rgba(255,213,79,.12);cursor:move;pointer-events:auto;display:none;touch-action:none';
+        const lab = document.createElement('div'); lab.textContent = t[1] + '  ·  2× klik = reset';
+        lab.style.cssText = 'position:absolute;left:0;top:-18px;background:#ffd54f;color:#222;font:11px sans-serif;padding:1px 6px;border-radius:3px;white-space:nowrap;pointer-events:none';
+        b.append(lab); lay.append(b); boxes[t[0]] = b;
+        let d = null;
+        b.addEventListener('pointerdown', e => { if (e.button !== 0) return; const p = pos[t[0]] || [0, 0]; d = { x: e.clientX, y: e.clientY, ox: p[0], oy: p[1], id: e.pointerId }; try { b.setPointerCapture(e.pointerId); } catch (x) { /* */ } e.preventDefault(); e.stopPropagation(); });
+        b.addEventListener('pointermove', e => {
+          if (!d || e.pointerId !== d.id) return;
+          let nx = d.ox + e.clientX - d.x, ny = d.oy + e.clientY - d.y; const g = Number(cfg.snap) || 0;
+          if (g) { nx = Math.round(nx / g) * g; ny = Math.round(ny / g) * g; }
+          pos[t[0]] = [Math.round(nx), Math.round(ny)]; st.textContent = css();
+        });
+        const end = e => { if (d && e.pointerId === d.id) { d = null; savePos(); } };
+        b.addEventListener('pointerup', end); b.addEventListener('pointercancel', end);
+        b.addEventListener('dblclick', () => { delete pos[t[0]]; savePos(); });
+      });
+      const tick = () => {
+        if (!edit) return;
+        LAY_TARGETS.forEach(t => {
+          const n = document.querySelector(t[2]), b = boxes[t[0]];
+          if (!n) { b.style.display = 'none'; return; }
+          const r = n.getBoundingClientRect();
+          if (r.width < 4 || r.height < 4) { b.style.display = 'none'; return; }
+          b.style.display = 'block'; b.style.left = r.left + 'px'; b.style.top = r.top + 'px'; b.style.width = r.width + 'px'; b.style.height = r.height + 'px';
+        });
+        raf = requestAnimationFrame(tick);
+      };
+      tick();
+    }
+    const btn = el('button', { textContent: '✏️ Włącz tryb edycji', style: 'padding:7px 10px;font-weight:bold;cursor:pointer;width:100%;margin-bottom:6px' });
+    btn.onclick = () => { if (edit) stopEdit(); else startEdit(); };
+    const reset = el('button', { textContent: '↺ Przywróć domyślny układ', style: 'padding:5px 10px;cursor:pointer;width:100%;margin-top:6px' });
+    reset.onclick = () => { Object.keys(pos).forEach(k => delete pos[k]); savePos(); };
+    const hint = el('div', { style: 'color:#90a4ae;font-size:11px;margin-bottom:6px' }, 'W trybie edycji przeciągaj żółte ramki myszą. Podwójne kliknięcie ramki przywraca jej domyślne miejsce. Układ jest tylko wizualny.');
+    const root = el('div');
+    root.settingsBox = el('div', {}, hint, btn, uiRng(cfg, 'snap', 'Przyciąganie do siatki (0 = brak)', 0, 40, 5, saveCfg, null, ' px'), reset);
+    root.apply = apply; apply();
+    return root;
+  }
+
   // ===== Własne kursory =====
   const CUR_SHAPES = {
     arrow: ['Strzałka', 'M3 2 L3 23 L8.5 18 L12 26 L15.5 24.5 L12 17 L19 17 Z', 3, 2],
@@ -8244,7 +8316,8 @@
       simple('clock', '🕒', 'Zegar', 'Mały, przesuwalny zegar z twoją godziną: sekundy, data, kolor, czcionka i przezroczystość tła.', buildClockView),
       simple('look', '🎭', 'Profile wyglądu', 'Zapisuje cały wygląd dodatków wizualnych jako profil i przełącza je jednym kliknięciem. Profile można eksportować i importować jako kod.', buildProfilesView),
       simple('hudfx', '🎛️', 'Wygląd HUD i walki', 'Zmienia wygląd dolnego paska (glob życia, exp, sloty) i panelu walki (dziennik, kolejka tur, umiejętności, zaznaczony cel). Rozmiary, kolory, przezroczystość i podświetlenia. Tylko kosmetyka.', buildHudFxView),
-      simple('bars', '❤️', 'Paski życia i many', 'Własne paski życia i many: pasek, segmenty, cienki pasek lub kule. Biały ślad po utracie życia, pulsowanie i czerwone brzegi ekranu przy niskim życiu.', buildBarsView)
+      simple('bars', '❤️', 'Paski życia i many', 'Własne paski życia i many: pasek, segmenty, cienki pasek lub kule. Biały ślad po utracie życia, pulsowanie i czerwone brzegi ekranu przy niskim życiu.', buildBarsView),
+      simple('layout', '🧩', 'Edytor układu', 'Przesuwaj elementy interfejsu gry myszą: dolny pasek, przyciski, złoto, czat, statystyki, panel walki i kolejkę tur. Pozycje się zapamiętują. Tylko wygląd.', buildLayoutView)
     ];
     NEWA.forEach(n => document.body.append(n.setWin.el));
     const chSetWin = mkSetWin('gi-ch-set', 'Ustawienia – Zmieniacz czatu', 'gi_win_chset_v1', chView.settingsBox || el('div'), 340);
@@ -8487,7 +8560,7 @@
       const FK = 'gi_menu_f_v1', fcfg = Object.assign({ mode: 'all', q: '' }, readLS(FK, {}));
       const norm = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l');
       const CATS = [['all', 'Wszystkie'], ['look', '🎨 Wygląd'], ['info', '📊 Informacje'], ['tools', '🧰 Narzędzia']];
-      const LOOK = 'grafiki gamefont cursor mapfx clock bars hudfx flame haura chat legend nicks itemfr bg aura gt e2border grouphl mapbright dmg'.split(' '), TOOLS = 'look booster shortcuts quickparty relog search pmap herohunt radar'.split(' ');
+      const LOOK = 'grafiki gamefont cursor mapfx clock bars hudfx layout flame haura chat legend nicks itemfr bg aura gt e2border grouphl mapbright dmg'.split(' '), TOOLS = 'look booster shortcuts quickparty relog search pmap herohunt radar'.split(' ');
       const catOf = id => LOOK.includes(id) ? 'look' : TOOLS.includes(id) ? 'tools' : 'info';
       const chips = el('div', { style: 'display:flex;gap:4px;flex-wrap:wrap;width:100%' });
       const qIn = isolate(el('input', { type: 'text', placeholder: '🔍 Szukaj dodatku…', value: fcfg.q, style: 'flex:1;min-width:120px;padding:4px 6px;box-sizing:border-box' }));
@@ -8774,7 +8847,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.203.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.204.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
