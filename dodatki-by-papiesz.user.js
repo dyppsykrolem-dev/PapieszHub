@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.210.0
+// @version      2.211.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -40,7 +40,7 @@
   const GI_GPFX = ['gi_drops_v2_', 'gi_ks_v1_', 'gi_kc_s_v1_'];
   // Wspólne ustawienia wizualne: dla wybranych dodatków klucze zapisują się bez sufiksu postaci (te same na wszystkich postaciach).
   const SHARE_KEY = 'gi_share_v1'; GI_GLOBAL.add(SHARE_KEY); GI_GLOBAL.add('gi_prof_v1'); GI_GLOBAL.add('gi_layout_presets_v1');
-  const SHARE_MAP = { flame: ['gi_flame_on_v1', 'gi_flame_cfg_v1'], haura: ['gi_haura_on_v1', 'gi_haura_cfg_v1'], legend: ['gi_lg_on_v1', 'gi_lg_cfg_v1'], gamefont: ['gi_gf_on_v1', 'gi_gf_cfg_v1'], cursor: ['gi_cursor_on_v1', 'gi_cursor_cfg_v1'], mapfx: ['gi_mapfx_on_v1', 'gi_mapfx_cfg_v1'], clock: ['gi_clock_on_v1', 'gi_clock_cfg_v1'], bars: ['gi_bars_on_v1', 'gi_bars_cfg_v1'], hudfx: ['gi_hudfx_on_v1', 'gi_hudfx_cfg_v1'], layout: ['gi_layout_on_v1', 'gi_layout_pos_v1', 'gi_layout_custom_v1', 'gi_layout_hid_v1', 'gi_layout_cfg_v1', 'gi_layout_img_v1'], nicks: ['gi_nk_on_v1', 'gi_nk_cfg_v1'], itemfr: ['gi_if_on_v1', 'gi_if_cfg_v1'], bg: ['gi_bg_on_v1', 'gi_bg_cfg_v1'], dmg: ['gi_dmg_on_v1', 'gi_dmg_cfg_v1'], aura: ['gi_aura_on_v1', 'gi_aura_cfg_v1'], gt: ['gi_gt_on_v1', 'gi_gt_cfg_v1'], e2border: ['gi_e2b_on_v1', 'gi_e2b_cfg_v1'], grouphl: ['gi_gh_on_v1', 'gi_gh_cfg_v1'], mapbright: ['gi_mb_on_v1', 'gi_mb_cfg_v1'] };
+  const SHARE_MAP = { flame: ['gi_flame_on_v1', 'gi_flame_cfg_v1'], haura: ['gi_haura_on_v1', 'gi_haura_cfg_v1'], legend: ['gi_lg_on_v1', 'gi_lg_cfg_v1'], gamefont: ['gi_gf_on_v1', 'gi_gf_cfg_v1'], cursor: ['gi_cursor_on_v1', 'gi_cursor_cfg_v1'], mapfx: ['gi_mapfx_on_v1', 'gi_mapfx_cfg_v1'], clock: ['gi_clock_on_v1', 'gi_clock_cfg_v1'], bars: ['gi_bars_on_v1', 'gi_bars_cfg_v1'], hudfx: ['gi_hudfx_on_v1', 'gi_hudfx_cfg_v1'], layout: ['gi_layout_on_v1', 'gi_layout_pos_v1', 'gi_layout_custom_v1', 'gi_layout_hid_v1', 'gi_layout_cfg_v1', 'gi_layout_img_v1'], thsim: ['gi_thsim_on_v1', 'gi_thsim_themes_v1', 'gi_thsim_cfg_v1'], nicks: ['gi_nk_on_v1', 'gi_nk_cfg_v1'], itemfr: ['gi_if_on_v1', 'gi_if_cfg_v1'], bg: ['gi_bg_on_v1', 'gi_bg_cfg_v1'], dmg: ['gi_dmg_on_v1', 'gi_dmg_cfg_v1'], aura: ['gi_aura_on_v1', 'gi_aura_cfg_v1'], gt: ['gi_gt_on_v1', 'gi_gt_cfg_v1'], e2border: ['gi_e2b_on_v1', 'gi_e2b_cfg_v1'], grouphl: ['gi_gh_on_v1', 'gi_gh_cfg_v1'], mapbright: ['gi_mb_on_v1', 'gi_mb_cfg_v1'] };
   const SHARE_KEYS = {}; Object.keys(SHARE_MAP).forEach(id => SHARE_MAP[id].forEach(k => { SHARE_KEYS[k] = id; }));
   let SHARE_CFG = null;
   const shareCfg = () => { if (!SHARE_CFG) { try { SHARE_CFG = JSON.parse(window.localStorage.getItem(SHARE_KEY) || 'null') || {}; } catch (e) { SHARE_CFG = {}; } if (!SHARE_CFG.ids) SHARE_CFG.ids = {}; } return SHARE_CFG; };
@@ -7634,6 +7634,327 @@
     return root;
   }
 
+  // ===== Symulator motywów: wspólne funkcje (używa ich i dodatek w grze, i wyeksportowany plik symulatora) =====
+  function thOk(v) {
+    return typeof v === 'string' && v.length < 900000 && !/[{}<]|@import|expression\(|javascript:|behavior:|-moz-binding/i.test(v) && !/url\(\s*(?!['"]?\s*(?:data:image\/|https:\/\/))/i.test(v);
+  }
+  function thParseCss(t) {
+    const out = []; let cur = '', depth = 0, q = '';
+    const flush = () => {
+      const i = cur.indexOf(':'); const k = cur.slice(0, i).trim(), v = cur.slice(i + 1).trim(); cur = '';
+      if (i > 0 && /^-?[a-z][a-z0-9-]*$/i.test(k) && v && thOk(v)) out.push([k, v]);
+    };
+    for (const ch of String(t || '')) {
+      if (q) { cur += ch; if (ch === q) q = ''; continue; }
+      if (ch === '"' || ch === "'") { q = ch; cur += ch; continue; }
+      if (ch === '(') depth++; if (ch === ')') depth = Math.max(0, depth - 1);
+      if (ch === ';' && !depth) { flush(); continue; }
+      cur += ch;
+    }
+    if (cur.trim()) flush();
+    return out;
+  }
+  function thBuild(m) {
+    const p = [], n = v => v !== undefined && v !== null && v !== '', add = (k, v) => { v = String(v); if (thOk(v)) p.push([k, v]); };
+    m = m || {};
+    if (n(m.bgc)) add('background-color', m.bgc);
+    const bu = n(m.bgi) ? 'url("' + String(m.bgi).replace(/["\\\n\r]/g, '') + '")' : '';
+    if (bu && thOk(bu)) {
+      const f = m.fit || 'stretch';
+      add('background-image', bu); add('background-repeat', f === 'tile' ? 'repeat' : 'no-repeat');
+      add('background-size', f === 'tile' ? 'auto' : f === 'stretch' ? '100% 100%' : f); add('background-position', 'center'); if (!n(m.bgc)) add('background-color', 'transparent');
+    }
+    if (n(m.bw) || n(m.bc)) add('border', (n(m.bw) ? m.bw : 1) + 'px ' + (m.bs || 'solid') + ' ' + (m.bc || '#ffffff'));
+    if (n(m.rad)) add('border-radius', m.rad + 'px');
+    if (n(m.glow)) add('box-shadow', '0 0 ' + (n(m.glowpx) ? m.glowpx : 10) + 'px ' + m.glow);
+    if (n(m.fc)) add('color', m.fc);
+    if (n(m.fs)) add('font-size', m.fs + 'px');
+    if (n(m.fw)) add('font-weight', m.fw);
+    if (n(m.ff)) add('font-family', m.ff);
+    if (n(m.tsc)) add('text-shadow', '0 0 4px ' + m.tsc + ', 0 1px 2px #000');
+    if (n(m.op)) add('opacity', m.op / 100);
+    const f = [];
+    if (n(m.br)) f.push('brightness(' + m.br + '%)'); if (n(m.ct)) f.push('contrast(' + m.ct + '%)'); if (n(m.sat)) f.push('saturate(' + m.sat + '%)');
+    if (n(m.hue)) f.push('hue-rotate(' + m.hue + 'deg)'); if (n(m.gs)) f.push('grayscale(' + m.gs + '%)'); if (n(m.bl)) f.push('blur(' + m.bl + 'px)');
+    if (n(m.dsc)) f.push('drop-shadow(0 0 ' + (n(m.dspx) ? m.dspx : 6) + 'px ' + m.dsc + ')');
+    if (f.length) add('filter', f.join(' '));
+    if (n(m.tx) || n(m.ty)) add('translate', (m.tx || 0) + 'px ' + (m.ty || 0) + 'px');
+    if (n(m.sc)) add('scale', m.sc / 100);
+    if (n(m.w)) add('width', m.w + 'px'); if (n(m.h)) add('height', m.h + 'px');
+    if (n(m.x)) thParseCss(m.x).forEach(q => p.push(q));
+    return { p, vis: m.vis || '' };
+  }
+  function thCss(rules) {
+    const o = [], ok = s => typeof s === 'string' && s && s.length < 600 && !/[{};@<]/.test(s);
+    const B = (rules || []).filter(r => r && r.on !== false && ok(r.sel) && r.m).map(r => ({ sel: r.sel, b: thBuild(r.m) }));
+    B.forEach(x => { if (x.b.vis === 'self') o.push('html ' + x.sel + '{visibility:hidden !important}html ' + x.sel + ' *{visibility:visible !important}'); });
+    B.forEach(x => { if (x.b.p.length) o.push('html ' + x.sel + '{' + x.b.p.map(q => q[0] + ':' + q[1].replace(/\s*!important\s*$/i, '') + ' !important').join(';') + '}'); });
+    B.forEach(x => { if (x.b.vis === 'all') o.push('html ' + x.sel + '{display:none !important}'); });
+    return o.join('\n');
+  }
+
+  const SIM_CSS = `
+:host{all:initial}
+*{box-sizing:border-box}
+#p{position:fixed;top:8px;right:8px;width:350px;max-height:calc(100vh - 16px);overflow:auto;background:#161b22;color:#e6edf3;font:12px/1.35 Arial,sans-serif;border:1px solid #ffd54f;border-radius:8px;box-shadow:0 4px 24px #000a;z-index:2147483647}
+#hd{display:flex;align-items:center;gap:6px;padding:6px 8px;background:#222b36;cursor:move;border-radius:8px 8px 0 0;position:sticky;top:0;z-index:2}
+#hd b{flex:1;color:#ffd54f}
+button{cursor:pointer;background:#2d3744;color:#e6edf3;border:1px solid #4b5a6b;border-radius:4px;padding:3px 8px;font:inherit}
+button:hover{background:#3a4757}
+input,select,textarea{background:#0d1117;color:#e6edf3;border:1px solid #4b5a6b;border-radius:3px;padding:2px 4px;font:inherit;max-width:100%}
+textarea{width:100%;font:11px monospace}
+details{border-top:1px solid #2d3744;padding:4px 8px}
+summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
+.row{display:flex;align-items:center;gap:5px;margin:3px 0}
+.row label{flex:0 0 128px;color:#c9d1d9}
+.row input[type=range]{flex:1;min-width:0}
+.row input[type=number],.row select,.row input[type=text]{flex:1;min-width:0}
+.row .v{width:34px;text-align:right;color:#8b949e}
+.row .x{padding:0 5px;color:#f85149;background:none;border:none}
+.unset label{opacity:.55}
+.sec{padding:6px 8px;border-top:1px solid #2d3744}
+.sel{font:11px monospace;color:#ffd54f;word-break:break-all}
+.rl{display:flex;align-items:center;gap:5px;margin:2px 0;font:11px monospace}
+.rl span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+.hint{color:#8b949e;font-size:11px}
+`;
+  function simMain() {
+    const $ = (t, a, ...c) => {
+      const e = document.createElement(t);
+      if (a) for (const k in a) { if (k === 'style') e.style.cssText = a[k]; else if (k === 'class') e.className = a[k]; else if (k in e) { try { e[k] = a[k]; } catch (x) { e.setAttribute(k, a[k]); } } else e.setAttribute(k, a[k]); }
+      c.flat().forEach(x => e.append(x && x.nodeType ? x : document.createTextNode(x == null ? '' : x)));
+      return e;
+    };
+    const FONTS = [['', 'z gry'], ['Arial, sans-serif', 'Arial'], ['Georgia, serif', 'Georgia'], ['"Courier New", monospace', 'Courier New'], ['"Trebuchet MS", sans-serif', 'Trebuchet MS'], ['Impact, sans-serif', 'Impact'], ['"Comic Sans MS", cursive', 'Comic Sans']];
+    let rules = [], cur = null, base = null, lvl = 0, stack = [], sidx = 0, lastPt = null;
+    try { rules = JSON.parse(localStorage.getItem('sim_rules_v1') || '[]'); } catch (e) { rules = []; }
+    const st = document.createElement('style'); st.id = 'sim-theme'; document.head.append(st);
+    const host = $('div', { id: 'sim-ui' }), sh = host.attachShadow({ mode: 'open' });
+    const hl = $('div', { style: 'position:fixed;pointer-events:none;z-index:2147483646;border:2px dashed #ffd54f;background:rgba(255,213,79,.12);display:none' });
+    const sl = $('div', { style: 'position:fixed;pointer-events:none;z-index:2147483646;border:2px solid #00e5ff;background:rgba(0,229,255,.10);display:none' });
+    const inUi = e => e.composedPath && e.composedPath().includes(host);
+    const topEl = (x, y) => document.elementsFromPoint(x, y).filter(n => n !== host && n !== hl && n !== sl && n !== document.documentElement && n !== document.body && !(n.closest && n.closest('#sim-ui')));
+    const boxOf = (d, n) => { if (!n || !n.isConnected) { d.style.display = 'none'; return; } const r = n.getBoundingClientRect(); Object.assign(d.style, { display: 'block', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' }); };
+    const maxLvl = () => { let t = base, c = 0; while (t && t.parentElement && t.parentElement !== document.body) { t = t.parentElement; c++; } return c; };
+    const selEl = () => { let n = base; for (let i = 0; i < lvl && n && n.parentElement && n.parentElement !== document.body; i++) n = n.parentElement; return n; };
+    const save = () => { try { localStorage.setItem('sim_rules_v1', JSON.stringify(rules)); } catch (e) { /* za duże – pomijamy */ } };
+    const apply = () => { st.textContent = thCss(rules); save(); renderList(); };
+
+    // ---- panel ----
+    const P = $('div', { id: 'p' }), body = $('div');
+    const selInfo = $('div', { class: 'sel' }, 'Kliknij dowolny element na stronie, aby go edytować.');
+    const inputs = {};
+    const commit = () => {
+      if (!cur) return;
+      if (cur.draft) { delete cur.draft; rules.push(cur); }
+      if (!Object.keys(cur.m).length) { const i = rules.indexOf(cur); if (i >= 0) rules.splice(i, 1); cur.draft = true; }
+      apply();
+    };
+    const load = () => { Object.keys(inputs).forEach(k => inputs[k](cur ? cur.m[k] : undefined)); };
+    const fld = (key, label, type, a, b) => {
+      let inp; const row = $('div', { class: 'row unset' }), out = $('span', { class: 'v' });
+      if (type === 'color') inp = $('input', { type: 'color', value: '#ffffff' });
+      else if (type === 'num' || type === 'range') inp = $('input', { type: type === 'num' ? 'number' : 'range', min: a, max: b });
+      else if (type === 'sel') { inp = $('select'); const opts = a.some(o => o[0] === '') ? a : [['', 'domyślnie']].concat(a); opts.forEach(o => inp.append($('option', { value: o[0] }, o[1]))); }
+      else { inp = $('textarea', { rows: 3, placeholder: 'np. text-transform: uppercase; letter-spacing: 2px' }); }
+      const clr = $('button', { class: 'x', title: 'Usuń to ustawienie' }, '✖');
+      const upd = () => {
+        if (!cur) return; const v = inp.value;
+        if (v === '' || (type === 'sel' && v === '')) delete cur.m[key]; else cur.m[key] = (type === 'num' || type === 'range') ? Number(v) : v;
+        row.classList.toggle('unset', cur.m[key] === undefined); out.textContent = type === 'range' && cur.m[key] !== undefined ? cur.m[key] : ''; commit();
+      };
+      inp.addEventListener('input', upd); inp.addEventListener('change', upd);
+      clr.onclick = () => { if (!cur) return; delete cur.m[key]; load(); commit(); };
+      inputs[key] = v => { inp.value = v === undefined ? (type === 'color' ? '#ffffff' : type === 'range' ? (a + b) / 2 : '') : v; row.classList.toggle('unset', v === undefined); out.textContent = type === 'range' && v !== undefined ? v : ''; };
+      if (type === 'area') { row.style.display = 'block'; row.append(inp, clr); } else row.append($('label', {}, label), inp, out, clr);
+      return row;
+    };
+    const sec = (title, rows, open) => $('details', { open: !!open }, $('summary', {}, title), rows);
+    // grafika
+    const blobToData = (blob, done) => {
+      const fr = new FileReader();
+      fr.onload = () => {
+        const im = new Image();
+        im.onload = () => {
+          let sc = Math.min(1, 1400 / Math.max(im.width, im.height)), out = ''; const png = !/jpe?g/i.test(blob.type);
+          for (let i = 0; i < 4; i++) { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(im.width * sc)); c.height = Math.max(1, Math.round(im.height * sc)); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); out = png ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', 0.88); if (out.length < 1000000) break; sc *= 0.7; }
+          done(out);
+        };
+        im.onerror = () => alert('Nie udało się wczytać grafiki.'); im.src = String(fr.result);
+      };
+      fr.readAsDataURL(blob);
+    };
+    const setBg = u => { if (!cur) { alert('Najpierw kliknij element.'); return; } cur.m.bgi = u; load(); commit(); };
+    const fileIn = $('input', { type: 'file', accept: 'image/*', style: 'display:none' });
+    fileIn.addEventListener('change', () => { if (fileIn.files[0]) blobToData(fileIn.files[0], setBg); fileIn.value = ''; });
+    const imgRow = $('div', { class: 'row', style: 'flex-wrap:wrap' },
+      $('button', { onclick: () => { if (!cur) alert('Najpierw kliknij element.'); else fileIn.click(); } }, '📁 Plik…'),
+      $('button', { onclick: () => { const u = (prompt('Adres grafiki (https://…):') || '').trim(); if (/^https:\/\//i.test(u)) setBg(u); else if (u) alert('Adres musi zaczynać się od https://'); } }, '🔗 URL…'),
+      $('button', { onclick: () => { if (cur) { delete cur.m.bgi; load(); commit(); } } }, '🗑 Usuń grafikę'),
+      $('span', { class: 'hint' }, 'lub Ctrl+V z grafiką w schowku'), fileIn);
+    document.addEventListener('paste', e => {
+      const tg = e.composedPath()[0]; if (tg && (tg.tagName === 'TEXTAREA' || tg.tagName === 'INPUT')) return;
+      const it = [...((e.clipboardData && e.clipboardData.items) || [])].find(x => x.kind === 'file' && /^image\//.test(x.type)); if (!it) return;
+      e.preventDefault(); blobToData(it.getAsFile(), setBg);
+    }, true);
+    body.append(
+      sec('🎨 Tło i grafika', [fld('bgc', 'Kolor tła', 'color'), imgRow, fld('fit', 'Dopasowanie grafiki', 'sel', [['stretch', 'rozciągnij'], ['contain', 'zmieść'], ['cover', 'wypełnij'], ['tile', 'kafelki']])], true),
+      sec('▭ Obramowanie i poświata', [fld('bc', 'Kolor ramki', 'color'), fld('bw', 'Grubość ramki (px)', 'num', 0, 30), fld('bs', 'Styl ramki', 'sel', [['solid', 'ciągła'], ['dashed', 'kreskowana'], ['dotted', 'kropkowana'], ['double', 'podwójna']]), fld('rad', 'Zaokrąglenie (px)', 'num', 0, 80), fld('glow', 'Poświata ramki (kolor)', 'color'), fld('glowpx', 'Siła poświaty (px)', 'num', 0, 60)], true),
+      sec('🔤 Tekst', [fld('fc', 'Kolor tekstu', 'color'), fld('fs', 'Rozmiar (px)', 'num', 6, 80), fld('fw', 'Pogrubienie', 'sel', [['normal', 'normalne'], ['bold', 'pogrubione']]), fld('ff', 'Czcionka', 'sel', FONTS), fld('tsc', 'Poświata tekstu (kolor)', 'color')]),
+      sec('✨ Efekty', [fld('op', 'Widoczność (%)', 'range', 0, 100), fld('br', 'Jasność (%)', 'range', 0, 250), fld('ct', 'Kontrast (%)', 'range', 0, 250), fld('sat', 'Nasycenie (%)', 'range', 0, 300), fld('hue', 'Barwa (°)', 'range', 0, 360), fld('gs', 'Szarość (%)', 'range', 0, 100), fld('bl', 'Rozmycie (px)', 'range', 0, 20), fld('dsc', 'Poświata obiektu (kolor)', 'color'), fld('dspx', 'Siła poświaty obiektu (px)', 'num', 0, 40)]),
+      sec('📐 Układ', [fld('tx', 'Przesuń w poziomie (px)', 'num', -3000, 3000), fld('ty', 'Przesuń w pionie (px)', 'num', -3000, 3000), fld('sc', 'Skala (%)', 'range', 20, 300), fld('w', 'Szerokość (px)', 'num', 0, 4000), fld('h', 'Wysokość (px)', 'num', 0, 4000)]),
+      sec('👁 Widoczność', [fld('vis', 'Widoczność', 'sel', [['all', 'ukryj całość (z zawartością)'], ['self', 'ukryj tylko ten element (zostaw zawartość)']])], true),
+      sec('⌨ Własny CSS (zaawansowane)', [fld('x', '', 'area')])
+    );
+    // lista reguł
+    const listBox = $('div');
+    function renderList() {
+      listBox.textContent = '';
+      if (!rules.length) { listBox.append($('div', { class: 'hint' }, 'Brak zmian.')); return; }
+      rules.forEach((r, i) => {
+        const cb = $('input', { type: 'checkbox', checked: r.on !== false }); cb.onchange = () => { r.on = cb.checked; apply(); };
+        const sp = $('span', { title: r.sel }, r.sel); sp.onclick = () => { let n = null; try { n = document.querySelector(r.sel); } catch (e) { /* */ } if (n) { base = n; lvl = 0; pick(); } };
+        const del = $('button', { title: 'Usuń regułę', onclick: () => { rules.splice(i, 1); if (cur === r) { cur.draft = true; load(); } apply(); } }, '🗑');
+        listBox.append($('div', { class: 'rl' }, cb, sp, del));
+      });
+    }
+    // kod
+    const nameIn = $('input', { type: 'text', placeholder: 'Nazwa motywu', value: 'Mój motyw' });
+    const codeOut = $('textarea', { rows: 4, readOnly: true, placeholder: 'Tutaj pojawi się kod motywu…' });
+    const codeIn = $('textarea', { rows: 3, placeholder: 'Wklej kod motywu, aby kontynuować edycję…' });
+    const genCode = () => { const c = JSON.stringify({ v: 1, name: nameIn.value.trim() || 'Motyw', rules: rules.map(r => ({ sel: r.sel, m: r.m, on: r.on !== false })) }); codeOut.value = c; return c; };
+    const parseCode = t => { const d = JSON.parse(t); if (!d || d.v !== 1 || !Array.isArray(d.rules)) throw new Error('x'); return d; };
+    const copy = t => { try { navigator.clipboard.writeText(t).then(() => { }, () => { codeOut.select(); document.execCommand('copy'); }); } catch (e) { codeOut.select(); document.execCommand('copy'); } };
+    const codeBox = $('div', { class: 'sec' },
+      $('div', { class: 'row' }, $('label', { style: 'flex:0 0 auto' }, 'Nazwa'), nameIn),
+      $('div', { class: 'row', style: 'flex-wrap:wrap' },
+        $('button', { onclick: () => { genCode(); } }, '⚙ Generuj kod'),
+        $('button', { onclick: () => { copy(genCode()); } }, '📋 Kopiuj kod'),
+        $('button', { onclick: () => { const c = genCode(), a = $('a', { href: URL.createObjectURL(new Blob([c], { type: 'application/json' })), download: (nameIn.value.trim() || 'motyw') + '.json' }); document.body.append(a); a.click(); a.remove(); } }, '💾 Pobierz .json')),
+      codeOut, $('div', { class: 'hint', style: 'margin:6px 0 2px' }, 'Wczytaj kod (zastąp lub dodaj):'), codeIn,
+      $('div', { class: 'row' },
+        $('button', { onclick: () => { try { const d = parseCode(codeIn.value); rules = d.rules.map(r => ({ sel: r.sel, m: r.m || {}, on: r.on !== false })); nameIn.value = d.name || nameIn.value; cur = null; load(); apply(); } catch (e) { alert('To nie wygląda na kod motywu.'); } } }, '↻ Zastąp'),
+        $('button', { onclick: () => { try { const d = parseCode(codeIn.value); d.rules.forEach(r => { const i = rules.findIndex(x => x.sel === r.sel); const nr = { sel: r.sel, m: r.m || {}, on: r.on !== false }; if (i >= 0) rules[i] = nr; else rules.push(nr); }); cur = null; load(); apply(); } catch (e) { alert('To nie wygląda na kod motywu.'); } } }, '➕ Dodaj')));
+    const prevCb = $('input', { type: 'checkbox', checked: true }); prevCb.onchange = () => { st.disabled = !prevCb.checked; };
+    const hide = $('button', { onclick: () => { host.style.display = 'none'; hl.style.display = sl.style.display = 'none'; } }, '✖');
+    const head = $('div', { id: 'hd' }, $('b', {}, '🧪 Symulator motywów'), $('label', { title: 'Pokaż lub ukryj efekt motywu' }, prevCb, ' podgląd'), hide);
+    P.append(head, $('div', { class: 'sec' }, selInfo, $('div', { class: 'hint', style: 'margin-top:4px' }, 'Kółko myszy = większy / mniejszy element · Shift+klik = element pod spodem · Esc = ukryj panel')),
+      body, $('div', { class: 'sec' }, $('b', {}, 'Zmiany w motywie'), listBox), codeBox);
+    sh.append($('style', {}, SIM_CSS), P);
+    document.body.append(host, hl, sl);
+    // przeciąganie panelu
+    let dg = null;
+    head.addEventListener('pointerdown', e => { if (e.target.closest('button,label,input')) return; const r = P.getBoundingClientRect(); dg = { x: e.clientX - r.left, y: e.clientY - r.top }; head.setPointerCapture(e.pointerId); });
+    head.addEventListener('pointermove', e => { if (!dg) return; P.style.left = Math.max(0, e.clientX - dg.x) + 'px'; P.style.top = Math.max(0, e.clientY - dg.y) + 'px'; P.style.right = 'auto'; });
+    head.addEventListener('pointerup', () => { dg = null; });
+
+    function pick() {
+      const el = selEl(); if (!el) return;
+      const sel = layGetSel(el), ex = rules.find(r => r.sel === sel);
+      cur = ex || { sel, m: {}, on: true, draft: true };
+      const r = el.getBoundingClientRect();
+      selInfo.textContent = sel + '  (' + Math.round(r.width) + '×' + Math.round(r.height) + ', poziom ' + lvl + ')';
+      load(); boxOf(sl, el);
+    }
+    document.addEventListener('mousemove', e => { if (inUi(e)) { hl.style.display = 'none'; return; } boxOf(hl, topEl(e.clientX, e.clientY)[0]); }, true);
+    document.addEventListener('click', e => {
+      if (inUi(e)) return; e.preventDefault(); e.stopPropagation();
+      const s = topEl(e.clientX, e.clientY); if (!s.length) return;
+      if (e.shiftKey && lastPt && stack.length && Math.abs(lastPt[0] - e.clientX) < 4 && Math.abs(lastPt[1] - e.clientY) < 4) sidx = (sidx + 1) % stack.length; else { stack = s; sidx = 0; }
+      lastPt = [e.clientX, e.clientY]; base = stack[sidx]; lvl = 0; pick();
+    }, true);
+    document.addEventListener('wheel', e => { if (inUi(e) || !base) return; e.preventDefault(); lvl = Math.max(0, Math.min(maxLvl(), lvl + (e.deltaY < 0 ? 1 : -1))); pick(); }, { capture: true, passive: false });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') { host.style.display = host.style.display === 'none' ? '' : 'none'; } }, true);
+    addEventListener('resize', () => boxOf(sl, selEl()));
+    renderList(); apply(); load();
+  }
+
+  // ===== Symulator motywów: eksport interfejsu gry do samodzielnego pliku HTML =====
+  function thsimExport(opts) {
+    opts = opts || {};
+    const esc = s => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+    const attrs = e => [...e.attributes].filter(a => !/^on/i.test(a.name) && !/^data-gi-/i.test(a.name)).map(a => a.name + '="' + esc(a.value) + '"').join(' ');
+    const ours = n => { const id = n.id || '', c = typeof n.className === 'string' ? n.className : ''; return /^gi-/.test(id) || /(^|\s)gi-/.test(c) || id === 'gi-panel'; };
+    const heads = [];
+    [...document.styleSheets].forEach(ss => {
+      const o = ss.ownerNode; if (!o || (o.id && /^gi-/.test(o.id))) return;
+      if (o.tagName === 'LINK' && ss.href) heads.push('<link rel="stylesheet" href="' + esc(ss.href) + '">');
+      else if (o.tagName === 'STYLE') { const t = o.textContent || ''; if (t && !/#gi-|\.gi-|\[data-gi-/.test(t)) heads.push('<style>' + t.replace(/<\/style/gi, '<\\/style') + '</style>'); }
+    });
+    const kids = [...document.body.children].filter(n => !/^(SCRIPT|STYLE|LINK|NOSCRIPT|IFRAME|META)$/.test(n.tagName) && !ours(n)).map(n => {
+      const cl = n.cloneNode(true), oc = n.querySelectorAll('canvas'), cc = cl.querySelectorAll('canvas');
+      oc.forEach((c, i) => {
+        const t = cc[i]; if (!t) return; let u = ''; try { u = c.toDataURL('image/jpeg', 0.7); } catch (e) { /* zanieczyszczone płótno – użyjemy szachownicy */ }
+        const r = c.getBoundingClientRect(), d = document.createElement('div');
+        if (c.id) d.id = c.id; d.className = c.className;
+        d.setAttribute('style', (c.getAttribute('style') || '') + ';width:' + Math.round(r.width) + 'px;height:' + Math.round(r.height) + 'px;' + (u ? 'background:url(' + u + ') center/100% 100%;' : 'background:repeating-conic-gradient(#556 0% 25%,#445 0% 50%) 0 0/24px 24px;'));
+        t.replaceWith(d);
+      });
+      const kill = []; cl.querySelectorAll('script,noscript,iframe').forEach(x => kill.push(x));
+      cl.querySelectorAll('*').forEach(x => { if (ours(x)) kill.push(x); });
+      if (opts.noChat) cl.querySelectorAll('[class*="new-chat-message"]').forEach(x => kill.push(x));
+      kill.forEach(x => { try { x.remove(); } catch (e) { /* */ } });
+      [cl].concat([...cl.querySelectorAll('*')]).forEach(x => { [...x.attributes].forEach(a => { if (/^on/i.test(a.name) || /^data-gi-/i.test(a.name)) x.removeAttribute(a.name); }); });
+      return cl;
+    });
+    const fns = [thOk, thParseCss, thBuild, thCss, layGetSel, simMain].map(f => f.toString()).join('\n');
+    return '<!DOCTYPE html><html ' + attrs(document.documentElement) + '><head><meta charset="utf-8"><title>Symulator motywów</title><base href="' + esc(document.baseURI) + '">\n' + heads.join('\n') +
+      '\n<style>body *{pointer-events:auto !important}</style></head><body ' + attrs(document.body) + '>\n' + kids.map(k => k.outerHTML).join('\n') +
+      '\n<script>const SIM_CSS = ' + JSON.stringify(SIM_CSS).replace(/</g, '\\u003c') + ';\n' + fns + '\nsimMain();</scr' + 'ipt></body></html>';
+  }
+  function buildThemeSimView(on) {
+    const cfg = Object.assign({ noChat: false }, readLS('gi_thsim_cfg_v1', {}));
+    const themes = readLS('gi_thsim_themes_v1', []);
+    const st = document.createElement('style'); st.id = 'gi-thsim-css'; document.head.append(st);
+    const apply = () => { st.textContent = on() ? thCss([].concat(...themes.filter(t => t.on !== false).map(t => t.rules || []))) : ''; };
+    const saveT = () => { writeLS('gi_thsim_themes_v1', themes); const back = readLS('gi_thsim_themes_v1', []); const ok = back.length === themes.length; apply(); renderList(); return ok; };
+    const status = el('div', { style: 'color:#90a4ae;font-size:11px;margin:4px 0;min-height:14px' });
+    const exp = el('button', { textContent: '📤 Eksportuj interfejs gry do symulatora', style: 'cursor:pointer;width:100%;padding:7px;font-weight:bold' });
+    exp.onclick = () => {
+      try {
+        const html = thsimExport(cfg), a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([html], { type: 'text/html' })); a.download = 'symulator-motywu.html'; document.body.append(a); a.click();
+        setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+        status.textContent = '✔ Zapisano plik symulator-motywu.html (' + Math.round(html.length / 1024) + ' KB). Otwórz go w przeglądarce (najlepiej Chrome), połączony z internetem.';
+      } catch (e) { status.textContent = 'Błąd eksportu: ' + e.message; }
+    };
+    const noChat = uiChk(cfg, 'noChat', 'Nie dołączaj wiadomości z czatu do pliku', () => writeLS('gi_thsim_cfg_v1', cfg));
+    const nameIn = el('input', { type: 'text', placeholder: 'Nazwa motywu (opcjonalnie)', style: 'width:100%;margin-bottom:4px;padding:3px 6px' });
+    const codeIn = el('textarea', { rows: 3, placeholder: 'Wklej tutaj kod motywu z symulatora…', style: 'width:100%;font:11px monospace' });
+    const add = el('button', { textContent: '➕ Dodaj motyw', style: 'cursor:pointer;width:100%;padding:5px;margin-top:4px' });
+    add.onclick = () => {
+      try {
+        const d = JSON.parse(codeIn.value); if (!d || d.v !== 1 || !Array.isArray(d.rules)) throw new Error('x');
+        const rules = d.rules.filter(r => r && typeof r.sel === 'string' && r.m && typeof r.m === 'object').map(r => ({ sel: r.sel, m: r.m, on: r.on !== false }));
+        if (!rules.length) throw new Error('x');
+        themes.push({ id: 't' + Date.now().toString(36), name: nameIn.value.trim() || d.name || 'Motyw', on: true, rules });
+        if (!saveT()) { themes.pop(); saveT(); alert('Ten motyw jest za duży, żeby go zapisać w przeglądarce (zwykle winne są duże grafiki). Zmniejsz grafiki albo użyj adresów URL.'); return; }
+        codeIn.value = ''; nameIn.value = '';
+      } catch (e) { alert('To nie wygląda na kod motywu z symulatora.'); }
+    };
+    const listBox = el('div', { style: 'margin-top:8px' });
+    function renderList() {
+      listBox.textContent = '';
+      if (!themes.length) { listBox.append(el('div', { style: 'color:#90a4ae;font-size:11px' }, 'Brak motywów. Wygeneruj kod w symulatorze i wklej go powyżej.')); return; }
+      themes.forEach((t, i) => {
+        const cb = el('input', { type: 'checkbox', checked: t.on !== false }); cb.onchange = () => { t.on = cb.checked; saveT(); };
+        const cp = el('button', { textContent: '📋', title: 'Kopiuj kod (do dalszej edycji w symulatorze)', style: 'cursor:pointer;margin-left:4px' });
+        cp.onclick = () => { const c = JSON.stringify({ v: 1, name: t.name, rules: t.rules }); try { navigator.clipboard.writeText(c).then(() => { cp.textContent = '✔'; setTimeout(() => { cp.textContent = '📋'; }, 1200); }, () => window.prompt('Skopiuj kod:', c)); } catch (e) { window.prompt('Skopiuj kod:', c); } };
+        const dl = el('button', { textContent: '🗑', title: 'Usuń motyw', style: 'cursor:pointer;margin-left:4px' });
+        dl.onclick = () => { if (confirm('Usunąć motyw „' + t.name + '”?')) { themes.splice(i, 1); saveT(); } };
+        listBox.append(el('div', { style: 'display:flex;align-items:center;justify-content:space-between;font-size:12px;margin:3px 0' }, el('label', { style: 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, cb, ' ' + t.name + ' (' + (t.rules || []).length + ')'), el('span', { style: 'white-space:nowrap' }, cp, dl)));
+      });
+    }
+    renderList();
+    const root = el('div');
+    root.settingsBox = el('div', {},
+      el('div', { style: 'color:#90a4ae;font-size:11px;margin-bottom:6px' }, '1) Wyeksportuj interfejs do pliku. 2) Otwórz plik w przeglądarce i edytuj elementy poza grą. 3) Skopiuj wygenerowany kod i wklej go tutaj. Dodatek zmienia tylko wygląd.'),
+      exp, noChat, status,
+      el('div', { style: 'font-weight:bold;margin-top:6px' }, 'Wklej kod motywu'), nameIn, codeIn, add, listBox);
+    root.apply = apply; apply();
+    return root;
+  }
+
   // ===== Własne kursory =====
   const CUR_SHAPES = {
     arrow: ['Strzałka', 'M3 2 L3 23 L8.5 18 L12 26 L15.5 24.5 L12 17 L19 17 Z', 3, 2],
@@ -8684,7 +9005,8 @@
       simple('look', '🎭', 'Profile wyglądu', 'Zapisuje cały wygląd dodatków wizualnych jako profil i przełącza je jednym kliknięciem. Profile można eksportować i importować jako kod.', buildProfilesView),
       simple('hudfx', '🎛️', 'Wygląd HUD i walki', 'Zmienia wygląd dolnego paska (glob życia, exp, sloty) i panelu walki (dziennik, kolejka tur, umiejętności, zaznaczony cel). Rozmiary, kolory, przezroczystość i podświetlenia. Tylko kosmetyka.', buildHudFxView),
       simple('bars', '❤️', 'Paski życia i many', 'Własne paski życia i many: pasek, segmenty, cienki pasek lub kule. Biały ślad po utracie życia, pulsowanie i czerwone brzegi ekranu przy niskim życiu.', buildBarsView),
-      simple('layout', '🧩', 'Edytor układu', 'Przesuwaj i skaluj myszą dowolne elementy interfejsu gry (dolny pasek, glob, sloty, przyciski, złoto, czat, statystyki, panel walki, kolejka tur) albo wskaż własny element kliknięciem. Działa też poza oknem gry. Tylko wygląd.', buildLayoutView)
+      simple('layout', '🧩', 'Edytor układu', 'Przesuwaj i skaluj myszą dowolne elementy interfejsu gry (dolny pasek, glob, sloty, przyciski, złoto, czat, statystyki, panel walki, kolejka tur) albo wskaż własny element kliknięciem. Działa też poza oknem gry. Tylko wygląd.', buildLayoutView),
+      simple('thsim', '🧪', 'Symulator motywów', 'Eksportuje interfejs gry do pliku HTML, w którym możesz edytować wygląd elementów poza grą (kolory, ramki, grafiki, filtry, układ). Wygenerowany kod wklejasz tutaj i motyw działa w grze. Tylko wygląd.', buildThemeSimView)
     ];
     NEWA.forEach(n => document.body.append(n.setWin.el));
     const chSetWin = mkSetWin('gi-ch-set', 'Ustawienia – Zmieniacz czatu', 'gi_win_chset_v1', chView.settingsBox || el('div'), 340);
@@ -8927,7 +9249,7 @@
       const FK = 'gi_menu_f_v1', fcfg = Object.assign({ mode: 'all', q: '' }, readLS(FK, {}));
       const norm = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l');
       const CATS = [['all', 'Wszystkie'], ['look', '🎨 Wygląd'], ['info', '📊 Informacje'], ['tools', '🧰 Narzędzia']];
-      const LOOK = 'grafiki gamefont cursor mapfx clock bars hudfx layout flame haura chat legend nicks itemfr bg aura gt e2border grouphl mapbright dmg'.split(' '), TOOLS = 'look booster shortcuts quickparty relog search pmap herohunt radar'.split(' ');
+      const LOOK = 'grafiki gamefont cursor mapfx clock bars hudfx layout thsim flame haura chat legend nicks itemfr bg aura gt e2border grouphl mapbright dmg'.split(' '), TOOLS = 'look booster shortcuts quickparty relog search pmap herohunt radar'.split(' ');
       const catOf = id => LOOK.includes(id) ? 'look' : TOOLS.includes(id) ? 'tools' : 'info';
       const chips = el('div', { style: 'display:flex;gap:4px;flex-wrap:wrap;width:100%' });
       const qIn = isolate(el('input', { type: 'text', placeholder: '🔍 Szukaj dodatku…', value: fcfg.q, style: 'flex:1;min-width:120px;padding:4px 6px;box-sizing:border-box' }));
@@ -9214,7 +9536,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.210.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.211.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
