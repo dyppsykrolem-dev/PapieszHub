@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.207.0
+// @version      2.207.1
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -7246,7 +7246,7 @@
     const pos = readLS('gi_layout_pos_v1', {});
     const custom = readLS('gi_layout_custom_v1', []);
     const hid = readLS('gi_layout_hid_v1', {});
-    let edit = false, lay = null, raf = 0, listBox = null, selK = null, picking = false, insp = null, onKey = null;
+    let inspQs = null, edit = false, lay = null, raf = 0, listBox = null, selK = null, picking = false, insp = null, onKey = null;
     const st = document.createElement('style'); st.id = 'gi-layout-css'; document.head.append(st);
     const all = () => LAY_TARGETS.map(t => ({ k: t[0], name: t[1], sel: t[2] })).concat(custom.map(c => ({ k: c.k, name: c.name, sel: c.sel })));
     const savePos = () => { writeLS('gi_layout_pos_v1', pos); apply(); };
@@ -7366,6 +7366,15 @@
       mb('↔', 'Wyśrodkuj w poziomie na ekranie', () => centre('x')); mb('↕', 'Wyśrodkuj w pionie na ekranie', () => centre('y'));
       mb('⟲', 'Reset tego elementu', () => { if (selK) { delete pos[selK]; savePos(); } });
       mb('1:1', 'Skala X = Skala Y', () => { if (!selK) return; const g = gp(selK); setP(selK, g[0], g[1], g[2], g[2]); savePos(); });
+      const qsb = document.createElement('button'); qsb.style.cssText = 'cursor:pointer;padding:2px 8px;font-weight:bold;background:#1b5e20;color:#fff;border:1px solid #66bb6a;border-radius:3px';
+      qsb.addEventListener('click', () => { if (quickSave()) { qsb.dataset.flash = '1'; qsb.textContent = '✔ Zapisano'; setTimeout(() => { qsb.dataset.flash = ''; }, 1300); } });
+      const sab = document.createElement('button'); sab.textContent = '💾 Zapisz jako…'; sab.title = 'Zapisz obecny układ jako nowy preset'; sab.style.cssText = 'cursor:pointer;padding:2px 8px';
+      sab.addEventListener('click', () => saveAs());
+      const sel = document.createElement('select'); sel.style.cssText = 'background:#111;color:#fff;border:1px solid #556;border-radius:3px;padding:2px;max-width:150px';
+      const fill = () => { sel.textContent = ''; const o0 = document.createElement('option'); o0.value = ''; o0.textContent = 'Wczytaj preset…'; sel.append(o0); Object.keys(presets).forEach(n => { const o = document.createElement('option'); o.value = n; o.textContent = n; sel.append(o); }); };
+      fill(); sel.addEventListener('mousedown', fill); sel.addEventListener('focus', fill);
+      sel.addEventListener('change', () => { if (sel.value && presets[sel.value]) loadLayout(presets[sel.value], sel.value); sel.value = ''; });
+      insp.append(qsb, sab, sel); inspQs = qsb;
       const hintEl = document.createElement('span'); hintEl.textContent = 'Strzałki = 1 px (Shift 10) · Alt przy przeciąganiu = bez magnesu'; hintEl.style.cssText = 'color:#90a4ae;font-size:10px;flex-basis:100%';
       insp.append(hintEl); lay.append(insp);
       insp.addEventListener('pointerdown', e => e.stopPropagation());
@@ -7388,6 +7397,7 @@
           b.style.display = 'block'; b.style.left = r.left + 'px'; b.style.top = r.top + 'px'; b.style.width = r.width + 'px'; b.style.height = r.height + 'px';
           const g = gp(t.k); labs[t.k][0].textContent = labs[t.k][1] + (g[2] !== 100 || g[3] !== 100 ? ' · ' + g[2] + '×' + g[3] + '%' : '');
         });
+        if (inspQs && !inspQs.dataset.flash) inspQs.textContent = cfg.cur && presets[cfg.cur] ? '💾 Zapisz w „' + cfg.cur + '”' : '💾 Zapisz preset';
         if (selK) {
           const nm = all().find(t => t.k === selK); nameEl.textContent = nm ? nm.name : 'Kliknij element';
           const g = gp(selK); [0, 1, 2, 3].forEach(i => { if (document.activeElement !== inputs[i]) inputs[i].value = g[i]; });
@@ -7478,24 +7488,39 @@
     const presets = readLS('gi_layout_presets_v1', {});
     const presBox = el('div', { style: 'margin-top:8px;border-top:1px solid #345;padding-top:6px' });
     const snapshot = () => JSON.parse(JSON.stringify({ pos, custom, hid }));
-    function loadLayout(d) {
+    function loadLayout(d, name) {
+      if (name !== undefined) { cfg.cur = name; writeLS('gi_layout_cfg_v1', cfg); }
       Object.keys(pos).forEach(k => delete pos[k]); Object.keys(hid).forEach(k => delete hid[k]); custom.length = 0;
       Object.assign(pos, d.pos || {}); Object.assign(hid, d.hid || {}); (d.custom || []).forEach(c => custom.push(c));
       writeLS('gi_layout_custom_v1', custom); writeLS('gi_layout_hid_v1', hid); selK = null;
       renderList(); savePos(); if (edit) startEdit();
     }
     const savePres = () => writeLS('gi_layout_presets_v1', presets);
+    function saveAs() {
+      const n = (window.prompt('Nazwa presetu:', cfg.cur || '') || '').trim(); if (!n) return false;
+      if (presets[n] && n !== cfg.cur && !confirm('Preset „' + n + '” już istnieje. Nadpisać?')) return false;
+      presets[n] = snapshot(); cfg.cur = n; writeLS('gi_layout_cfg_v1', cfg); savePres(); renderPres(); return true;
+    }
+    function quickSave() {
+      if (cfg.cur && presets[cfg.cur]) { presets[cfg.cur] = snapshot(); savePres(); return true; }
+      return saveAs();
+    }
     function renderPres() {
       presBox.textContent = '';
       presBox.append(el('div', { style: 'font-weight:bold;margin-bottom:4px' }, '💾 Presety układu'));
+      if (cfg.cur && presets[cfg.cur]) {
+        const qs = el('button', { textContent: '💾 Zapisz zmiany w „' + cfg.cur + '”', style: 'cursor:pointer;width:100%;padding:5px;margin-bottom:5px;font-weight:bold' });
+        qs.onclick = () => quickSave();
+        presBox.append(el('div', { style: 'font-size:11px;color:#90a4ae;margin-bottom:2px' }, 'Aktywny preset: ' + cfg.cur), qs);
+      }
       const nm = el('input', { type: 'text', placeholder: 'Nazwa presetu…', style: 'flex:1;min-width:0;padding:3px 6px' });
       const sb = el('button', { textContent: 'Zapisz', style: 'cursor:pointer;padding:3px 10px;margin-left:4px' });
-      sb.onclick = () => { const n = nm.value.trim(); if (!n) { nm.focus(); return; } if (presets[n] && !confirm('Preset „' + n + '” już istnieje. Nadpisać?')) return; presets[n] = snapshot(); savePres(); renderPres(); };
+      sb.onclick = () => { const n = nm.value.trim(); if (!n) { nm.focus(); return; } if (presets[n] && !confirm('Preset „' + n + '” już istnieje. Nadpisać?')) return; presets[n] = snapshot(); cfg.cur = n; writeLS('gi_layout_cfg_v1', cfg); savePres(); renderPres(); };
       presBox.append(el('div', { style: 'display:flex;margin-bottom:5px' }, nm, sb));
       const names = Object.keys(presets);
       if (!names.length) presBox.append(el('div', { style: 'color:#90a4ae;font-size:11px' }, 'Brak presetów. Ustaw układ, wpisz nazwę i kliknij „Zapisz”.'));
       names.forEach(n => {
-        const ap = el('button', { textContent: 'Wczytaj', style: 'cursor:pointer;margin-left:4px' }); ap.onclick = () => loadLayout(presets[n]);
+        const ap = el('button', { textContent: 'Wczytaj', style: 'cursor:pointer;margin-left:4px' }); ap.onclick = () => loadLayout(presets[n], n);
         const ow = el('button', { textContent: '💾', title: 'Nadpisz tym, co masz teraz', style: 'cursor:pointer;margin-left:4px' }); ow.onclick = () => { if (confirm('Nadpisać preset „' + n + '” obecnym układem?')) { presets[n] = snapshot(); savePres(); } };
         const dl = el('button', { textContent: '🗑', title: 'Usuń preset', style: 'cursor:pointer;margin-left:4px' }); dl.onclick = () => { if (confirm('Usunąć preset „' + n + '”?')) { delete presets[n]; savePres(); renderPres(); } };
         presBox.append(el('div', { style: 'display:flex;align-items:center;justify-content:space-between;font-size:12px;margin:2px 0' }, el('span', { style: 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, n), el('span', { style: 'white-space:nowrap' }, ap, ow, dl)));
@@ -7509,7 +7534,7 @@
     renderPres();
     const sv = () => writeLS('gi_layout_cfg_v1', cfg);
     const root = el('div');
-    root.settingsBox = el('div', {}, hint, btn, add, uiChk(cfg, 'mag', 'Przyciągaj do krawędzi i środków innych elementów', sv), uiRng(cfg, 'magPx', 'Siła przyciągania', 3, 24, 1, sv, null, ' px'), uiRng(cfg, 'snap', 'Siatka pomocnicza (0 = brak)', 0, 40, 5, sv, null, ' px'), listBox, presBox, reset);
+    root.settingsBox = el('div', {}, hint, btn, add, presBox, uiChk(cfg, 'mag', 'Przyciągaj do krawędzi i środków innych elementów', sv), uiRng(cfg, 'magPx', 'Siła przyciągania', 3, 24, 1, sv, null, ' px'), uiRng(cfg, 'snap', 'Siatka pomocnicza (0 = brak)', 0, 40, 5, sv, null, ' px'), listBox, reset);
     root.apply = apply; apply();
     return root;
   }
@@ -9094,7 +9119,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.207.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.207.1' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
