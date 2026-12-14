@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.206.1
+// @version      2.207.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -39,8 +39,8 @@
   const GI_GLOBAL = new Set(['gi_init_v1', 'gi_drop_v1', 'gi_legtxt_v1', 'gi_lt_heroes_v2', 'gi_mw_wt_v1', 'gi_npcicon_v1', 'gi_up_icons_v1', 'gi_ks_img_v1', 'gi_ks_rank_v1', 'gi_resp_v1', 'gi_resp_learn_v1', 'gi_resp_dismissed_v1', 'gi_lt_seen_v1', 'gi_hit_off_v1']);
   const GI_GPFX = ['gi_drops_v2_', 'gi_ks_v1_', 'gi_kc_s_v1_'];
   // Wspólne ustawienia wizualne: dla wybranych dodatków klucze zapisują się bez sufiksu postaci (te same na wszystkich postaciach).
-  const SHARE_KEY = 'gi_share_v1'; GI_GLOBAL.add(SHARE_KEY); GI_GLOBAL.add('gi_prof_v1');
-  const SHARE_MAP = { flame: ['gi_flame_on_v1', 'gi_flame_cfg_v1'], haura: ['gi_haura_on_v1', 'gi_haura_cfg_v1'], legend: ['gi_lg_on_v1', 'gi_lg_cfg_v1'], gamefont: ['gi_gf_on_v1', 'gi_gf_cfg_v1'], cursor: ['gi_cursor_on_v1', 'gi_cursor_cfg_v1'], mapfx: ['gi_mapfx_on_v1', 'gi_mapfx_cfg_v1'], clock: ['gi_clock_on_v1', 'gi_clock_cfg_v1'], bars: ['gi_bars_on_v1', 'gi_bars_cfg_v1'], hudfx: ['gi_hudfx_on_v1', 'gi_hudfx_cfg_v1'], layout: ['gi_layout_on_v1', 'gi_layout_pos_v1'], nicks: ['gi_nk_on_v1', 'gi_nk_cfg_v1'], itemfr: ['gi_if_on_v1', 'gi_if_cfg_v1'], bg: ['gi_bg_on_v1', 'gi_bg_cfg_v1'], dmg: ['gi_dmg_on_v1', 'gi_dmg_cfg_v1'], aura: ['gi_aura_on_v1', 'gi_aura_cfg_v1'], gt: ['gi_gt_on_v1', 'gi_gt_cfg_v1'], e2border: ['gi_e2b_on_v1', 'gi_e2b_cfg_v1'], grouphl: ['gi_gh_on_v1', 'gi_gh_cfg_v1'], mapbright: ['gi_mb_on_v1', 'gi_mb_cfg_v1'] };
+  const SHARE_KEY = 'gi_share_v1'; GI_GLOBAL.add(SHARE_KEY); GI_GLOBAL.add('gi_prof_v1'); GI_GLOBAL.add('gi_layout_presets_v1');
+  const SHARE_MAP = { flame: ['gi_flame_on_v1', 'gi_flame_cfg_v1'], haura: ['gi_haura_on_v1', 'gi_haura_cfg_v1'], legend: ['gi_lg_on_v1', 'gi_lg_cfg_v1'], gamefont: ['gi_gf_on_v1', 'gi_gf_cfg_v1'], cursor: ['gi_cursor_on_v1', 'gi_cursor_cfg_v1'], mapfx: ['gi_mapfx_on_v1', 'gi_mapfx_cfg_v1'], clock: ['gi_clock_on_v1', 'gi_clock_cfg_v1'], bars: ['gi_bars_on_v1', 'gi_bars_cfg_v1'], hudfx: ['gi_hudfx_on_v1', 'gi_hudfx_cfg_v1'], layout: ['gi_layout_on_v1', 'gi_layout_pos_v1', 'gi_layout_custom_v1', 'gi_layout_hid_v1', 'gi_layout_cfg_v1'], nicks: ['gi_nk_on_v1', 'gi_nk_cfg_v1'], itemfr: ['gi_if_on_v1', 'gi_if_cfg_v1'], bg: ['gi_bg_on_v1', 'gi_bg_cfg_v1'], dmg: ['gi_dmg_on_v1', 'gi_dmg_cfg_v1'], aura: ['gi_aura_on_v1', 'gi_aura_cfg_v1'], gt: ['gi_gt_on_v1', 'gi_gt_cfg_v1'], e2border: ['gi_e2b_on_v1', 'gi_e2b_cfg_v1'], grouphl: ['gi_gh_on_v1', 'gi_gh_cfg_v1'], mapbright: ['gi_mb_on_v1', 'gi_mb_cfg_v1'] };
   const SHARE_KEYS = {}; Object.keys(SHARE_MAP).forEach(id => SHARE_MAP[id].forEach(k => { SHARE_KEYS[k] = id; }));
   let SHARE_CFG = null;
   const shareCfg = () => { if (!SHARE_CFG) { try { SHARE_CFG = JSON.parse(window.localStorage.getItem(SHARE_KEY) || 'null') || {}; } catch (e) { SHARE_CFG = {}; } if (!SHARE_CFG.ids) SHARE_CFG.ids = {}; } return SHARE_CFG; };
@@ -7474,9 +7474,42 @@
       });
     }
     renderList();
+    // presety układu (wspólne dla wszystkich postaci)
+    const presets = readLS('gi_layout_presets_v1', {});
+    const presBox = el('div', { style: 'margin-top:8px;border-top:1px solid #345;padding-top:6px' });
+    const snapshot = () => JSON.parse(JSON.stringify({ pos, custom, hid }));
+    function loadLayout(d) {
+      Object.keys(pos).forEach(k => delete pos[k]); Object.keys(hid).forEach(k => delete hid[k]); custom.length = 0;
+      Object.assign(pos, d.pos || {}); Object.assign(hid, d.hid || {}); (d.custom || []).forEach(c => custom.push(c));
+      writeLS('gi_layout_custom_v1', custom); writeLS('gi_layout_hid_v1', hid); selK = null;
+      renderList(); savePos(); if (edit) startEdit();
+    }
+    const savePres = () => writeLS('gi_layout_presets_v1', presets);
+    function renderPres() {
+      presBox.textContent = '';
+      presBox.append(el('div', { style: 'font-weight:bold;margin-bottom:4px' }, '💾 Presety układu'));
+      const nm = el('input', { type: 'text', placeholder: 'Nazwa presetu…', style: 'flex:1;min-width:0;padding:3px 6px' });
+      const sb = el('button', { textContent: 'Zapisz', style: 'cursor:pointer;padding:3px 10px;margin-left:4px' });
+      sb.onclick = () => { const n = nm.value.trim(); if (!n) { nm.focus(); return; } if (presets[n] && !confirm('Preset „' + n + '” już istnieje. Nadpisać?')) return; presets[n] = snapshot(); savePres(); renderPres(); };
+      presBox.append(el('div', { style: 'display:flex;margin-bottom:5px' }, nm, sb));
+      const names = Object.keys(presets);
+      if (!names.length) presBox.append(el('div', { style: 'color:#90a4ae;font-size:11px' }, 'Brak presetów. Ustaw układ, wpisz nazwę i kliknij „Zapisz”.'));
+      names.forEach(n => {
+        const ap = el('button', { textContent: 'Wczytaj', style: 'cursor:pointer;margin-left:4px' }); ap.onclick = () => loadLayout(presets[n]);
+        const ow = el('button', { textContent: '💾', title: 'Nadpisz tym, co masz teraz', style: 'cursor:pointer;margin-left:4px' }); ow.onclick = () => { if (confirm('Nadpisać preset „' + n + '” obecnym układem?')) { presets[n] = snapshot(); savePres(); } };
+        const dl = el('button', { textContent: '🗑', title: 'Usuń preset', style: 'cursor:pointer;margin-left:4px' }); dl.onclick = () => { if (confirm('Usunąć preset „' + n + '”?')) { delete presets[n]; savePres(); renderPres(); } };
+        presBox.append(el('div', { style: 'display:flex;align-items:center;justify-content:space-between;font-size:12px;margin:2px 0' }, el('span', { style: 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, n), el('span', { style: 'white-space:nowrap' }, ap, ow, dl)));
+      });
+      const ex = el('button', { textContent: '📋 Kopiuj układ jako kod', style: 'cursor:pointer;margin-top:6px;margin-right:4px' });
+      ex.onclick = () => { const t = JSON.stringify(snapshot()); try { navigator.clipboard.writeText(t).then(() => { ex.textContent = '✔ Skopiowano'; setTimeout(() => { ex.textContent = '📋 Kopiuj układ jako kod'; }, 1500); }, () => window.prompt('Skopiuj kod:', t)); } catch (e) { window.prompt('Skopiuj kod:', t); } };
+      const im = el('button', { textContent: '📥 Wklej kod układu', style: 'cursor:pointer;margin-top:6px' });
+      im.onclick = () => { const t = window.prompt('Wklej kod układu:'); if (!t) return; try { const d = JSON.parse(t); if (!d || typeof d !== 'object' || (!d.pos && !d.custom && !d.hid)) throw new Error('x'); loadLayout(d); } catch (e) { alert('To nie wygląda na kod układu.'); } };
+      presBox.append(el('div', {}, ex, im));
+    }
+    renderPres();
     const sv = () => writeLS('gi_layout_cfg_v1', cfg);
     const root = el('div');
-    root.settingsBox = el('div', {}, hint, btn, add, uiChk(cfg, 'mag', 'Przyciągaj do krawędzi i środków innych elementów', sv), uiRng(cfg, 'magPx', 'Siła przyciągania', 3, 24, 1, sv, null, ' px'), uiRng(cfg, 'snap', 'Siatka pomocnicza (0 = brak)', 0, 40, 5, sv, null, ' px'), listBox, reset);
+    root.settingsBox = el('div', {}, hint, btn, add, uiChk(cfg, 'mag', 'Przyciągaj do krawędzi i środków innych elementów', sv), uiRng(cfg, 'magPx', 'Siła przyciągania', 3, 24, 1, sv, null, ' px'), uiRng(cfg, 'snap', 'Siatka pomocnicza (0 = brak)', 0, 40, 5, sv, null, ' px'), listBox, presBox, reset);
     root.apply = apply; apply();
     return root;
   }
@@ -9061,7 +9094,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.206.1' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.207.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
