@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.202.0
+// @version      2.202.1
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -44,7 +44,13 @@
   const SHARE_KEYS = {}; Object.keys(SHARE_MAP).forEach(id => SHARE_MAP[id].forEach(k => { SHARE_KEYS[k] = id; }));
   let SHARE_CFG = null;
   const shareCfg = () => { if (!SHARE_CFG) { try { SHARE_CFG = JSON.parse(window.localStorage.getItem(SHARE_KEY) || 'null') || {}; } catch (e) { SHARE_CFG = {}; } if (!SHARE_CFG.ids) SHARE_CFG.ids = {}; } return SHARE_CFG; };
-  const isShared = id => !!shareCfg().ids[id];
+  // Domyślnie wygląd (dodatki wizualne) jest wspólny dla wszystkich postaci. Jednorazowa migracja: wartości bieżącej postaci stają się wspólne.
+  function shareMigrate() {
+    const cfg = shareCfg(); if (cfg.v === 2) return; const c = giChar(); if (!c) return;
+    Object.keys(SHARE_MAP).forEach(id => { if (cfg.ids[id] === undefined) { SHARE_MAP[id].forEach(k => { try { const v = LSX.getItem(k + '@' + c); if (v !== null) LSX.setItem(k, v); } catch (e) { /* */ } }); cfg.ids[id] = true; } });
+    cfg.v = 2; try { LSX.setItem(SHARE_KEY, JSON.stringify(cfg)); } catch (e) { /* */ }
+  }
+  const isShared = id => { shareMigrate(); return shareCfg().ids[id] !== false; };
   let GI_CHAR = '';
   function giChar() {
     if (GI_CHAR) return GI_CHAR;
@@ -59,7 +65,7 @@
   const lsDel = k => LSX['removeItem'](lsKey(k));
   // Włącza/wyłącza wspólne ustawienia dodatku. Włączenie: wartości tej postaci stają się wspólne. Wyłączenie: ta postać zachowuje obecny wygląd jako własny.
   function setShare(id, on) {
-    const c = giChar(), cfg = shareCfg(); if (!SHARE_MAP[id] || !!cfg.ids[id] === !!on) return;
+    const c = giChar(), cfg = shareCfg(); shareMigrate(); if (!SHARE_MAP[id] || (cfg.ids[id] !== false) === !!on) return;
     SHARE_MAP[id].forEach(k => { try {
       if (on) { const v = c ? LSX.getItem(k + '@' + c) : null; if (v !== null) LSX.setItem(k, v); }
       else { const v = LSX.getItem(k); if (c && v !== null) LSX.setItem(k + '@' + c, v); }
@@ -8545,7 +8551,7 @@
       const more = el('button', { textContent: 'Wybierz osobno ▾', style: 'margin:4px 0 0;padding:2px 8px', onclick: () => { const o = list.style.display === 'none'; list.style.display = o ? 'block' : 'none'; more.textContent = o ? 'Wybierz osobno ▴' : 'Wybierz osobno ▾'; } });
       menuView.append(el('div', { className: 'gi-rset' }, el('div', { style: 'font-weight:bold;margin-bottom:2px' }, 'Dodatki wizualne – wszystkie postacie'),
         el('label', {}, master, ' Te same dodatki wizualne na wszystkich postaciach'),
-        el('div', { style: 'color:#90a4ae;font-size:11px;margin-top:2px' }, 'Aury, tło, ramki, nicki, podświetlenia i inne ozdoby. Włączenie kopiuje wygląd tej postaci jako wspólny; inne postacie wczytają go po odświeżeniu gry. Odznaczenie zostawia tej postaci jej obecny wygląd na własność.'), more, list));
+        el('div', { style: 'color:#90a4ae;font-size:11px;margin-top:2px' }, 'Aury, tło, ramki, nicki, podświetlenia i inne ozdoby. Domyślnie wygląd jest wspólny. Odznaczenie zostawia tej postaci jej obecny wygląd na własność; ponowne zaznaczenie kopiuje wygląd tej postaci jako wspólny. Inne postacie wczytują zmiany po odświeżeniu gry.'), more, list));
     }
     layerApply();
     setInterval(() => { try { layerApply(); } catch (err) {  } }, 1500);
@@ -8688,7 +8694,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.202.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.202.1' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
