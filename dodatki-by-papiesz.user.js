@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.201.1
+// @version      2.201.2
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -7124,6 +7124,13 @@
     sys: ['Arial', 'Verdana', 'Tahoma', 'Trebuchet MS', 'Georgia', 'Times New Roman', 'Courier New', 'Consolas', 'Segoe UI', 'Calibri', 'Cambria', 'Candara', 'Palatino Linotype', 'Lucida Console'],
     web: ['Roboto', 'Open Sans', 'Lato', 'Montserrat', 'Poppins', 'Nunito', 'PT Sans', 'Ubuntu', 'Merriweather', 'Lora', 'Fira Code', 'Source Code Pro', 'JetBrains Mono']
   };
+  // lista czcionek: każda nazwa wyświetlana własną czcionką; czcionki z internetu ładują się jednym zapytaniem przy pierwszym otwarciu listy
+  const fontOpt = f => el('option', { value: f, textContent: f, style: `font-family:"${f}",sans-serif;font-size:14px` });
+  let FONT_PREV_LOADED = false;
+  function loadFontPreviews(list) {
+    if (FONT_PREV_LOADED) return; FONT_PREV_LOADED = true;
+    try { const l = document.createElement('link'); l.rel = 'stylesheet'; l.id = 'gi-font-prev'; l.href = 'https://fonts.googleapis.com/css2?' + list.map(f => 'family=' + encodeURIComponent(f).replace(/%20/g, '+')).join('&') + '&display=swap&subset=latin-ext'; document.head.append(l); } catch (e) { /* */ }
+  }
   function buildChatView() {
     const cfg = Object.assign({ font: '', size: 0, bold: false, lh: 0, outline: false }, readLS(CH_CFG_KEY, {}));
     const save = () => { writeLS(CH_CFG_KEY, cfg); apply(); };
@@ -7155,8 +7162,8 @@
     const fontSel = isolate(el('select', {}));
     fontSel.append(el('option', { value: '', textContent: 'Domyślna (z gry)' }));
     const g1 = el('optgroup', { label: 'Systemowe' }), g2 = el('optgroup', { label: 'Z internetu (Google Fonts, ładują się po wyborze)' });
-    CH_FONTS.sys.forEach(f => g1.append(el('option', { value: f, textContent: f }))); CH_FONTS.web.forEach(f => g2.append(el('option', { value: f, textContent: f })));
-    fontSel.append(g1, g2);
+    CH_FONTS.sys.forEach(f => g1.append(fontOpt(f))); CH_FONTS.web.forEach(f => g2.append(fontOpt(f)));
+    fontSel.append(g1, g2); ['mousedown', 'focus'].forEach(ev => fontSel.addEventListener(ev, () => loadFontPreviews([...CH_FONTS.web, ...GF_WEB])));
     const known = [...CH_FONTS.sys, ...CH_FONTS.web];
     fontSel.value = known.includes(cfg.font) ? cfg.font : '';
     const fontIn = isolate(el('input', { type: 'text', placeholder: 'lub wpisz własną nazwę czcionki', value: known.includes(cfg.font) ? '' : cfg.font })); fontIn.style.cssText = 'width:100%;box-sizing:border-box;margin:3px 0';
@@ -7202,8 +7209,8 @@
     const fontSel = isolate(el('select', {}));
     fontSel.append(el('option', { value: '', textContent: 'Domyślna (z gry)' }));
     const g1 = el('optgroup', { label: 'Systemowe' }), g2 = el('optgroup', { label: 'Z internetu (Google Fonts, ładują się po wyborze)' });
-    CH_FONTS.sys.forEach(f => g1.append(el('option', { value: f, textContent: f }))); [...CH_FONTS.web, ...GF_WEB].forEach(f => g2.append(el('option', { value: f, textContent: f })));
-    fontSel.append(g1, g2);
+    CH_FONTS.sys.forEach(f => g1.append(fontOpt(f))); [...CH_FONTS.web, ...GF_WEB].forEach(f => g2.append(fontOpt(f)));
+    fontSel.append(g1, g2); ['mousedown', 'focus'].forEach(ev => fontSel.addEventListener(ev, () => loadFontPreviews([...CH_FONTS.web, ...GF_WEB])));
     const known = [...CH_FONTS.sys, ...CH_FONTS.web, ...GF_WEB];
     fontSel.value = known.includes(cfg.font) ? cfg.font : '';
     const fontIn = isolate(el('input', { type: 'text', placeholder: 'lub wpisz własną nazwę czcionki', value: known.includes(cfg.font) ? '' : cfg.font })); fontIn.style.cssText = 'width:100%;box-sizing:border-box;margin:3px 0';
@@ -8455,7 +8462,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.201.1' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.201.2' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
