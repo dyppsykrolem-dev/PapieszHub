@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.195.0
+// @version      2.196.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -7840,6 +7840,11 @@
     const ufView = safeView('Punkty ulepszenia z dropu', buildUpFarmView);
     const ufWin = (() => { try { return makeFloatWindow({ id: 'gi-uf-win', title: 'Punkty ulepszenia', key: 'gi_win_uf_v1', content: ufView, width: 270, top: 180, mini: true, autoSize: true }); } catch (err) { log('błąd okna ulepszeń', err); return { el: el('div'), toggle() {}, restore() {}, setOpen() {} }; } })();
     const ufSetWin = mkSetWin('gi-uf-set', 'Ustawienia – Punkty ulepszenia', 'gi_win_ufset_v1', ufView.settingsBox || el('div'), 330);
+    const SC_ON_KEY = 'gi_sc_on_v1', SC_PIN_KEY = 'gi_sc_pins_v1';
+    let scEnabled = (() => { try { return lsGet(SC_ON_KEY) === '1'; } catch (e) { return false; } })();
+    const SC = { pins: (() => { const v = readLS(SC_PIN_KEY, []); return Array.isArray(v) ? v : []; })(), render() {} };
+    const scBody = el('div', { style: 'padding:6px;font:12px Arial,sans-serif;color:#e6e6e6;min-width:150px' });
+    const scWin = (() => { try { return makeFloatWindow({ id: 'gi-sc-win', title: '📌 Skróty', key: 'gi_win_sc_v1', content: scBody, width: 190, top: 120, mini: true, autoSize: true }); } catch (err) { log('błąd okna skrótów', err); return { el: el('div'), toggle() {}, restore() {}, setOpen() {} }; } })();
     const qtSetWin = mkSetWin('gi-qt-set', 'Ustawienia – Podgląd questów', 'gi_win_qtset_v1', qtView.settingsBox || el('div'), 330);
     const ltView = safeView('Łupy bossów na mapie', buildLootView);
     const ltSetWin = mkSetWin('gi-lt-set', 'Ustawienia – Łupy bossów na mapie', 'gi_win_ltset_v1', ltView.settingsBox || el('div'), 330);
@@ -7987,7 +7992,10 @@
       { id: 'upfarm', icon: '♻️', title: 'Punkty ulepszenia z dropu', view: el('div'), action: () => { if (ufEnabled) ufWin.toggle(); }, desc: 'Liczy ubieralne przedmioty, które po walkach wpadają do torby, i przelicza je na punkty ulepszenia wskazanego przez ciebie przedmiotu (do +1 i do +5). Pokazuje tempo punktów na godzinę i czas do celu. Czysto informacyjne.',
         settings: () => ufSetWin.toggle(),
         isOn: () => ufEnabled,
-        setOn: v => { ufEnabled = v; try { lsSet(UF_ON_KEY, v ? '1' : '0'); } catch (e) {} if (v) ufWin.setOpen(true); else { ufWin.setOpen(false); ufSetWin.setOpen(false); } } }
+        setOn: v => { ufEnabled = v; try { lsSet(UF_ON_KEY, v ? '1' : '0'); } catch (e) {} if (v) ufWin.setOpen(true); else { ufWin.setOpen(false); ufSetWin.setOpen(false); } } },
+      { id: 'shortcuts', icon: '📌', title: 'Skróty do ustawień', view: el('div'), action: () => { if (scEnabled) scWin.toggle(); }, desc: 'Mały panel z wybranymi przez ciebie dodatkami. Przypinasz je przyciskiem 📌 na kafelku w panelu; z mini panelu jednym kliknięciem otwierasz ustawienia dodatku albo go włączasz/wyłączasz.',
+        isOn: () => scEnabled,
+        setOn: v => { scEnabled = v; try { lsSet(SC_ON_KEY, v ? '1' : '0'); } catch (e) {} if (v) { scWin.setOpen(true); SC.render(); } else scWin.setOpen(false); } }
     ];
 
     const WIN_KEY = 'gi_win_v1';
@@ -8010,7 +8018,10 @@
       };
       const gb = a.settings ? el('button', { textContent: '⚙', title: 'Ustawienia (osobne okno)' }) : null;
       if (gb) { gb.className = 'gi-mgear'; gb.style.cssText = 'flex:none;margin:0;padding:2px 6px;border-radius:10px;cursor:pointer;background:#123446;border:1px solid #2b6c8a;color:#fff'; gb.addEventListener('click', e => { e.stopPropagation(); a.settings(); }); }
-      const ctl = el('div', { style: 'display:flex;gap:6px;justify-content:center;align-items:center;margin-top:6px' }, sw, ...(gb ? [gb] : []));
+      const pinB = a.id === 'shortcuts' ? null : el('button', { textContent: '📌', title: 'Przypnij do mini panelu skrótów' });
+      const paintPin = () => { if (pinB) pinB.style.cssText = `flex:none;margin:0;padding:2px 5px;border-radius:10px;cursor:pointer;border:1px solid #2b6c8a;background:${SC.pins.includes(a.id) ? '#8a6d1a' : '#123446'};color:#fff;opacity:${SC.pins.includes(a.id) ? 1 : .55}`; };
+      if (pinB) { paintPin(); pinB.addEventListener('click', e => { e.stopPropagation(); const i = SC.pins.indexOf(a.id); if (i >= 0) SC.pins.splice(i, 1); else SC.pins.push(a.id); writeLS(SC_PIN_KEY, SC.pins); paintPin(); SC.render(); }); }
+      const ctl = el('div', { style: 'display:flex;gap:6px;justify-content:center;align-items:center;margin-top:6px' }, sw, ...(gb ? [gb] : []), ...(pinB ? [pinB] : []));
       const item = el('div', { title: a.desc }, txt, ctl);
       item.className = 'gi-mitem';
       item.style.cssText = 'display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:8px 6px;margin:0;border:1px solid #2b6c8a;border-radius:6px;cursor:pointer;background:#0c2431;box-sizing:border-box';
@@ -8041,6 +8052,24 @@
       const clr = el('button', { textContent: '✕', title: 'Wyczyść filtr', style: 'margin:0;padding:2px 6px', onclick: () => { qIn.value = ''; mSel.value = 'all'; applyF(); } });
       menuView.prepend(el('div', { style: 'grid-column:1/-1;display:flex;gap:6px;align-items:center;flex-wrap:wrap' }, qIn, mSel, clr, cnt), none);
       setTimeout(applyF, 0);
+    }
+
+    {
+      let sig = '';
+      SC.render = (force) => {
+        const list = SC.pins.map(id => ADDONS.find(x => x.id === id)).filter(Boolean);
+        const nsig = list.map(a => a.id + (a.isOn() ? 1 : 0)).join(',');
+        if (!force && nsig === sig) return; sig = nsig;
+        if (!list.length) { scBody.replaceChildren(el('div', { style: 'color:#90a4ae;max-width:170px' }, 'Pusto. W panelu dodatków kliknij 📌 na kafelku, żeby go tu dodać.')); return; }
+        scBody.replaceChildren(...list.map(a => {
+          const on = a.isOn(), go = el('button', { textContent: a.icon + ' ' + a.title, title: a.settings ? 'Otwórz ustawienia' : 'Otwórz', style: 'flex:1;text-align:left;margin:0;padding:3px 6px;cursor:pointer;background:#123446;border:1px solid #2b6c8a;color:#fff;border-radius:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis' });
+          go.addEventListener('click', () => { if (!a.isOn()) { a.setOn(true); a.paint && a.paint(); SC.render(true); } if (a.settings) a.settings(); else if (a.action) a.action(); else { panel.style.display = ''; showView(a.id); } });
+          const sw2 = el('button', { textContent: on ? 'ON' : 'OFF', title: 'Włącz / wyłącz', style: `flex:none;margin:0;min-width:38px;padding:3px 4px;border-radius:10px;cursor:pointer;font:bold 10px Arial;border:1px solid ${on ? '#2e7d32' : '#7a2b2b'};background:${on ? '#1b5e20' : '#4a1515'};color:#fff` });
+          sw2.addEventListener('click', () => { a.setOn(!a.isOn()); a.paint && a.paint(); SC.render(true); });
+          return el('div', { style: 'display:flex;gap:4px;margin:2px 0;align-items:center' }, go, sw2);
+        }));
+      };
+      SC.render(true); setInterval(() => { try { if (scEnabled && scBody.isConnected) SC.render(); } catch (e) { /* */ } }, 1200);
     }
 
     const LAYER_KEY = 'gi_layer_v1';
@@ -8224,7 +8253,7 @@
       if (panel.style.display === 'block' && typeof win.x === 'number') placePanel(win.x, win.y);
     });
 
-    document.body.append(btn, panel, imgSetWin.el, respWin.el, dropsWin.el, relogWin.el, respSetWin.el, dropsSetWin.el, relogSetWin.el, auraSetWin.el, haSetWin.el, chSetWin.el, lgSetWin.el, upSetWin.el, nkSetWin.el, kcWin.el, kcSetWin.el, rdWin.el, rdSetWin.el, qtWin.el, qtSetWin.el, ltSetWin.el, srWin.el, waWin.el, waSetWin.el, pmWin.el, pmSetWin.el, qpWin.el, qpSetWin.el, hhWin.el, hhSetWin.el, ufWin.el, ufSetWin.el, srSetWin.el, xpWin.el, xpSetWin.el, e2SetWin.el, ghSetWin.el, mbSetWin.el, boSetWin.el, ksWin.el, ksSetWin.el, pcSetWin.el, ifSetWin.el, bgSetWin.el, dmSetWin.el, flameSetWin.el, gtSetWin.el);
+    document.body.append(btn, panel, imgSetWin.el, respWin.el, dropsWin.el, relogWin.el, respSetWin.el, dropsSetWin.el, relogSetWin.el, auraSetWin.el, haSetWin.el, chSetWin.el, lgSetWin.el, upSetWin.el, nkSetWin.el, kcWin.el, kcSetWin.el, rdWin.el, rdSetWin.el, qtWin.el, qtSetWin.el, ltSetWin.el, srWin.el, waWin.el, waSetWin.el, pmWin.el, pmSetWin.el, qpWin.el, qpSetWin.el, hhWin.el, hhSetWin.el, scWin.el, ufWin.el, ufSetWin.el, srSetWin.el, xpWin.el, xpSetWin.el, e2SetWin.el, ghSetWin.el, mbSetWin.el, boSetWin.el, ksWin.el, ksSetWin.el, pcSetWin.el, ifSetWin.el, bgSetWin.el, dmSetWin.el, flameSetWin.el, gtSetWin.el);
     respWin.restore();
     if (rdEnabled) rdWin.restore();
     if (qtEnabled) qtWin.restore();
@@ -8233,6 +8262,7 @@
     if (pmEnabled) pmWin.restore();
     if (qpEnabled) qpWin.restore();
     if (ufEnabled) ufWin.restore();
+    if (scEnabled) scWin.restore();
     if (hhEnabled) hhWin.restore();
     if (xpEnabled) xpWin.restore();
     [e2View, ghView, mbView, boView].forEach(v => { try { if (v.apply) v.apply(); } catch (e) { /* */ } });
@@ -8270,7 +8300,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.195.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.196.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
