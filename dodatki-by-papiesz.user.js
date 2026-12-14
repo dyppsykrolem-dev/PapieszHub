@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.202.2
+// @version      2.202.3
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -7391,9 +7391,14 @@
       uiChk(cfg, 'trail', 'Biały „ślad” po utracie życia', save), uiChk(cfg, 'warn', 'Pulsowanie przy niskim życiu', save), uiRng(cfg, 'warnPct', 'Próg niskiego życia', 10, 60, 5, save, null, '%'), uiChk(cfg, 'vig', 'Czerwone ściemnienie brzegów ekranu przy niskim życiu', save),
       uiChk(cfg, 'lock', 'Zablokuj pozycję', save), el('button', { textContent: 'Przywróć pozycję', style: 'margin-top:6px', onclick: () => { cfg.x = null; save(); } }),
       el('button', { textContent: '🧩 Diagnoza interfejsu: HUD i walka (wklej mi wynik)', style: 'display:block;margin-top:8px', title: 'Zapisuje strukturę dolnego paska, statystyk i okna walki. Kliknij raz zwykle, a drugi raz podczas walki.', onclick: () => {
-        const out2 = [], seen = new Set(), roots = [...document.querySelectorAll('.hud-container,.bottom-panel-graphic,.stats-wrapper,.top-bar,.exp-bar,[class*="exp-"],[class*="battle"],[class*="fight"],[class*="hp-"],[class*="bottom-panel"]')].filter(n => !n.closest('.gi-float,#gi-panel,#gi-bars') && !n.parentElement.closest('[class*="battle"],.hud-container,.bottom-panel-graphic'));
+        const out2 = [], own = n => n.closest('.gi-float,#gi-panel,#gi-bars,#gi-btn,#gi-clock,#gi-mapfx,#gi-mapfx-n,#gi-bars-vig,.gi-gtf,#gi-mo-canvas');
         out2.push('walka: ' + (safe(() => inBattle(), false) ? 'TAK' : 'nie') + ' | viewport ' + innerWidth + 'x' + innerHeight);
-        roots.slice(0, 14).forEach(n => { if (seen.has(n)) return; seen.add(n); out2.push('--- ' + n.tagName.toLowerCase() + '.' + String(n.className).trim().split(/\s+/).join('.')); try { describeTree(n, 0, out2); } catch (e) { out2.push('błąd: ' + e.message); } });
+        const E = safe(() => W.Engine, null) || {};
+        out2.push('Engine: ' + Object.keys(E).slice(0, 80).join(','));
+        out2.push('Engine.hero: ' + Object.keys(safe(() => E.hero, {}) || {}).slice(0, 80).join(','));
+        const vis = [...document.querySelectorAll('body *')].filter(n => { if (own(n)) return false; const r = n.getBoundingClientRect(); if (r.width < 4 || r.height < 4) return false; const cs = getComputedStyle(n); if (cs.display === 'none' || cs.visibility === 'hidden') return false; const own2 = [...n.childNodes].filter(c => c.nodeType === 3).map(c => c.textContent).join('').trim(); return r.bottom > innerHeight - 280 || /^[\d.,\s\/]+%?$/.test(own2) && own2.length > 0 || /battle|fight|exp|hud|stats|hp|health|life|skill|spell|log/i.test(String(n.className && n.className.baseVal === undefined ? n.className : '')); });
+        out2.push('widocznych elementów: ' + vis.length);
+        vis.slice(0, 420).forEach(n => { const r = n.getBoundingClientRect(), cs = getComputedStyle(n), t = [...n.childNodes].filter(c => c.nodeType === 3).map(c => c.textContent).join('').trim().slice(0, 28), bg = cs.backgroundImage !== 'none' ? ' bg=' + cs.backgroundImage.replace(/url\(\"?/, '').slice(0, 70) : ''; out2.push(n.tagName.toLowerCase() + (n.id ? '#' + n.id : '') + '.' + String(n.className && n.className.baseVal === undefined ? n.className : '').trim().split(/\s+/).join('.') + ' ' + Math.round(r.width) + 'x' + Math.round(r.height) + '@' + Math.round(r.left) + ',' + Math.round(r.top) + ' ' + cs.position + (t ? ' "' + t + '"' : '') + bg + (n.parentElement ? ' <' + String(n.parentElement.className).trim().split(/\s+/)[0] : '')); });
         const hd = safe(() => W.Engine.hero.d, {}) || {}; const o = {}; Object.keys(hd).forEach(k => { const v = hd[k]; if (typeof v === 'number' || (typeof v === 'string' && v.length < 24)) o[k] = v; });
         out2.push('--- hero.d: ' + JSON.stringify(o));
         out.value = out2.slice(0, 700).join('\n'); out.style.display = 'block'; out.rows = 10; out.select(); } }),
@@ -8701,7 +8706,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.202.2' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.202.3' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
