@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.194.0
+// @version      2.195.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -8018,10 +8018,30 @@
       item.addEventListener('mouseleave', () => { item.style.background = '#0c2431'; });
       item.addEventListener('click', () => { if (a.isOn && !a.isOn()) return; if (a.action) a.action(); else showView(a.id); });
       sw.addEventListener('click', e => { e.stopPropagation(); a.setOn(!a.isOn()); paint(); });
-      a.paint = paint;
+      a.paint = paint; a.item = item;
       paint();
       menuView.append(item);
     });
+    {
+      const FK = 'gi_menu_f_v1', fcfg = Object.assign({ mode: 'all', q: '' }, readLS(FK, {}));
+      const norm = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l');
+      const qIn = isolate(el('input', { type: 'text', placeholder: '🔍 Szukaj dodatku…', value: fcfg.q, style: 'flex:1;min-width:120px;padding:4px 6px;box-sizing:border-box' }));
+      const mSel = isolate(el('select', { style: 'padding:3px' })); [['all', 'Wszystkie'], ['on', 'Tylko włączone'], ['off', 'Tylko wyłączone']].forEach(([v, t]) => mSel.append(el('option', { value: v, textContent: t, selected: fcfg.mode === v })));
+      const cnt = el('span', { style: 'color:#90a4ae;font-size:11px;white-space:nowrap' });
+      const none = el('div', { style: 'grid-column:1/-1;color:#90a4ae;text-align:center;padding:10px;display:none' }, 'Brak dodatków pasujących do filtra.');
+      const applyF = () => {
+        const q = norm(qIn.value).trim().split(/\s+/).filter(Boolean); let shown = 0;
+        ADDONS.forEach(a => { if (!a.item) return; const hay = norm(a.title + ' ' + a.desc), on = a.isOn ? a.isOn() : true;
+          const ok = q.every(w => hay.includes(w)) && (mSel.value === 'all' || (mSel.value === 'on') === !!on);
+          a.item.style.display = ok ? 'flex' : 'none'; if (ok) shown++; });
+        none.style.display = shown ? 'none' : ''; cnt.textContent = shown + ' / ' + ADDONS.length;
+        fcfg.q = qIn.value; fcfg.mode = mSel.value; writeLS(FK, fcfg);
+      };
+      qIn.addEventListener('input', applyF); mSel.addEventListener('change', applyF);
+      const clr = el('button', { textContent: '✕', title: 'Wyczyść filtr', style: 'margin:0;padding:2px 6px', onclick: () => { qIn.value = ''; mSel.value = 'all'; applyF(); } });
+      menuView.prepend(el('div', { style: 'grid-column:1/-1;display:flex;gap:6px;align-items:center;flex-wrap:wrap' }, qIn, mSel, clr, cnt), none);
+      setTimeout(applyF, 0);
+    }
 
     const LAYER_KEY = 'gi_layer_v1';
     const layerCfg = Object.assign({ mode: 'top' }, readLS(LAYER_KEY, {}));
@@ -8250,7 +8270,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.194.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.195.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
