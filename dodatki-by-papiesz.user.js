@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.190.3
+// @version      2.190.4
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -6256,7 +6256,10 @@
       tips.forEach(t => {
         const n = t.n; if (n.querySelector('[class*="item-id-"]')) return;
         const txt = (n.innerText || '').trim(); const first = txt.split('\n')[0].trim(); if (!first) return;
-        let best = null; pl.forEach(o => { const nk = String(o.nick); if (txt.slice(0, 160).toLowerCase().includes(nk.toLowerCase()) && (!best || nk.length > best.nick.length)) best = o; });
+        // dymek gracza ma nagłówek „Nick, 330h (300h)”; opisy przedmiotów/potworów (np. „Typ: …”, „Wymagany poziom”) pomijam, żeby nie dopisywać do nich ramki
+        if (/(^|\n)\s*Typ:|Wymagany poziom|Wartość:|Związany z właścicielem/i.test(txt)) return;
+        const nel = n.querySelector('.nick'), hdr = String((nel && nel.textContent) || first).trim(), hm = /^(.+?),\s*\d+\s*[a-z]\b/i.exec(hdr), hn = hm ? hm[1].trim().toLowerCase() : '';
+        let best = null; if (hn) pl.forEach(o => { if (String(o.nick).trim().toLowerCase() === hn) best = o; });
         tipDbg = { dymki: tips.length, gracze: pl.length, nicki: pl.slice(0, 5).map(o => o.nick), pierwszaLinia: first.slice(0, 80), dopasowano: best ? best.nick : null, konto: best ? accOf(best) : null };
         if (!best) return;
         const acc = accOf(best); if (!acc && !warned) { warned = true; log('Postacie gracza: brak ID konta w danych gracza, klucze:', Object.keys(best).join(',')); }
@@ -8041,7 +8044,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.190.3' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.190.4' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
