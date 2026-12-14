@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.211.0
+// @version      2.212.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -39,7 +39,7 @@
   const GI_GLOBAL = new Set(['gi_init_v1', 'gi_drop_v1', 'gi_legtxt_v1', 'gi_lt_heroes_v2', 'gi_mw_wt_v1', 'gi_npcicon_v1', 'gi_up_icons_v1', 'gi_ks_img_v1', 'gi_ks_rank_v1', 'gi_resp_v1', 'gi_resp_learn_v1', 'gi_resp_dismissed_v1', 'gi_lt_seen_v1', 'gi_hit_off_v1']);
   const GI_GPFX = ['gi_drops_v2_', 'gi_ks_v1_', 'gi_kc_s_v1_'];
   // Wspólne ustawienia wizualne: dla wybranych dodatków klucze zapisują się bez sufiksu postaci (te same na wszystkich postaciach).
-  const SHARE_KEY = 'gi_share_v1'; GI_GLOBAL.add(SHARE_KEY); GI_GLOBAL.add('gi_prof_v1'); GI_GLOBAL.add('gi_layout_presets_v1');
+  const SHARE_KEY = 'gi_share_v1'; GI_GLOBAL.add(SHARE_KEY); GI_GLOBAL.add('gi_prof_v1'); GI_GLOBAL.add('gi_layout_presets_v1'); GI_GLOBAL.add('gi_thsim_winpos_v1');
   const SHARE_MAP = { flame: ['gi_flame_on_v1', 'gi_flame_cfg_v1'], haura: ['gi_haura_on_v1', 'gi_haura_cfg_v1'], legend: ['gi_lg_on_v1', 'gi_lg_cfg_v1'], gamefont: ['gi_gf_on_v1', 'gi_gf_cfg_v1'], cursor: ['gi_cursor_on_v1', 'gi_cursor_cfg_v1'], mapfx: ['gi_mapfx_on_v1', 'gi_mapfx_cfg_v1'], clock: ['gi_clock_on_v1', 'gi_clock_cfg_v1'], bars: ['gi_bars_on_v1', 'gi_bars_cfg_v1'], hudfx: ['gi_hudfx_on_v1', 'gi_hudfx_cfg_v1'], layout: ['gi_layout_on_v1', 'gi_layout_pos_v1', 'gi_layout_custom_v1', 'gi_layout_hid_v1', 'gi_layout_cfg_v1', 'gi_layout_img_v1'], thsim: ['gi_thsim_on_v1', 'gi_thsim_themes_v1', 'gi_thsim_cfg_v1'], nicks: ['gi_nk_on_v1', 'gi_nk_cfg_v1'], itemfr: ['gi_if_on_v1', 'gi_if_cfg_v1'], bg: ['gi_bg_on_v1', 'gi_bg_cfg_v1'], dmg: ['gi_dmg_on_v1', 'gi_dmg_cfg_v1'], aura: ['gi_aura_on_v1', 'gi_aura_cfg_v1'], gt: ['gi_gt_on_v1', 'gi_gt_cfg_v1'], e2border: ['gi_e2b_on_v1', 'gi_e2b_cfg_v1'], grouphl: ['gi_gh_on_v1', 'gi_gh_cfg_v1'], mapbright: ['gi_mb_on_v1', 'gi_mb_cfg_v1'] };
   const SHARE_KEYS = {}; Object.keys(SHARE_MAP).forEach(id => SHARE_MAP[id].forEach(k => { SHARE_KEYS[k] = id; }));
   let SHARE_CFG = null;
@@ -7682,15 +7682,109 @@
     if (n(m.sc)) add('scale', m.sc / 100);
     if (n(m.w)) add('width', m.w + 'px'); if (n(m.h)) add('height', m.h + 'px');
     if (n(m.x)) thParseCss(m.x).forEach(q => p.push(q));
-    return { p, vis: m.vis || '' };
+    // siatka: dzieci elementu układane w kolumny o stałych komórkach (np. przyciski dolnej belki)
+    let kid = '';
+    if (n(m.gc) && Number(m.gc) >= 1) {
+      const gw = Number(m.gw) || 48, gh = Number(m.gh) || gw, gg = n(m.gg) ? Number(m.gg) : 4;
+      add('display', 'grid'); add('grid-template-columns', 'repeat(' + Math.round(m.gc) + ',' + gw + 'px)'); add('grid-auto-rows', gh + 'px'); add('gap', gg + 'px');
+      add('justify-content', m.gj || 'start'); add('width', 'max-content'); add('height', 'auto'); add('flex-wrap', 'nowrap');
+      kid = 'position:relative !important;left:auto !important;top:auto !important;right:auto !important;bottom:auto !important;margin:0 !important;float:none !important;' + (m.gf ? 'width:' + gw + 'px !important;height:' + gh + 'px !important;' : '');
+    }
+    return { p, vis: m.vis || '', kid };
   }
   function thCss(rules) {
     const o = [], ok = s => typeof s === 'string' && s && s.length < 600 && !/[{};@<]/.test(s);
     const B = (rules || []).filter(r => r && r.on !== false && ok(r.sel) && r.m).map(r => ({ sel: r.sel, b: thBuild(r.m) }));
     B.forEach(x => { if (x.b.vis === 'self') o.push('html ' + x.sel + '{visibility:hidden !important}html ' + x.sel + ' *{visibility:visible !important}'); });
     B.forEach(x => { if (x.b.p.length) o.push('html ' + x.sel + '{' + x.b.p.map(q => q[0] + ':' + q[1].replace(/\s*!important\s*$/i, '') + ' !important').join(';') + '}'); });
+    B.forEach(x => { if (x.b.kid) o.push('html ' + x.sel + ' > *{' + x.b.kid + '}'); });
     B.forEach(x => { if (x.b.vis === 'all') o.push('html ' + x.sel + '{display:none !important}'); });
     return o.join('\n');
+  }
+
+  // ===== Widgety i okna motywu (wspólne dla gry i symulatora) =====
+  function thC(v, d) { return typeof v === 'string' && /^[#a-z0-9(),.%\s-]{1,80}$/i.test(v) ? v : d; }
+  function thWdPos(e, w) {
+    const s = e.style, W = Number(w.w) || 100, H = Number(w.h) || 20, x = Number(w.x) || 0, y = Number(w.y) || 0, ax = String(w.ax || 'tl');
+    s.position = 'fixed'; s.width = W + 'px'; s.height = H + 'px'; s.left = s.right = s.top = s.bottom = 'auto';
+    const v = ax[0] || 't', h = ax[1] || 'l';
+    if (h === 'l') s.left = x + 'px'; else if (h === 'r') s.right = x + 'px'; else s.left = 'calc(50% + ' + (x - W / 2) + 'px)';
+    if (v === 't') s.top = y + 'px'; else if (v === 'b') s.bottom = y + 'px'; else s.top = 'calc(50% + ' + (y - H / 2) + 'px)';
+  }
+  function thWdMake(w) {
+    const e = document.createElement('div'), f = document.createElement('div'), t = document.createElement('div');
+    e.className = 'gi-thw'; e.dataset.thw = w.id; e.style.cssText = 'z-index:41;pointer-events:none;box-sizing:border-box;'; e.append(f, t); return e;
+  }
+  function thWdRender(e, w, d) {
+    thWdPos(e, w);
+    const s = e.style, f = e.firstChild, t = e.lastChild, type = w.type || 'bar', p = Math.max(0, Math.min(1, Number(d.pct) || 0)), vert = type === 'orb' || w.dir === 'v';
+    const fmt = v => typeof v === 'number' ? v.toLocaleString('pl-PL') : String(v);
+    s.opacity = (w.op === undefined || w.op === '' ? 100 : w.op) / 100;
+    if (type === 'text') { s.background = 'none'; s.border = 'none'; s.boxShadow = 'none'; s.borderRadius = '0'; f.style.display = 'none'; }
+    else {
+      s.background = thC(w.cb, 'transparent'); s.border = (Number(w.bw) || 0) + 'px solid ' + thC(w.cbr, 'transparent'); s.borderRadius = type === 'orb' ? '50%' : (Number(w.rad) || 0) + 'px';
+      s.boxShadow = thC(w.glow, '') ? '0 0 10px ' + thC(w.glow, '') : 'none'; s.overflow = 'hidden';
+      const c1 = thC(w.c1, '#e53935'), c2 = thC(w.c2, ''), fill = c2 ? 'linear-gradient(' + (vert ? 'to top' : 'to right') + ',' + c1 + ',' + c2 + ')' : c1;
+      f.style.cssText = 'position:absolute;background:' + fill + ';transition:width .2s,height .2s;' + (vert ? 'left:0;right:0;bottom:0;height:' + p * 100 + '%;' : 'top:0;bottom:0;' + (w.rev ? 'right:0;' : 'left:0;') + 'width:' + p * 100 + '%;');
+    }
+    t.style.cssText = 'position:absolute;left:0;top:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;white-space:nowrap;font:bold ' + (Number(w.fs) || 12) + 'px Arial,sans-serif;color:' + thC(w.tc, '#fff') + ';text-shadow:0 0 3px #000,0 1px 2px #000;';
+    const tm = w.tm || 'both', pc = d.dec ? (p * 100).toFixed(d.dec).replace('.', ',') + '%' : Math.round(p * 100) + '%';
+    t.textContent = tm === 'none' ? '' : tm === 'pct' ? pc : tm === 'cur' ? fmt(d.cur == null ? '' : d.cur) : tm === 'curmax' ? (d.max != null ? fmt(d.cur) + ' / ' + fmt(d.max) : fmt(d.cur == null ? '' : d.cur)) : (d.max != null ? fmt(d.cur) + ' (' + pc + ')' : fmt(d.cur == null ? '' : d.cur));
+  }
+  // dane z gry dla widgetów (tylko w grze; symulator używa danych przykładowych)
+  function thWdGame(src) {
+    const Wn = (typeof unsafeWindow !== 'undefined') ? unsafeWindow : window, E = Wn.Engine, hd = (E && E.hero && E.hero.d) || {};
+    const num = v => { v = Number(String(v).replace(/\s/g, '').replace(',', '.')); return isFinite(v) ? v : null; };
+    if (src === 'hp') { const c = num(hd.hp), m = num(hd.maxhp); return { pct: m ? c / m : 0, cur: c, max: m }; }
+    if (src === 'exp') { const n = document.querySelector('.pointer-exp'), tx = n ? String(n.textContent).trim() : '', p = num(tx.replace('%', '')); return { pct: p == null ? 0 : p / 100, cur: tx, dec: 2 }; }
+    if (src === 'mana' || src === 'energy') {
+      const b = document.querySelector('.battle-bar.' + src); if (!b) return { hide: true, pct: 0 };
+      const v = num((b.querySelector('.values') || {}).textContent), inn = b.querySelector('.inner'), ov = b.querySelector('.bar-overflow'); let pc = 0;
+      if (inn && ov) { const a = inn.getBoundingClientRect().width, c = ov.getBoundingClientRect().width; if (c > 0) pc = Math.min(1, a / c); }
+      return { pct: pc, cur: v, max: pc > 0.02 && v != null ? Math.round(v / pc) : null };
+    }
+    const v = src === 'gold' ? hd.gold : src === 'credits' ? hd.credits : src === 'lvl' ? hd.lvl : src === 'runes' ? hd.runes : null;
+    return { pct: 1, cur: num(v) != null ? num(v) : '' };
+  }
+  // pływające okno motywu z panelem gry „wszczepionym” z innego miejsca
+  function thWinMake(w, pos, onChange) {
+    if (!document.getElementById('gi-thwin-css')) {
+      const cs = document.createElement('style'); cs.id = 'gi-thwin-css';
+      cs.textContent = 'html body [data-thwin-in][data-thwin-in]{position:relative !important;left:auto !important;top:auto !important;right:auto !important;bottom:auto !important;transform:none !important;translate:none !important;margin:0 !important;max-width:100% !important}';
+      document.head.append(cs);
+    }
+    const r = document.createElement('div'), hd = document.createElement('div'), bd = document.createElement('div'), mode = w.mode === 'copy' ? 'copy' : 'move';
+    r.className = 'gi-tw'; r.dataset.thwin = w.id; hd.textContent = w.title || 'Okno'; r.append(hd, bd);
+    const W0 = pos ? pos[2] : (Number(w.w) || 260), H0 = pos ? pos[3] : (Number(w.h) || 200);
+    r.style.cssText = 'position:fixed;z-index:42;pointer-events:auto;display:flex;flex-direction:column;overflow:hidden;resize:both;box-sizing:border-box;min-width:90px;min-height:50px;font:12px Arial,sans-serif;background:' + thC(w.bg, '#161b22') + ';border:' + (Number(w.bw) === 0 ? 0 : (Number(w.bw) || 2)) + 'px solid ' + thC(w.cbr, '#ffd54f') + ';border-radius:' + (Number(w.rad) || 0) + 'px;color:' + thC(w.tc, '#e6edf3') + ';opacity:' + ((w.op === undefined || w.op === '' ? 100 : w.op) / 100) + ';';
+    hd.style.cssText = 'flex:0 0 auto;padding:4px 8px;cursor:move;font-weight:bold;user-select:none;background:' + thC(w.hb, '#222b36') + ';color:' + thC(w.hc, '#ffd54f') + ';';
+    bd.style.cssText = 'flex:1 1 auto;overflow:auto;padding:4px;position:relative;';
+    if (pos) { r.style.width = W0 + 'px'; r.style.height = H0 + 'px'; r.style.left = pos[0] + 'px'; r.style.top = pos[1] + 'px'; }
+    else thWdPos(r, { ax: w.ax, x: w.x, y: w.y, w: W0, h: H0 });
+    r.style.zIndex = 42;
+    let held = null, tm = 0, lastSz = '';
+    const find = () => { let n = null; try { n = w.src ? document.querySelector(w.src) : null; } catch (e) { /* zły selektor */ } return n && !r.contains(n) && !n.contains(r) ? n : null; };
+    const tick = () => {
+      if (mode === 'move') {
+        if (held && (held.n.parentNode !== bd || !held.n.isConnected)) held = null;
+        if (!held) { const n = find(); if (n && n.parentNode) { held = { n, parent: n.parentNode, next: n.nextSibling }; n.setAttribute('data-thwin-in', '1'); bd.append(n); } }
+      } else { const n = find(); if (n) { bd.textContent = ''; const c = n.cloneNode(true); c.style.pointerEvents = 'none'; bd.append(c); } }
+    };
+    tick(); tm = setInterval(tick, mode === 'copy' ? 500 : 700);
+    let dg = null;
+    hd.addEventListener('pointerdown', e => { if (e.button !== 0) return; const q = r.getBoundingClientRect(); dg = { x: e.clientX - q.left, y: e.clientY - q.top, id: e.pointerId }; try { hd.setPointerCapture(e.pointerId); } catch (x) { /* */ } });
+    hd.addEventListener('pointermove', e => { if (!dg) return; r.style.right = r.style.bottom = 'auto'; r.style.left = Math.max(0, e.clientX - dg.x) + 'px'; r.style.top = Math.max(0, e.clientY - dg.y) + 'px'; });
+    const emit = () => { const q = r.getBoundingClientRect(); const z = [Math.round(q.left), Math.round(q.top), Math.round(q.width), Math.round(q.height)]; if (z.join() !== lastSz) { lastSz = z.join(); if (onChange) onChange(z); } };
+    hd.addEventListener('pointerup', () => { if (dg) { dg = null; emit(); } });
+    r.addEventListener('pointerup', () => { setTimeout(emit, 30); });
+    return {
+      el: r, body: bd,
+      destroy() {
+        clearInterval(tm);
+        if (held && held.parent) { try { held.n.removeAttribute('data-thwin-in'); held.parent.insertBefore(held.n, held.next && held.next.parentNode === held.parent ? held.next : null); } catch (e) { /* */ } }
+        held = null; r.remove();
+      }
+    };
   }
 
   const SIM_CSS = `
@@ -7726,51 +7820,58 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       return e;
     };
     const FONTS = [['', 'z gry'], ['Arial, sans-serif', 'Arial'], ['Georgia, serif', 'Georgia'], ['"Courier New", monospace', 'Courier New'], ['"Trebuchet MS", sans-serif', 'Trebuchet MS'], ['Impact, sans-serif', 'Impact'], ['"Comic Sans MS", cursive', 'Comic Sans']];
-    let rules = [], cur = null, base = null, lvl = 0, stack = [], sidx = 0, lastPt = null;
-    try { rules = JSON.parse(localStorage.getItem('sim_rules_v1') || '[]'); } catch (e) { rules = []; }
+    const ANCH = [['tl', 'lewy górny róg'], ['tc', 'góra, środek'], ['tr', 'prawy górny róg'], ['cl', 'lewa, środek'], ['cc', 'środek ekranu'], ['cr', 'prawa, środek'], ['bl', 'lewy dolny róg'], ['bc', 'dół, środek'], ['br', 'prawy dolny róg']];
+    const SRC = [['hp', 'życie'], ['exp', 'doświadczenie'], ['mana', 'mana (w walce)'], ['energy', 'energia (w walce)'], ['gold', 'złoto'], ['credits', 'kredyty'], ['lvl', 'poziom']];
+    let S = { rules: [], widgets: [], wins: [] }, cur = null, curW = null, curN = null, base = null, lvl = 0, stack = [], sidx = 0, lastPt = null;
+    try { const r = JSON.parse(localStorage.getItem('sim_state_v1') || 'null'); if (r) S = Object.assign(S, r); else S.rules = JSON.parse(localStorage.getItem('sim_rules_v1') || '[]'); } catch (e) { /* */ }
+    const uid = () => 'x' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36);
+    const fake = s => ({ hp: { pct: 0.82, cur: 4100, max: 5000 }, exp: { pct: 0.41, cur: '41,00%', dec: 2 }, mana: { pct: 0.6, cur: 600, max: 1000 }, energy: { pct: 0.5, cur: 50, max: 100 }, gold: { pct: 1, cur: 3118460 }, credits: { pct: 1, cur: 1250 }, lvl: { pct: 1, cur: 120 } }[s] || { pct: 1, cur: '' });
     const st = document.createElement('style'); st.id = 'sim-theme'; document.head.append(st);
     const host = $('div', { id: 'sim-ui' }), sh = host.attachShadow({ mode: 'open' });
     const hl = $('div', { style: 'position:fixed;pointer-events:none;z-index:2147483646;border:2px dashed #ffd54f;background:rgba(255,213,79,.12);display:none' });
     const sl = $('div', { style: 'position:fixed;pointer-events:none;z-index:2147483646;border:2px solid #00e5ff;background:rgba(0,229,255,.10);display:none' });
+    const wd = $('div', { id: 'sim-wd', style: 'position:fixed;left:0;top:0;right:0;bottom:0;pointer-events:none;z-index:2147482000' });
     const inUi = e => e.composedPath && e.composedPath().includes(host);
-    const topEl = (x, y) => document.elementsFromPoint(x, y).filter(n => n !== host && n !== hl && n !== sl && n !== document.documentElement && n !== document.body && !(n.closest && n.closest('#sim-ui')));
+    const topEl = (x, y) => document.elementsFromPoint(x, y).filter(n => n !== host && n !== hl && n !== sl && n !== wd && n !== document.documentElement && n !== document.body && !(n.closest && (n.closest('#sim-ui') || n.closest('[data-thw]'))));
     const boxOf = (d, n) => { if (!n || !n.isConnected) { d.style.display = 'none'; return; } const r = n.getBoundingClientRect(); Object.assign(d.style, { display: 'block', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' }); };
     const maxLvl = () => { let t = base, c = 0; while (t && t.parentElement && t.parentElement !== document.body) { t = t.parentElement; c++; } return c; };
     const selEl = () => { let n = base; for (let i = 0; i < lvl && n && n.parentElement && n.parentElement !== document.body; i++) n = n.parentElement; return n; };
-    const save = () => { try { localStorage.setItem('sim_rules_v1', JSON.stringify(rules)); } catch (e) { /* za duże – pomijamy */ } };
-    const apply = () => { st.textContent = thCss(rules); save(); renderList(); };
+    const persist = () => { try { localStorage.setItem('sim_state_v1', JSON.stringify(S)); } catch (e) { /* za duże – pomijamy */ } };
+    const apply = () => { st.textContent = thCss(S.rules); persist(); renderList(); };
 
-    // ---- panel ----
-    const P = $('div', { id: 'p' }), body = $('div');
-    const selInfo = $('div', { class: 'sel' }, 'Kliknij dowolny element na stronie, aby go edytować.');
-    const inputs = {};
-    const commit = () => {
-      if (!cur) return;
-      if (cur.draft) { delete cur.draft; rules.push(cur); }
-      if (!Object.keys(cur.m).length) { const i = rules.indexOf(cur); if (i >= 0) rules.splice(i, 1); cur.draft = true; }
-      apply();
-    };
-    const load = () => { Object.keys(inputs).forEach(k => inputs[k](cur ? cur.m[k] : undefined)); };
-    const fld = (key, label, type, a, b) => {
+    // ---- fabryka pól: pole zapisuje do obiektu zwróconego przez get(), a po zmianie woła after() ----
+    const mkFld = (get, after, reg) => (key, label, type, a, b) => {
       let inp; const row = $('div', { class: 'row unset' }), out = $('span', { class: 'v' });
+      const reload = () => { const o = get(); Object.keys(reg).forEach(k => reg[k](o ? o[k] : undefined)); };
       if (type === 'color') inp = $('input', { type: 'color', value: '#ffffff' });
+      else if (type === 'text') inp = $('input', { type: 'text' });
       else if (type === 'num' || type === 'range') inp = $('input', { type: type === 'num' ? 'number' : 'range', min: a, max: b });
       else if (type === 'sel') { inp = $('select'); const opts = a.some(o => o[0] === '') ? a : [['', 'domyślnie']].concat(a); opts.forEach(o => inp.append($('option', { value: o[0] }, o[1]))); }
-      else { inp = $('textarea', { rows: 3, placeholder: 'np. text-transform: uppercase; letter-spacing: 2px' }); }
+      else inp = $('textarea', { rows: 3, placeholder: 'np. text-transform: uppercase; letter-spacing: 2px' });
       const clr = $('button', { class: 'x', title: 'Usuń to ustawienie' }, '✖');
       const upd = () => {
-        if (!cur) return; const v = inp.value;
-        if (v === '' || (type === 'sel' && v === '')) delete cur.m[key]; else cur.m[key] = (type === 'num' || type === 'range') ? Number(v) : v;
-        row.classList.toggle('unset', cur.m[key] === undefined); out.textContent = type === 'range' && cur.m[key] !== undefined ? cur.m[key] : ''; commit();
+        const o = get(); if (!o) return; const v = inp.value;
+        if (v === '') delete o[key]; else o[key] = (type === 'num' || type === 'range') ? Number(v) : v;
+        row.classList.toggle('unset', o[key] === undefined); out.textContent = type === 'range' && o[key] !== undefined ? o[key] : ''; after();
       };
       inp.addEventListener('input', upd); inp.addEventListener('change', upd);
-      clr.onclick = () => { if (!cur) return; delete cur.m[key]; load(); commit(); };
-      inputs[key] = v => { inp.value = v === undefined ? (type === 'color' ? '#ffffff' : type === 'range' ? (a + b) / 2 : '') : v; row.classList.toggle('unset', v === undefined); out.textContent = type === 'range' && v !== undefined ? v : ''; };
+      clr.onclick = () => { const o = get(); if (!o) return; delete o[key]; reload(); after(); };
+      reg[key] = v => { inp.value = v === undefined ? (type === 'color' ? '#ffffff' : type === 'range' ? (a + b) / 2 : '') : v; row.classList.toggle('unset', v === undefined); out.textContent = type === 'range' && v !== undefined ? v : ''; };
       if (type === 'area') { row.style.display = 'block'; row.append(inp, clr); } else row.append($('label', {}, label), inp, out, clr);
       return row;
     };
     const sec = (title, rows, open) => $('details', { open: !!open }, $('summary', {}, title), rows);
-    // grafika
+
+    // ---- reguły elementów ----
+    const inputs = {};
+    const commit = () => {
+      if (!cur) return;
+      if (cur.draft) { delete cur.draft; S.rules.push(cur); }
+      if (!Object.keys(cur.m).length) { const i = S.rules.indexOf(cur); if (i >= 0) S.rules.splice(i, 1); cur.draft = true; }
+      apply();
+    };
+    const load = () => { Object.keys(inputs).forEach(k => inputs[k](cur ? cur.m[k] : undefined)); };
+    const fld = mkFld(() => (cur ? cur.m : null), commit, inputs);
     const blobToData = (blob, done) => {
       const fr = new FileReader();
       fr.onload = () => {
@@ -7797,34 +7898,114 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       const it = [...((e.clipboardData && e.clipboardData.items) || [])].find(x => x.kind === 'file' && /^image\//.test(x.type)); if (!it) return;
       e.preventDefault(); blobToData(it.getAsFile(), setBg);
     }, true);
+
+    // ---- widgety ----
+    const inputsW = {};
+    const wDeb = (() => { let t = 0; return fn => { clearTimeout(t); t = setTimeout(fn, 120); }; })();
+    const afterW = () => { persist(); renderW(); renderWList(); };
+    const fldW = mkFld(() => curW, afterW, inputsW);
+    const loadW = () => { Object.keys(inputsW).forEach(k => inputsW[k](curW ? curW[k] : undefined)); };
+    function renderW() {
+      wd.querySelectorAll('[data-thw]').forEach(n => n.remove());
+      S.widgets.forEach(w => { const e = thWdMake(w); wd.append(e); thWdRender(e, w, fake(w.src)); e.style.pointerEvents = 'auto'; e.style.cursor = 'move'; if (curW === w) e.style.outline = '2px dashed #00e5ff'; });
+    }
+    const wBox = $('div'), wList = $('div'), wSel = $('select'), wSrc = $('select');
+    [['bar', 'pasek'], ['orb', 'kula'], ['text', 'sam tekst']].forEach(o => wSel.append($('option', { value: o[0] }, o[1])));
+    SRC.forEach(o => wSrc.append($('option', { value: o[0] }, o[1])));
+    const COL = { hp: '#e53935', exp: '#d4a017', mana: '#2979ff', energy: '#43a047', gold: '#ffd54f', credits: '#26c6da', lvl: '#b554ff' };
+    const addW = () => {
+      const type = wSel.value, src = wSrc.value;
+      const w = { id: uid(), type, src, ax: 'bc', x: 0, y: 70, w: type === 'orb' ? 90 : type === 'text' ? 120 : 220, h: type === 'orb' ? 90 : type === 'text' ? 22 : 18, c1: COL[src] || '#e53935', cb: '#1b1b1b', cbr: '#c9a96a', bw: 2, rad: 6, tc: '#ffffff', fs: 12, tm: 'both' };
+      S.widgets.push(w); curW = w; loadW(); afterW(); wBox.style.display = '';
+    };
+    function renderWList() {
+      wList.textContent = '';
+      S.widgets.forEach((w, i) => {
+        const sp = $('span', {}, (w === curW ? '▶ ' : '') + w.type + ' · ' + w.src); sp.onclick = () => { curW = w; loadW(); wBox.style.display = ''; renderW(); renderWList(); };
+        const del = $('button', { onclick: () => { S.widgets.splice(i, 1); if (curW === w) curW = null; wBox.style.display = curW ? '' : 'none'; loadW(); afterW(); } }, '🗑');
+        wList.append($('div', { class: 'rl' }, sp, del));
+      });
+    }
+    const hideOrig = (sel, name) => { if (!document.querySelector(sel)) { alert('Nie znaleziono w eksporcie elementu: ' + name); return; } let r = S.rules.find(x => x.sel === sel); if (!r) { r = { sel, m: {}, on: true }; S.rules.push(r); } r.m.vis = 'all'; apply(); };
+    wBox.append(
+      fldW('type', 'Rodzaj', 'sel', [['bar', 'pasek'], ['orb', 'kula'], ['text', 'sam tekst']]), fldW('src', 'Dane', 'sel', SRC), fldW('ax', 'Kotwica', 'sel', ANCH),
+      fldW('x', 'Przesunięcie X (px)', 'num', -2000, 2000), fldW('y', 'Przesunięcie Y (px)', 'num', -2000, 2000), fldW('w', 'Szerokość (px)', 'num', 10, 1500), fldW('h', 'Wysokość (px)', 'num', 6, 800),
+      fldW('c1', 'Kolor wypełnienia', 'color'), fldW('c2', 'Drugi kolor (gradient)', 'color'), fldW('cb', 'Kolor tła', 'color'), fldW('cbr', 'Kolor ramki', 'color'), fldW('bw', 'Grubość ramki (px)', 'num', 0, 20), fldW('rad', 'Zaokrąglenie (px)', 'num', 0, 100), fldW('glow', 'Poświata (kolor)', 'color'),
+      fldW('tc', 'Kolor tekstu', 'color'), fldW('fs', 'Rozmiar tekstu (px)', 'num', 6, 60), fldW('tm', 'Napis', 'sel', [['both', 'wartość i procent'], ['cur', 'wartość'], ['curmax', 'wartość / maksimum'], ['pct', 'procent'], ['none', 'brak']]),
+      fldW('dir', 'Kierunek wypełniania', 'sel', [['h', 'poziomo'], ['v', 'pionowo']]), fldW('rev', 'Odwróć kierunek', 'sel', [['1', 'tak']]), fldW('op', 'Widoczność (%)', 'range', 0, 100));
+    wBox.style.display = 'none';
+    const wdSec = sec('📊 Widgety (paski, kule, napisy z danymi gry)', [
+      $('div', { class: 'hint' }, 'Własne paski życia, expa, many itp. Dane w symulatorze są przykładowe, w grze prawdziwe. Przeciągnij widget myszą, aby go przesunąć.'),
+      $('div', { class: 'row' }, wSel, wSrc, $('button', { onclick: addW }, '➕ Dodaj')), wList,
+      $('div', { class: 'row', style: 'flex-wrap:wrap' }, $('button', { onclick: () => hideOrig('.hp-indicator-wrapper', 'glob życia') }, '🙈 Ukryj oryginalny glob'), $('button', { onclick: () => { hideOrig('.exp-progress', 'pasek expa'); } }, '🙈 Ukryj oryginalny pasek expa')),
+      wBox], true);
+
+    // ---- okna z panelami ----
+    const inputsN = {};
+    let wins = new Map(), nDeb = 0;
+    const afterN = () => { persist(); clearTimeout(nDeb); nDeb = setTimeout(renderN, 160); renderNList(); };
+    const fldN = mkFld(() => curN, afterN, inputsN);
+    const loadN = () => { Object.keys(inputsN).forEach(k => inputsN[k](curN ? curN[k] : undefined)); };
+    function renderN() {
+      wins.forEach(i => i.destroy()); wins.clear();
+      S.wins.forEach(w => {
+        const inst = thWinMake(w, null, z => { w.ax = 'tl'; w.x = z[0]; w.y = z[1]; w.w = z[2]; w.h = z[3]; persist(); if (curN === w) loadN(); });
+        wd.append(inst.el); wins.set(w.id, inst); if (curN === w) inst.el.style.outline = '2px dashed #00e5ff';
+      });
+    }
+    const nBox = $('div'), nList = $('div');
+    function renderNList() {
+      nList.textContent = '';
+      S.wins.forEach((w, i) => {
+        const sp = $('span', {}, (w === curN ? '▶ ' : '') + (w.title || 'Okno') + ' ← ' + (w.src || '?')); sp.onclick = () => { curN = w; loadN(); nBox.style.display = ''; renderN(); renderNList(); };
+        const del = $('button', { onclick: () => { S.wins.splice(i, 1); if (curN === w) curN = null; nBox.style.display = curN ? '' : 'none'; loadN(); afterN(); } }, '🗑');
+        nList.append($('div', { class: 'rl' }, sp, del));
+      });
+    }
+    nBox.append(
+      fldN('title', 'Tytuł okna', 'text'), fldN('src', 'Panel do wszczepienia (selektor)', 'text'),
+      $('div', { class: 'row' }, $('button', { onclick: () => { if (!curN) return; const el = selEl(); if (!el) { alert('Najpierw kliknij element, który ma trafić do okna.'); return; } curN.src = layGetSel(el); loadN(); afterN(); } }, '⬇ Użyj zaznaczonego elementu')),
+      fldN('mode', 'Tryb', 'sel', [['move', 'przenieś (działa na żywo)'], ['copy', 'kopia podglądowa (bez klikania)']]), fldN('ax', 'Kotwica', 'sel', ANCH),
+      fldN('x', 'Położenie X (px)', 'num', -2000, 4000), fldN('y', 'Położenie Y (px)', 'num', -2000, 4000), fldN('w', 'Szerokość (px)', 'num', 90, 2000), fldN('h', 'Wysokość (px)', 'num', 50, 1500),
+      fldN('bg', 'Kolor tła', 'color'), fldN('cbr', 'Kolor ramki', 'color'), fldN('bw', 'Grubość ramki (px)', 'num', 0, 20), fldN('rad', 'Zaokrąglenie (px)', 'num', 0, 60),
+      fldN('hb', 'Tło nagłówka', 'color'), fldN('hc', 'Kolor nagłówka', 'color'), fldN('tc', 'Kolor tekstu', 'color'), fldN('op', 'Widoczność (%)', 'range', 20, 100));
+    nBox.style.display = 'none';
+    const nSec = sec('🪟 Własne okna (z panelem z innego miejsca)', [
+      $('div', { class: 'hint' }, 'Tworzy pływające okno i wszczepia w nie wskazany panel gry. „Przenieś” zachowuje klikanie, „kopia” tylko pokazuje dane.'),
+      $('div', { class: 'row' }, $('button', { onclick: () => { const w = { id: uid(), title: 'Nowe okno', mode: 'move', ax: 'tl', x: 80, y: 80, w: 260, h: 220 }; S.wins.push(w); curN = w; loadN(); nBox.style.display = ''; afterN(); } }, '➕ Dodaj okno')), nList, nBox]);
+
+    // ---- panel ----
+    const P = $('div', { id: 'p' }), body = $('div');
+    const selInfo = $('div', { class: 'sel' }, 'Kliknij dowolny element na stronie, aby go edytować.');
     body.append(
       sec('🎨 Tło i grafika', [fld('bgc', 'Kolor tła', 'color'), imgRow, fld('fit', 'Dopasowanie grafiki', 'sel', [['stretch', 'rozciągnij'], ['contain', 'zmieść'], ['cover', 'wypełnij'], ['tile', 'kafelki']])], true),
       sec('▭ Obramowanie i poświata', [fld('bc', 'Kolor ramki', 'color'), fld('bw', 'Grubość ramki (px)', 'num', 0, 30), fld('bs', 'Styl ramki', 'sel', [['solid', 'ciągła'], ['dashed', 'kreskowana'], ['dotted', 'kropkowana'], ['double', 'podwójna']]), fld('rad', 'Zaokrąglenie (px)', 'num', 0, 80), fld('glow', 'Poświata ramki (kolor)', 'color'), fld('glowpx', 'Siła poświaty (px)', 'num', 0, 60)], true),
       sec('🔤 Tekst', [fld('fc', 'Kolor tekstu', 'color'), fld('fs', 'Rozmiar (px)', 'num', 6, 80), fld('fw', 'Pogrubienie', 'sel', [['normal', 'normalne'], ['bold', 'pogrubione']]), fld('ff', 'Czcionka', 'sel', FONTS), fld('tsc', 'Poświata tekstu (kolor)', 'color')]),
       sec('✨ Efekty', [fld('op', 'Widoczność (%)', 'range', 0, 100), fld('br', 'Jasność (%)', 'range', 0, 250), fld('ct', 'Kontrast (%)', 'range', 0, 250), fld('sat', 'Nasycenie (%)', 'range', 0, 300), fld('hue', 'Barwa (°)', 'range', 0, 360), fld('gs', 'Szarość (%)', 'range', 0, 100), fld('bl', 'Rozmycie (px)', 'range', 0, 20), fld('dsc', 'Poświata obiektu (kolor)', 'color'), fld('dspx', 'Siła poświaty obiektu (px)', 'num', 0, 40)]),
       sec('📐 Układ', [fld('tx', 'Przesuń w poziomie (px)', 'num', -3000, 3000), fld('ty', 'Przesuń w pionie (px)', 'num', -3000, 3000), fld('sc', 'Skala (%)', 'range', 20, 300), fld('w', 'Szerokość (px)', 'num', 0, 4000), fld('h', 'Wysokość (px)', 'num', 0, 4000)]),
+      sec('▦ Siatka (układ elementów w środku)', [$('div', { class: 'hint' }, 'Układa elementy znajdujące się w zaznaczonym elemencie (np. przyciski dolnej belki) w siatkę.'), fld('gc', 'Liczba kolumn', 'num', 1, 20), fld('gw', 'Szerokość komórki (px)', 'num', 16, 300), fld('gh', 'Wysokość komórki (px)', 'num', 16, 300), fld('gg', 'Odstęp (px)', 'num', 0, 60), fld('gj', 'Wyrównanie', 'sel', [['start', 'do lewej'], ['center', 'do środka'], ['end', 'do prawej']]), fld('gf', 'Rozmiar elementów', 'sel', [['1', 'dopasuj do komórek']])]),
       sec('👁 Widoczność', [fld('vis', 'Widoczność', 'sel', [['all', 'ukryj całość (z zawartością)'], ['self', 'ukryj tylko ten element (zostaw zawartość)']])], true),
-      sec('⌨ Własny CSS (zaawansowane)', [fld('x', '', 'area')])
+      sec('⌨ Własny CSS (zaawansowane)', [fld('x', '', 'area')]),
+      wdSec, nSec
     );
-    // lista reguł
     const listBox = $('div');
     function renderList() {
       listBox.textContent = '';
-      if (!rules.length) { listBox.append($('div', { class: 'hint' }, 'Brak zmian.')); return; }
-      rules.forEach((r, i) => {
+      if (!S.rules.length) { listBox.append($('div', { class: 'hint' }, 'Brak zmian.')); return; }
+      S.rules.forEach((r, i) => {
         const cb = $('input', { type: 'checkbox', checked: r.on !== false }); cb.onchange = () => { r.on = cb.checked; apply(); };
         const sp = $('span', { title: r.sel }, r.sel); sp.onclick = () => { let n = null; try { n = document.querySelector(r.sel); } catch (e) { /* */ } if (n) { base = n; lvl = 0; pick(); } };
-        const del = $('button', { title: 'Usuń regułę', onclick: () => { rules.splice(i, 1); if (cur === r) { cur.draft = true; load(); } apply(); } }, '🗑');
+        const del = $('button', { title: 'Usuń regułę', onclick: () => { S.rules.splice(i, 1); if (cur === r) { cur.draft = true; load(); } apply(); } }, '🗑');
         listBox.append($('div', { class: 'rl' }, cb, sp, del));
       });
     }
-    // kod
     const nameIn = $('input', { type: 'text', placeholder: 'Nazwa motywu', value: 'Mój motyw' });
     const codeOut = $('textarea', { rows: 4, readOnly: true, placeholder: 'Tutaj pojawi się kod motywu…' });
     const codeIn = $('textarea', { rows: 3, placeholder: 'Wklej kod motywu, aby kontynuować edycję…' });
-    const genCode = () => { const c = JSON.stringify({ v: 1, name: nameIn.value.trim() || 'Motyw', rules: rules.map(r => ({ sel: r.sel, m: r.m, on: r.on !== false })) }); codeOut.value = c; return c; };
+    const genCode = () => { const c = JSON.stringify({ v: 1, name: nameIn.value.trim() || 'Motyw', rules: S.rules.map(r => ({ sel: r.sel, m: r.m, on: r.on !== false })), widgets: S.widgets, wins: S.wins }); codeOut.value = c; return c; };
     const parseCode = t => { const d = JSON.parse(t); if (!d || d.v !== 1 || !Array.isArray(d.rules)) throw new Error('x'); return d; };
     const copy = t => { try { navigator.clipboard.writeText(t).then(() => { }, () => { codeOut.select(); document.execCommand('copy'); }); } catch (e) { codeOut.select(); document.execCommand('copy'); } };
+    const refreshAll = () => { cur = curW = curN = null; wBox.style.display = nBox.style.display = 'none'; load(); loadW(); loadN(); apply(); renderW(); renderN(); renderWList(); renderNList(); };
     const codeBox = $('div', { class: 'sec' },
       $('div', { class: 'row' }, $('label', { style: 'flex:0 0 auto' }, 'Nazwa'), nameIn),
       $('div', { class: 'row', style: 'flex-wrap:wrap' },
@@ -7833,16 +8014,15 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
         $('button', { onclick: () => { const c = genCode(), a = $('a', { href: URL.createObjectURL(new Blob([c], { type: 'application/json' })), download: (nameIn.value.trim() || 'motyw') + '.json' }); document.body.append(a); a.click(); a.remove(); } }, '💾 Pobierz .json')),
       codeOut, $('div', { class: 'hint', style: 'margin:6px 0 2px' }, 'Wczytaj kod (zastąp lub dodaj):'), codeIn,
       $('div', { class: 'row' },
-        $('button', { onclick: () => { try { const d = parseCode(codeIn.value); rules = d.rules.map(r => ({ sel: r.sel, m: r.m || {}, on: r.on !== false })); nameIn.value = d.name || nameIn.value; cur = null; load(); apply(); } catch (e) { alert('To nie wygląda na kod motywu.'); } } }, '↻ Zastąp'),
-        $('button', { onclick: () => { try { const d = parseCode(codeIn.value); d.rules.forEach(r => { const i = rules.findIndex(x => x.sel === r.sel); const nr = { sel: r.sel, m: r.m || {}, on: r.on !== false }; if (i >= 0) rules[i] = nr; else rules.push(nr); }); cur = null; load(); apply(); } catch (e) { alert('To nie wygląda na kod motywu.'); } } }, '➕ Dodaj')));
-    const prevCb = $('input', { type: 'checkbox', checked: true }); prevCb.onchange = () => { st.disabled = !prevCb.checked; };
+        $('button', { onclick: () => { try { const d = parseCode(codeIn.value); S.rules = d.rules.map(r => ({ sel: r.sel, m: r.m || {}, on: r.on !== false })); S.widgets = d.widgets || []; S.wins = d.wins || []; nameIn.value = d.name || nameIn.value; refreshAll(); } catch (e) { alert('To nie wygląda na kod motywu.'); } } }, '↻ Zastąp'),
+        $('button', { onclick: () => { try { const d = parseCode(codeIn.value); d.rules.forEach(r => { const i = S.rules.findIndex(x => x.sel === r.sel); const nr = { sel: r.sel, m: r.m || {}, on: r.on !== false }; if (i >= 0) S.rules[i] = nr; else S.rules.push(nr); }); (d.widgets || []).forEach(w => S.widgets.push(Object.assign({}, w, { id: uid() }))); (d.wins || []).forEach(w => S.wins.push(Object.assign({}, w, { id: uid() }))); refreshAll(); } catch (e) { alert('To nie wygląda na kod motywu.'); } } }, '➕ Dodaj')));
+    const prevCb = $('input', { type: 'checkbox', checked: true }); prevCb.onchange = () => { st.disabled = !prevCb.checked; wd.style.display = prevCb.checked ? '' : 'none'; };
     const hide = $('button', { onclick: () => { host.style.display = 'none'; hl.style.display = sl.style.display = 'none'; } }, '✖');
     const head = $('div', { id: 'hd' }, $('b', {}, '🧪 Symulator motywów'), $('label', { title: 'Pokaż lub ukryj efekt motywu' }, prevCb, ' podgląd'), hide);
     P.append(head, $('div', { class: 'sec' }, selInfo, $('div', { class: 'hint', style: 'margin-top:4px' }, 'Kółko myszy = większy / mniejszy element · Shift+klik = element pod spodem · Esc = ukryj panel')),
       body, $('div', { class: 'sec' }, $('b', {}, 'Zmiany w motywie'), listBox), codeBox);
     sh.append($('style', {}, SIM_CSS), P);
-    document.body.append(host, hl, sl);
-    // przeciąganie panelu
+    document.body.append(wd, host, hl, sl);
     let dg = null;
     head.addEventListener('pointerdown', e => { if (e.target.closest('button,label,input')) return; const r = P.getBoundingClientRect(); dg = { x: e.clientX - r.left, y: e.clientY - r.top }; head.setPointerCapture(e.pointerId); });
     head.addEventListener('pointermove', e => { if (!dg) return; P.style.left = Math.max(0, e.clientX - dg.x) + 'px'; P.style.top = Math.max(0, e.clientY - dg.y) + 'px'; P.style.right = 'auto'; });
@@ -7850,15 +8030,34 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
 
     function pick() {
       const el = selEl(); if (!el) return;
-      const sel = layGetSel(el), ex = rules.find(r => r.sel === sel);
+      const sel = layGetSel(el), ex = S.rules.find(r => r.sel === sel);
       cur = ex || { sel, m: {}, on: true, draft: true };
       const r = el.getBoundingClientRect();
       selInfo.textContent = sel + '  (' + Math.round(r.width) + '×' + Math.round(r.height) + ', poziom ' + lvl + ')';
       load(); boxOf(sl, el);
     }
-    document.addEventListener('mousemove', e => { if (inUi(e)) { hl.style.display = 'none'; return; } boxOf(hl, topEl(e.clientX, e.clientY)[0]); }, true);
+    // przeciąganie widgetów i zaznaczanie okien
+    let wdrag = null;
+    wd.addEventListener('pointerdown', e => {
+      const t = e.target.closest && e.target.closest('[data-thw]'); if (!t) return;
+      const w = S.widgets.find(x => x.id === t.dataset.thw); if (!w) return;
+      curW = w; loadW(); wBox.style.display = ''; renderW(); renderWList();
+      wdrag = { w, x: e.clientX, y: e.clientY, ox: Number(w.x) || 0, oy: Number(w.y) || 0 }; e.preventDefault();
+    });
+    document.addEventListener('pointermove', e => {
+      if (!wdrag) return; const w = wdrag.w, ax = String(w.ax || 'tl'), sx = ax[1] === 'r' ? -1 : 1, sy = ax[0] === 'b' ? -1 : 1;
+      w.x = Math.round(wdrag.ox + sx * (e.clientX - wdrag.x)); w.y = Math.round(wdrag.oy + sy * (e.clientY - wdrag.y)); renderW(); loadW();
+    }, true);
+    document.addEventListener('pointerup', () => { if (wdrag) { wdrag = null; persist(); } }, true);
+    document.addEventListener('pointerdown', e => {
+      const h = e.target.closest && e.target.closest('.gi-tw > :first-child'); if (!h) return;
+      const w = S.wins.find(x => x.id === h.parentElement.dataset.thwin); if (w && w !== curN) { curN = w; loadN(); nBox.style.display = ''; renderNList(); wins.forEach(i => { i.el.style.outline = ''; }); const i = wins.get(w.id); if (i) i.el.style.outline = '2px dashed #00e5ff'; }
+    }, true);
+    document.addEventListener('mousemove', e => { if (inUi(e) || wdrag) { hl.style.display = 'none'; return; } boxOf(hl, topEl(e.clientX, e.clientY)[0]); }, true);
     document.addEventListener('click', e => {
-      if (inUi(e)) return; e.preventDefault(); e.stopPropagation();
+      if (inUi(e)) return;
+      if (e.target.closest && (e.target.closest('[data-thw]') || e.target.closest('.gi-tw > :first-child'))) { e.preventDefault(); e.stopPropagation(); return; }
+      e.preventDefault(); e.stopPropagation();
       const s = topEl(e.clientX, e.clientY); if (!s.length) return;
       if (e.shiftKey && lastPt && stack.length && Math.abs(lastPt[0] - e.clientX) < 4 && Math.abs(lastPt[1] - e.clientY) < 4) sidx = (sidx + 1) % stack.length; else { stack = s; sidx = 0; }
       lastPt = [e.clientX, e.clientY]; base = stack[sidx]; lvl = 0; pick();
@@ -7866,12 +8065,13 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
     document.addEventListener('wheel', e => { if (inUi(e) || !base) return; e.preventDefault(); lvl = Math.max(0, Math.min(maxLvl(), lvl + (e.deltaY < 0 ? 1 : -1))); pick(); }, { capture: true, passive: false });
     document.addEventListener('keydown', e => { if (e.key === 'Escape') { host.style.display = host.style.display === 'none' ? '' : 'none'; } }, true);
     addEventListener('resize', () => boxOf(sl, selEl()));
-    renderList(); apply(); load();
+    renderList(); apply(); load(); renderW(); renderN(); renderWList(); renderNList();
   }
 
   // ===== Symulator motywów: eksport interfejsu gry do samodzielnego pliku HTML =====
   function thsimExport(opts) {
     opts = opts || {};
+    if (document.querySelector('[data-thwin-in]')) throw new Error('jakiś panel jest teraz wszczepiony w okno motywu, więc nie trafiłby do eksportu. Wyłącz na chwilę motyw z oknem i spróbuj ponownie');
     const esc = s => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;');
     const attrs = e => [...e.attributes].filter(a => !/^on/i.test(a.name) && !/^data-gi-/i.test(a.name)).map(a => a.name + '="' + esc(a.value) + '"').join(' ');
     const ours = n => { const id = n.id || '', c = typeof n.className === 'string' ? n.className : ''; return /^gi-/.test(id) || /(^|\s)gi-/.test(c) || id === 'gi-panel'; };
@@ -7897,7 +8097,7 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       [cl].concat([...cl.querySelectorAll('*')]).forEach(x => { [...x.attributes].forEach(a => { if (/^on/i.test(a.name) || /^data-gi-/i.test(a.name)) x.removeAttribute(a.name); }); });
       return cl;
     });
-    const fns = [thOk, thParseCss, thBuild, thCss, layGetSel, simMain].map(f => f.toString()).join('\n');
+    const fns = [thOk, thParseCss, thBuild, thCss, layGetSel, thC, thWdPos, thWdMake, thWdRender, thWinMake, simMain].map(f => f.toString()).join('\n');
     return '<!DOCTYPE html><html ' + attrs(document.documentElement) + '><head><meta charset="utf-8"><title>Symulator motywów</title><base href="' + esc(document.baseURI) + '">\n' + heads.join('\n') +
       '\n<style>body *{pointer-events:auto !important}</style></head><body ' + attrs(document.body) + '>\n' + kids.map(k => k.outerHTML).join('\n') +
       '\n<script>const SIM_CSS = ' + JSON.stringify(SIM_CSS).replace(/</g, '\\u003c') + ';\n' + fns + '\nsimMain();</scr' + 'ipt></body></html>';
@@ -7906,7 +8106,42 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
     const cfg = Object.assign({ noChat: false }, readLS('gi_thsim_cfg_v1', {}));
     const themes = readLS('gi_thsim_themes_v1', []);
     const st = document.createElement('style'); st.id = 'gi-thsim-css'; document.head.append(st);
-    const apply = () => { st.textContent = on() ? thCss([].concat(...themes.filter(t => t.on !== false).map(t => t.rules || []))) : ''; };
+    const wroot = document.createElement('div'); wroot.id = 'gi-thw'; wroot.style.cssText = 'position:fixed;left:0;top:0;right:0;bottom:0;pointer-events:none;z-index:41';
+    // warstwa widgetów leży w kontenerze gry, tuż nad warstwą interfejsu (pod dymkami), a gdy go nie ma – na wierzchu strony
+    const placeRoot = () => {
+      const pos = document.querySelector('.game-window-positioner'), il = pos && pos.querySelector(':scope > .interface-layer');
+      if (pos && il) {
+        if (wroot.parentElement !== pos) pos.append(wroot);
+        const z = parseInt(getComputedStyle(il).zIndex, 10), want = String(isNaN(z) ? 1 : z + 1);
+        if (wroot.style.zIndex !== want) wroot.style.zIndex = want;
+      } else if (wroot.parentElement !== document.body) { document.body.append(wroot); wroot.style.zIndex = '41'; }
+    };
+    placeRoot();
+    const live = new Map(), wpos = readLS('gi_thsim_winpos_v1', {});
+    const killLive = v => { try { if (v.k === 'w') v.e.remove(); else v.inst.destroy(); } catch (e) { /* */ } };
+    function sync() {
+      placeRoot(); const want = new Map();
+      if (on()) themes.filter(t => t.on !== false).forEach(t => {
+        (t.widgets || []).forEach(w => want.set('w:' + t.id + ':' + w.id, { k: 'w', w }));
+        (t.wins || []).forEach(w => want.set('n:' + t.id + ':' + w.id, { k: 'n', w }));
+      });
+      live.forEach((v, key) => { const nw = want.get(key); if (!nw || JSON.stringify(nw.w) !== v.sig) { killLive(v); live.delete(key); } });
+      want.forEach((x, key) => {
+        if (live.has(key)) return; const sig = JSON.stringify(x.w);
+        try {
+          if (x.k === 'w') { const e = thWdMake(x.w); wroot.append(e); live.set(key, { k: 'w', w: x.w, sig, e }); }
+          else { const inst = thWinMake(x.w, wpos[key], z => { wpos[key] = z; writeLS('gi_thsim_winpos_v1', wpos); }); wroot.append(inst.el); live.set(key, { k: 'n', w: x.w, sig, inst }); }
+        } catch (e) { /* */ }
+      });
+    }
+    setInterval(() => {
+      placeRoot();
+      live.forEach(v => {
+        if (v.k !== 'w') return;
+        try { const d = thWdGame(v.w.src); if (d.hide) v.e.style.display = 'none'; else { v.e.style.display = ''; thWdRender(v.e, v.w, d); } } catch (e) { /* */ }
+      });
+    }, 200);
+    const apply = () => { st.textContent = on() ? thCss([].concat(...themes.filter(t => t.on !== false).map(t => t.rules || []))) : ''; sync(); };
     const saveT = () => { writeLS('gi_thsim_themes_v1', themes); const back = readLS('gi_thsim_themes_v1', []); const ok = back.length === themes.length; apply(); renderList(); return ok; };
     const status = el('div', { style: 'color:#90a4ae;font-size:11px;margin:4px 0;min-height:14px' });
     const exp = el('button', { textContent: '📤 Eksportuj interfejs gry do symulatora', style: 'cursor:pointer;width:100%;padding:7px;font-weight:bold' });
@@ -7926,8 +8161,10 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       try {
         const d = JSON.parse(codeIn.value); if (!d || d.v !== 1 || !Array.isArray(d.rules)) throw new Error('x');
         const rules = d.rules.filter(r => r && typeof r.sel === 'string' && r.m && typeof r.m === 'object').map(r => ({ sel: r.sel, m: r.m, on: r.on !== false }));
-        if (!rules.length) throw new Error('x');
-        themes.push({ id: 't' + Date.now().toString(36), name: nameIn.value.trim() || d.name || 'Motyw', on: true, rules });
+        const okO = x => x && typeof x === 'object' && typeof x.id === 'string';
+        const widgets = (Array.isArray(d.widgets) ? d.widgets : []).filter(okO), wins = (Array.isArray(d.wins) ? d.wins : []).filter(okO);
+        if (!rules.length && !widgets.length && !wins.length) throw new Error('x');
+        themes.push({ id: 't' + Date.now().toString(36), name: nameIn.value.trim() || d.name || 'Motyw', on: true, rules, widgets, wins });
         if (!saveT()) { themes.pop(); saveT(); alert('Ten motyw jest za duży, żeby go zapisać w przeglądarce (zwykle winne są duże grafiki). Zmniejsz grafiki albo użyj adresów URL.'); return; }
         codeIn.value = ''; nameIn.value = '';
       } catch (e) { alert('To nie wygląda na kod motywu z symulatora.'); }
@@ -7939,10 +8176,10 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       themes.forEach((t, i) => {
         const cb = el('input', { type: 'checkbox', checked: t.on !== false }); cb.onchange = () => { t.on = cb.checked; saveT(); };
         const cp = el('button', { textContent: '📋', title: 'Kopiuj kod (do dalszej edycji w symulatorze)', style: 'cursor:pointer;margin-left:4px' });
-        cp.onclick = () => { const c = JSON.stringify({ v: 1, name: t.name, rules: t.rules }); try { navigator.clipboard.writeText(c).then(() => { cp.textContent = '✔'; setTimeout(() => { cp.textContent = '📋'; }, 1200); }, () => window.prompt('Skopiuj kod:', c)); } catch (e) { window.prompt('Skopiuj kod:', c); } };
+        cp.onclick = () => { const c = JSON.stringify({ v: 1, name: t.name, rules: t.rules, widgets: t.widgets || [], wins: t.wins || [] }); try { navigator.clipboard.writeText(c).then(() => { cp.textContent = '✔'; setTimeout(() => { cp.textContent = '📋'; }, 1200); }, () => window.prompt('Skopiuj kod:', c)); } catch (e) { window.prompt('Skopiuj kod:', c); } };
         const dl = el('button', { textContent: '🗑', title: 'Usuń motyw', style: 'cursor:pointer;margin-left:4px' });
         dl.onclick = () => { if (confirm('Usunąć motyw „' + t.name + '”?')) { themes.splice(i, 1); saveT(); } };
-        listBox.append(el('div', { style: 'display:flex;align-items:center;justify-content:space-between;font-size:12px;margin:3px 0' }, el('label', { style: 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, cb, ' ' + t.name + ' (' + (t.rules || []).length + ')'), el('span', { style: 'white-space:nowrap' }, cp, dl)));
+        listBox.append(el('div', { style: 'display:flex;align-items:center;justify-content:space-between;font-size:12px;margin:3px 0' }, el('label', { style: 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, cb, ' ' + t.name + ' (' + ((t.rules || []).length + (t.widgets || []).length + (t.wins || []).length) + ')'), el('span', { style: 'white-space:nowrap' }, cp, dl)));
       });
     }
     renderList();
@@ -9536,7 +9773,7 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.211.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.212.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
