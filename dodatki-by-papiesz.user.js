@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.202.1
+// @version      2.202.2
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -7390,6 +7390,13 @@
       uiSel(cfg, 'text', 'Napis', [['both', 'wartość i procent'], ['val', 'wartość / maksimum'], ['pct', 'sam procent'], ['none', 'brak']], save),
       uiChk(cfg, 'trail', 'Biały „ślad” po utracie życia', save), uiChk(cfg, 'warn', 'Pulsowanie przy niskim życiu', save), uiRng(cfg, 'warnPct', 'Próg niskiego życia', 10, 60, 5, save, null, '%'), uiChk(cfg, 'vig', 'Czerwone ściemnienie brzegów ekranu przy niskim życiu', save),
       uiChk(cfg, 'lock', 'Zablokuj pozycję', save), el('button', { textContent: 'Przywróć pozycję', style: 'margin-top:6px', onclick: () => { cfg.x = null; save(); } }),
+      el('button', { textContent: '🧩 Diagnoza interfejsu: HUD i walka (wklej mi wynik)', style: 'display:block;margin-top:8px', title: 'Zapisuje strukturę dolnego paska, statystyk i okna walki. Kliknij raz zwykle, a drugi raz podczas walki.', onclick: () => {
+        const out2 = [], seen = new Set(), roots = [...document.querySelectorAll('.hud-container,.bottom-panel-graphic,.stats-wrapper,.top-bar,.exp-bar,[class*="exp-"],[class*="battle"],[class*="fight"],[class*="hp-"],[class*="bottom-panel"]')].filter(n => !n.closest('.gi-float,#gi-panel,#gi-bars') && !n.parentElement.closest('[class*="battle"],.hud-container,.bottom-panel-graphic'));
+        out2.push('walka: ' + (safe(() => inBattle(), false) ? 'TAK' : 'nie') + ' | viewport ' + innerWidth + 'x' + innerHeight);
+        roots.slice(0, 14).forEach(n => { if (seen.has(n)) return; seen.add(n); out2.push('--- ' + n.tagName.toLowerCase() + '.' + String(n.className).trim().split(/\s+/).join('.')); try { describeTree(n, 0, out2); } catch (e) { out2.push('błąd: ' + e.message); } });
+        const hd = safe(() => W.Engine.hero.d, {}) || {}; const o = {}; Object.keys(hd).forEach(k => { const v = hd[k]; if (typeof v === 'number' || (typeof v === 'string' && v.length < 24)) o[k] = v; });
+        out2.push('--- hero.d: ' + JSON.stringify(o));
+        out.value = out2.slice(0, 700).join('\n'); out.style.display = 'block'; out.rows = 10; out.select(); } }),
       el('button', { textContent: '🔍 Diagnoza (wklej mi wynik, jeśli paski są puste)', style: 'display:block;margin-top:8px', onclick: () => { const hd = safe(() => W.Engine.hero.d, {}) || {}, o = {}; Object.keys(hd).forEach(k => { const v = hd[k]; if (/hp|mana|energy|life|max|stat|lvl/i.test(k) && (typeof v === 'number' || typeof v === 'string' || (v && typeof v === 'object'))) o[k] = typeof v === 'object' ? JSON.stringify(v).slice(0, 200) : v; }); out.value = JSON.stringify(o, null, 1); out.style.display = 'block'; out.select(); } }), out);
     root.apply = apply; apply();
     return root;
@@ -8694,7 +8701,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.202.1' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.202.2' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
