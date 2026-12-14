@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.201.2
+// @version      2.202.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -39,8 +39,8 @@
   const GI_GLOBAL = new Set(['gi_init_v1', 'gi_drop_v1', 'gi_legtxt_v1', 'gi_lt_heroes_v2', 'gi_mw_wt_v1', 'gi_npcicon_v1', 'gi_up_icons_v1', 'gi_ks_img_v1', 'gi_ks_rank_v1', 'gi_resp_v1', 'gi_resp_learn_v1', 'gi_resp_dismissed_v1', 'gi_lt_seen_v1', 'gi_hit_off_v1']);
   const GI_GPFX = ['gi_drops_v2_', 'gi_ks_v1_', 'gi_kc_s_v1_'];
   // Wspólne ustawienia wizualne: dla wybranych dodatków klucze zapisują się bez sufiksu postaci (te same na wszystkich postaciach).
-  const SHARE_KEY = 'gi_share_v1'; GI_GLOBAL.add(SHARE_KEY);
-  const SHARE_MAP = { flame: ['gi_flame_on_v1', 'gi_flame_cfg_v1'], haura: ['gi_haura_on_v1', 'gi_haura_cfg_v1'], legend: ['gi_lg_on_v1', 'gi_lg_cfg_v1'], gamefont: ['gi_gf_on_v1', 'gi_gf_cfg_v1'], nicks: ['gi_nk_on_v1', 'gi_nk_cfg_v1'], itemfr: ['gi_if_on_v1', 'gi_if_cfg_v1'], bg: ['gi_bg_on_v1', 'gi_bg_cfg_v1'], dmg: ['gi_dmg_on_v1', 'gi_dmg_cfg_v1'], aura: ['gi_aura_on_v1', 'gi_aura_cfg_v1'], gt: ['gi_gt_on_v1', 'gi_gt_cfg_v1'], e2border: ['gi_e2b_on_v1', 'gi_e2b_cfg_v1'], grouphl: ['gi_gh_on_v1', 'gi_gh_cfg_v1'], mapbright: ['gi_mb_on_v1', 'gi_mb_cfg_v1'] };
+  const SHARE_KEY = 'gi_share_v1'; GI_GLOBAL.add(SHARE_KEY); GI_GLOBAL.add('gi_prof_v1');
+  const SHARE_MAP = { flame: ['gi_flame_on_v1', 'gi_flame_cfg_v1'], haura: ['gi_haura_on_v1', 'gi_haura_cfg_v1'], legend: ['gi_lg_on_v1', 'gi_lg_cfg_v1'], gamefont: ['gi_gf_on_v1', 'gi_gf_cfg_v1'], cursor: ['gi_cursor_on_v1', 'gi_cursor_cfg_v1'], mapfx: ['gi_mapfx_on_v1', 'gi_mapfx_cfg_v1'], clock: ['gi_clock_on_v1', 'gi_clock_cfg_v1'], bars: ['gi_bars_on_v1', 'gi_bars_cfg_v1'], nicks: ['gi_nk_on_v1', 'gi_nk_cfg_v1'], itemfr: ['gi_if_on_v1', 'gi_if_cfg_v1'], bg: ['gi_bg_on_v1', 'gi_bg_cfg_v1'], dmg: ['gi_dmg_on_v1', 'gi_dmg_cfg_v1'], aura: ['gi_aura_on_v1', 'gi_aura_cfg_v1'], gt: ['gi_gt_on_v1', 'gi_gt_cfg_v1'], e2border: ['gi_e2b_on_v1', 'gi_e2b_cfg_v1'], grouphl: ['gi_gh_on_v1', 'gi_gh_cfg_v1'], mapbright: ['gi_mb_on_v1', 'gi_mb_cfg_v1'] };
   const SHARE_KEYS = {}; Object.keys(SHARE_MAP).forEach(id => SHARE_MAP[id].forEach(k => { SHARE_KEYS[k] = id; }));
   let SHARE_CFG = null;
   const shareCfg = () => { if (!SHARE_CFG) { try { SHARE_CFG = JSON.parse(window.localStorage.getItem(SHARE_KEY) || 'null') || {}; } catch (e) { SHARE_CFG = {}; } if (!SHARE_CFG.ids) SHARE_CFG.ids = {}; } return SHARE_CFG; };
@@ -7180,6 +7180,215 @@
     return root;
   }
 
+  // ===== wspólne: przeciąganie ruchomych elementów (zegar, paski) =====
+  function giDrag(node, cfg, save, locked) {
+    let d = null;
+    node.addEventListener('pointerdown', e => { if (locked() || e.button !== 0) return; const r = node.getBoundingClientRect(); d = { dx: e.clientX - r.left, dy: e.clientY - r.top, id: e.pointerId }; try { node.setPointerCapture(e.pointerId); } catch (x) { /* */ } e.preventDefault(); });
+    node.addEventListener('pointermove', e => { if (!d || e.pointerId !== d.id) return; cfg.x = Math.max(0, Math.min(innerWidth - 40, e.clientX - d.dx)); cfg.y = Math.max(0, Math.min(innerHeight - 20, e.clientY - d.dy)); node.style.left = cfg.x + 'px'; node.style.top = cfg.y + 'px'; });
+    const end = e => { if (d && e.pointerId === d.id) { d = null; save(); } };
+    node.addEventListener('pointerup', end); node.addEventListener('pointercancel', end);
+  }
+
+  // ===== Własne kursory =====
+  const CUR_SHAPES = {
+    arrow: ['Strzałka', 'M3 2 L3 23 L8.5 18 L12 26 L15.5 24.5 L12 17 L19 17 Z', 3, 2],
+    sword: ['Miecz', 'M2 2 L9 3 L22 16 L19 19 L3 9 Z M17 21 L23 15 L26 18 L20 24 Z M21 22 L26 27 L27 26 L23 21 Z', 3, 3],
+    wand: ['Różdżka', 'M3 25 L16 12 L18 14 L5 27 Z M20 3 L21.5 7 L26 7.5 L22.5 10.5 L23.5 15 L20 12.5 L16.5 15 L17.5 10.5 L14 7.5 L18.5 7 Z', 20, 9],
+    star: ['Gwiazda', 'M14 2 L17.5 10.5 L26.5 11 L19.5 17 L22 26 L14 21 L6 26 L8.5 17 L1.5 11 L10.5 10.5 Z', 14, 14],
+    heart: ['Serce', 'M14 25 C2 16 3 6 9 5 C12 4.5 14 7 14 9 C14 7 16 4.5 19 5 C25 6 26 16 14 25 Z', 14, 14],
+    dot: ['Kółko', 'M14 5 a9 9 0 1 0 0.01 0 Z M14 11 a3 3 0 1 1 -0.01 0 Z', 14, 14],
+    cross: ['Celownik', 'M12.5 2 H15.5 V12.5 H26 V15.5 H15.5 V26 H12.5 V15.5 H2 V12.5 H12.5 Z', 14, 14]
+  };
+  function curUrl(style, color, size) {
+    const s = CUR_SHAPES[style] || CUR_SHAPES.arrow, k = size / 28;
+    const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='${size}' height='${size}' viewBox='0 0 28 28'><path d='${s[1]}' fill='${color}' stroke='#000' stroke-width='1.6' stroke-linejoin='round' fill-rule='evenodd'/></svg>`;
+    return `url("data:image/svg+xml,${encodeURIComponent(svg)}") ${Math.round(s[2] * k)} ${Math.round(s[3] * k)}`;
+  }
+  function buildCursorView(on) {
+    const cfg = Object.assign({ style: 'arrow', color: '#ffffff', hover: true, hcolor: '#ffd54f', hstyle: 'same', size: 32, game: false }, readLS('gi_cursor_cfg_v1', {}));
+    const save = () => { writeLS('gi_cursor_cfg_v1', cfg); apply(); };
+    const st = document.createElement('style'); st.id = 'gi-cursor-css'; document.head.append(st);
+    const CLK = 'html a,html button,html input[type=button],html input[type=checkbox],html select,html label,html [role=button],html [class*="button"],html [class*="btn"],html .clickable,html [onclick],html [class*="item-id"],html [class*="slot"],html .gi-mitem,html .gi-chip';
+    function apply() {
+      if (!on()) { st.textContent = ''; preview(); return; }
+      const sz = Math.max(16, Math.min(64, Number(cfg.size) || 32)), d = curUrl(cfg.style, cfg.color, sz), h = curUrl(cfg.hstyle === 'same' ? cfg.style : cfg.hstyle, cfg.hcolor, sz);
+      st.textContent = `html,html body,html *${cfg.game ? '' : ':not(canvas)'}{cursor:${d}, auto !important}` + (cfg.hover ? `\n${CLK}{cursor:${h}, pointer !important}` : '');
+      preview();
+    }
+    const pv = el('div', { style: 'display:flex;gap:10px;margin:6px 0' });
+    function preview() { pv.replaceChildren(...Object.keys(CUR_SHAPES).map(k => el('div', { title: CUR_SHAPES[k][0], style: `width:56px;height:44px;border:1px solid #fff3;border-radius:4px;background:#0008;display:flex;align-items:center;justify-content:center;cursor:pointer;outline:${cfg.style === k ? '2px solid #ffd54a' : 'none'};font-size:10px;text-align:center`, onclick: () => { cfg.style = k; save(); } }, el('img', { src: curUrl(k, cfg.color, 28).match(/url\("([^"]+)"\)/)[1], style: 'width:26px;height:26px' })))); }
+    const root = el('div');
+    root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' }, el('div', { style: 'color:#90a4ae;font-size:11px;margin-bottom:4px' }, 'Zamienia kursor myszy na wybrany. Domyślnie nie rusza kursora nad samą mapą (żeby gra mogła pokazywać swoje: atak, rozmowa, przejście).'), pv,
+      uiCol(cfg, 'color', 'Kolor kursora', save), uiRng(cfg, 'size', 'Rozmiar', 20, 56, 2, save, null, ' px'),
+      uiChk(cfg, 'hover', 'Inny kolor nad przyciskami i przedmiotami', save), uiCol(cfg, 'hcolor', 'Kolor nad przyciskami', save),
+      uiSel(cfg, 'hstyle', 'Kształt nad przyciskami', [['same', 'taki sam'], ...Object.keys(CUR_SHAPES).map(k => [k, CUR_SHAPES[k][0]])], save),
+      uiChk(cfg, 'game', 'Także nad mapą gry', save));
+    root.apply = apply; apply();
+    return root;
+  }
+
+  // ===== Przejścia między mapami =====
+  function buildMapFxView(on) {
+    const cfg = Object.assign({ style: 'fade', dur: 700, color: '#000000', name: true, nameSize: 30 }, readLS('gi_mapfx_cfg_v1', {}));
+    const save = () => writeLS('gi_mapfx_cfg_v1', cfg);
+    document.head.append(el('style', { textContent: `
+      @property --gi-mr{syntax:'<percentage>';inherits:false;initial-value:0%}
+      @keyframes gi-mf-fade{0%,22%{opacity:1}100%{opacity:0}}
+      @keyframes gi-mf-wipe{0%,18%{clip-path:inset(0 0 0 0)}100%{clip-path:inset(0 0 0 100%)}}
+      @keyframes gi-mf-wipev{0%,18%{clip-path:inset(0 0 0 0)}100%{clip-path:inset(100% 0 0 0)}}
+      @keyframes gi-mf-iris{0%,15%{--gi-mr:0%}100%{--gi-mr:78%}}
+      @keyframes gi-mf-blur{0%,20%{opacity:1;backdrop-filter:blur(22px)}100%{opacity:0;backdrop-filter:blur(0)}}
+      @keyframes gi-mf-name{0%{opacity:0;transform:translateY(8px)}25%,60%{opacity:1;transform:none}100%{opacity:0}}
+      #gi-mapfx{position:fixed;left:0;top:0;right:0;bottom:0;z-index:99996;pointer-events:none;display:none}
+      #gi-mapfx-n{position:fixed;left:0;right:0;top:42%;text-align:center;z-index:99997;pointer-events:none;display:none;color:#fff;font-weight:bold;text-shadow:0 0 10px #000,0 2px 4px #000;letter-spacing:2px}` }));
+    const ov = el('div', { id: 'gi-mapfx' }), nm = el('div', { id: 'gi-mapfx-n' });
+    document.body.append(ov, nm);
+    let t = 0;
+    function play(name) {
+      const d = Math.max(200, Number(cfg.dur) || 700), c = cfg.color;
+      ov.style.cssText = ''; ov.style.display = 'block'; ov.style.animation = 'none'; void ov.offsetWidth;
+      const a = { fade: 'gi-mf-fade', wipe: 'gi-mf-wipe', wipev: 'gi-mf-wipev', iris: 'gi-mf-iris', blur: 'gi-mf-blur' }[cfg.style] || 'gi-mf-fade';
+      ov.style.background = cfg.style === 'iris' ? `radial-gradient(circle at 50% 50%,transparent var(--gi-mr),${c} calc(var(--gi-mr) + 1%))` : cfg.style === 'blur' ? 'rgba(0,0,0,.15)' : c;
+      ov.style.animation = `${a} ${d}ms ease-in-out forwards`;
+      if (cfg.name && name) { nm.textContent = name; nm.style.fontSize = cfg.nameSize + 'px'; nm.style.display = 'block'; nm.style.animation = 'none'; void nm.offsetWidth; nm.style.animation = `gi-mf-name ${d + 300}ms ease-out forwards`; }
+      clearTimeout(t); t = setTimeout(() => { ov.style.display = 'none'; nm.style.display = 'none'; }, d + 350);
+    }
+    let last = null;
+    setInterval(() => { try { const m = safe(() => W.Engine.map.d, null), id = m && m.id; if (id == null) return; if (last !== null && id !== last && on()) play(m.name || ''); last = id; } catch (e) { /* */ } }, 150);
+    const root = el('div');
+    root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' }, el('div', { style: 'color:#90a4ae;font-size:11px;margin-bottom:4px' }, 'Po wejściu na nową mapę pokazuje krótką animację i (opcjonalnie) jej nazwę. Tylko wizualne – nie wpływa na grę.'),
+      uiSel(cfg, 'style', 'Styl', [['fade', 'ściemnienie'], ['iris', 'irys (okrąg się rozszerza)'], ['wipe', 'zasłona w bok'], ['wipev', 'zasłona w dół'], ['blur', 'rozmycie']], save),
+      uiRng(cfg, 'dur', 'Czas trwania', 300, 2000, 50, save, null, ' ms'), uiCol(cfg, 'color', 'Kolor', save), uiChk(cfg, 'name', 'Pokaż nazwę mapy', save), uiRng(cfg, 'nameSize', 'Wielkość nazwy', 16, 64, 2, save, null, ' px'),
+      el('button', { textContent: '▶ Podgląd', style: 'margin-top:6px', onclick: () => play('Smocza Jaskinia') }));
+    root.apply = () => {}; root.test = () => play('Smocza Jaskinia');
+    return root;
+  }
+
+  // ===== Zegar =====
+  function buildClockView(on) {
+    const cfg = Object.assign({ sec: true, date: false, size: 20, color: '#ffffff', bg: 45, font: '', lock: false, x: null, y: 8 }, readLS('gi_clock_cfg_v1', {}));
+    const save = () => { writeLS('gi_clock_cfg_v1', cfg); apply(); };
+    const box = el('div', { id: 'gi-clock', title: 'Przeciągnij, aby przesunąć' });
+    document.body.append(box);
+    const p2 = n => String(n).padStart(2, '0');
+    function tick() { if (!on()) return; const d = new Date(); box.textContent = (cfg.date ? p2(d.getDate()) + '.' + p2(d.getMonth() + 1) + ' ' : '') + p2(d.getHours()) + ':' + p2(d.getMinutes()) + (cfg.sec ? ':' + p2(d.getSeconds()) : ''); }
+    function apply() {
+      if (!on()) { box.style.display = 'none'; return; }
+      if (cfg.x == null) cfg.x = Math.max(8, innerWidth - 170);
+      box.style.cssText = `position:fixed;left:${cfg.x}px;top:${cfg.y}px;z-index:99300;padding:2px 10px;border-radius:8px;font:bold ${cfg.size}px ${cfg.font ? '"' + cfg.font.replace(/["';{}\\]/g, '') + '",' : ''}Consolas,monospace;color:${cfg.color};background:rgba(0,0,0,${cfg.bg / 100});text-shadow:0 0 4px #000;user-select:none;cursor:${cfg.lock ? 'default' : 'move'};touch-action:none;display:block`;
+      tick();
+    }
+    giDrag(box, cfg, () => { writeLS('gi_clock_cfg_v1', cfg); }, () => cfg.lock);
+    setInterval(() => { try { tick(); } catch (e) { /* */ } }, 500);
+    const root = el('div');
+    root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' }, el('div', { style: 'color:#90a4ae;font-size:11px;margin-bottom:4px' }, 'Mały zegar z twoją lokalną godziną. Przeciągnij go myszą w dowolne miejsce.'),
+      uiChk(cfg, 'sec', 'Pokaż sekundy', save), uiChk(cfg, 'date', 'Pokaż datę', save), uiRng(cfg, 'size', 'Wielkość', 12, 48, 1, save, null, ' px'), uiCol(cfg, 'color', 'Kolor', save), uiRng(cfg, 'bg', 'Tło', 0, 90, 5, save, null, '%'),
+      uiSel(cfg, 'font', 'Czcionka', [['', 'domyślna (cyfry stałej szerokości)'], ...CH_FONTS.sys.map(f => [f, f])], save), uiChk(cfg, 'lock', 'Zablokuj pozycję', save),
+      el('button', { textContent: 'Przywróć pozycję', style: 'margin-top:6px', onclick: () => { cfg.x = Math.max(8, innerWidth - 170); cfg.y = 8; save(); } }));
+    root.apply = apply; apply();
+    return root;
+  }
+
+  // ===== Profile wyglądu =====
+  const PROF_KEYS = [...Object.keys(SHARE_KEYS), 'gi_theme_v1', 'gi_layer_v1'];
+  function buildProfilesView(on) {
+    const PK = 'gi_prof_v1';
+    const load = () => { const v = readLS(PK, []); return Array.isArray(v) ? v : []; }, store = l => writeLS(PK, l);
+    const snap = () => { const o = {}; PROF_KEYS.forEach(k => { try { o[k] = lsGet(k); } catch (e) { o[k] = null; } }); return o; };
+    const apply = data => { PROF_KEYS.forEach(k => { const v = data[k]; try { if (typeof v === 'string') lsSet(k, v); else lsDel(k); } catch (e) { /* */ } }); };
+    const msg = el('div', { style: 'color:#ffd54f;min-height:16px;margin:4px 0' });
+    const list = el('div'), nameIn = isolate(el('input', { type: 'text', placeholder: 'Nazwa profilu, np. „Zimowy”', style: 'width:100%;box-sizing:border-box;margin:4px 0' }));
+    const code = isolate(el('textarea', { rows: 3, placeholder: 'Tu pojawi się kod profilu do skopiowania, albo wklej cudzy kod i kliknij „Importuj”.', style: 'width:100%;box-sizing:border-box;font-size:10px' }));
+    function render() {
+      const l = load();
+      list.replaceChildren(...(l.length ? l.map((p, i) => el('div', { style: 'display:flex;gap:4px;align-items:center;margin:3px 0;padding:3px 5px;border:1px solid #2b6c8a;border-radius:6px;background:#0c2431' },
+        el('b', { textContent: p.n, style: 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }),
+        el('button', { textContent: '▶ Zastosuj', title: 'Ustawia ten wygląd i odświeża grę', onclick: () => { apply(p.d); msg.textContent = 'Zastosowano „' + p.n + '”. Odświeżam grę…'; setTimeout(() => location.reload(), 700); } }),
+        el('button', { textContent: '💾', title: 'Nadpisz ten profil obecnym wyglądem', onclick: () => { p.d = snap(); store(l); msg.textContent = 'Zapisano obecny wygląd w „' + p.n + '”.'; } }),
+        el('button', { textContent: '📋', title: 'Pokaż kod do udostępnienia', onclick: () => { code.value = JSON.stringify({ n: p.n, d: p.d }); code.select(); msg.textContent = 'Kod gotowy – skopiuj go (Ctrl+C) i wyślij komuś.'; } }),
+        el('button', { textContent: '🗑', title: 'Usuń profil', onclick: () => { l.splice(i, 1); store(l); render(); } }))) : [el('div', { style: 'color:#90a4ae' }, 'Brak profili. Ustaw wygląd dodatków i zapisz go poniżej.')]));
+    }
+    const root = el('div');
+    root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' },
+      el('div', { style: 'color:#90a4ae;font-size:11px;margin-bottom:4px' }, 'Profil zapamiętuje włączenie i ustawienia wszystkich dodatków wizualnych (aury, tło, motyw, czcionka, ramki, nicki, kursor, paski…). Zastosowanie profilu odświeża grę.'),
+      nameIn, el('button', { textContent: '💾 Zapisz obecny wygląd jako nowy profil', onclick: () => { const n = nameIn.value.trim().slice(0, 40); if (!n) { msg.textContent = 'Wpisz nazwę profilu.'; return; } const l = load(); l.push({ n, d: snap() }); store(l); nameIn.value = ''; msg.textContent = 'Zapisano profil „' + n + '”.'; render(); } }),
+      msg, list, el('div', { style: 'margin-top:8px;font-weight:bold' }, 'Udostępnianie'), code,
+      el('button', { textContent: '⬇ Importuj kod', style: 'margin-top:4px', onclick: () => { try { const o = JSON.parse(code.value); if (!o || typeof o.n !== 'string' || !o.d || typeof o.d !== 'object') throw 0; const d = {}; PROF_KEYS.forEach(k => { d[k] = typeof o.d[k] === 'string' && o.d[k].length < 200000 ? o.d[k] : null; }); const l = load(); l.push({ n: String(o.n).slice(0, 40), d }); store(l); code.value = ''; msg.textContent = 'Zaimportowano profil „' + o.n + '”.'; render(); } catch (e) { msg.textContent = 'To nie wygląda na poprawny kod profilu.'; } } }));
+    root.apply = render; render();
+    return root;
+  }
+
+  // ===== Paski zdrowia i many =====
+  function buildBarsView(on) {
+    const cfg = Object.assign({ style: 'bar', w: 220, h: 18, hpCol: '#e53935', mpCol: '#2196f3', mpSrc: 'mana', showMp: true, text: 'both', trail: true, warn: true, warnPct: 30, vig: false, lock: false, x: null, y: null }, readLS('gi_bars_cfg_v1', {}));
+    const save = () => { writeLS('gi_bars_cfg_v1', cfg); apply(); };
+    document.head.append(el('style', { textContent: `
+      #gi-bars{position:fixed;z-index:99400;display:flex;flex-direction:column;gap:5px;touch-action:none;user-select:none}
+      #gi-bars.orbs{flex-direction:row;gap:12px;align-items:flex-end}
+      .gi-br{position:relative;width:var(--w);height:var(--h);background:rgba(0,0,0,.62);border:2px solid rgba(0,0,0,.8);border-radius:var(--r,6px);overflow:hidden;box-shadow:0 0 0 1px rgba(255,255,255,.2)}
+      .gi-br .t{position:absolute;left:0;top:0;bottom:0;width:var(--t);background:rgba(255,255,255,.55);transition:width .8s ease .35s}
+      .gi-br .f{position:absolute;left:0;top:0;bottom:0;width:var(--p);background:linear-gradient(180deg,color-mix(in srgb,var(--c) 65%,#fff),var(--c) 50%,color-mix(in srgb,var(--c) 60%,#000));transition:width .25s}
+      .gi-br .x{position:absolute;left:0;right:0;top:0;bottom:0;display:flex;align-items:center;justify-content:center;font:bold calc(var(--h)*.6) Arial,sans-serif;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,0 1px 2px #000;z-index:3;white-space:nowrap}
+      .gi-br.seg::after{content:'';position:absolute;left:0;right:0;top:0;bottom:0;z-index:2;background:repeating-linear-gradient(90deg,transparent 0,transparent calc(10% - 2px),rgba(0,0,0,.8) calc(10% - 2px),rgba(0,0,0,.8) 10%)}
+      .gi-br.slim{height:calc(var(--h)*.45)}.gi-br.slim .x{display:none}
+      .gi-br.orb{width:calc(var(--h)*3);height:calc(var(--h)*3);border-radius:50%}
+      .gi-br.orb .t{top:auto;width:100%;height:var(--t);transition:height .8s ease .35s}
+      .gi-br.orb .f{top:auto;width:100%;height:var(--p);background:linear-gradient(90deg,color-mix(in srgb,var(--c) 60%,#000),var(--c) 45%,color-mix(in srgb,var(--c) 65%,#fff) 70%,var(--c));transition:height .25s}
+      .gi-br.orb::before{content:'';position:absolute;left:14%;top:8%;width:46%;height:30%;border-radius:50%;background:radial-gradient(ellipse,rgba(255,255,255,.55),transparent 70%);z-index:4}
+      .gi-br.low{animation:gi-br-low .65s ease-in-out infinite alternate}
+      @keyframes gi-br-low{from{box-shadow:0 0 0 1px rgba(255,255,255,.2)}to{box-shadow:0 0 12px 3px rgba(255,40,40,.95)}}
+      #gi-bars-vig{position:fixed;left:0;top:0;right:0;bottom:0;z-index:99300;pointer-events:none;display:none}` }));
+    const box = el('div', { id: 'gi-bars', title: 'Przeciągnij, aby przesunąć' }), vig = el('div', { id: 'gi-bars-vig' });
+    document.body.append(box, vig);
+    const mkRow = () => { const t = el('div', { className: 't' }), f = el('div', { className: 'f' }), x = el('div', { className: 'x' }), r = el('div', { className: 'gi-br' }, t, f, x); return { r, x, sig: '' }; };
+    const rows = { hp: mkRow(), mp: mkRow() };
+    const num = (...a) => { for (const v of a) { if (v !== undefined && v !== null && v !== '' && isFinite(Number(v))) return Number(v); } return null; };
+    function vals() {
+      const hd = safe(() => W.Engine.hero.d, null); if (!hd) return null;
+      const ws = hd.warrior_stats || hd.stats || {}, mana = cfg.mpSrc === 'energy';
+      return { hp: [num(hd.hp, ws.hp), num(hd.maxhp, ws.maxhp)], mp: mana ? [num(hd.energy, ws.energy), num(hd.maxenergy, ws.maxenergy)] : [num(hd.mana, ws.mana), num(hd.maxmana, ws.maxmana)] };
+    }
+    const fmt = n => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+    function apply() {
+      const orb = cfg.style === 'orb';
+      if (!on()) { box.style.display = 'none'; vig.style.display = 'none'; return; }
+      if (cfg.x == null) { cfg.x = 20; cfg.y = Math.max(40, innerHeight - 130); }
+      box.className = orb ? 'orbs' : ''; box.style.cssText = `left:${cfg.x}px;top:${cfg.y}px;--w:${cfg.w}px;--h:${cfg.h}px;--r:${cfg.style === 'bar' || cfg.style === 'seg' ? 6 : 3}px;display:flex;cursor:${cfg.lock ? 'default' : 'move'}`;
+      const list = [['hp', cfg.hpCol, true], ['mp', cfg.mpCol, cfg.showMp]].filter(x => x[2]);
+      box.replaceChildren(...list.map(([k, c]) => { const R = rows[k]; R.r.className = 'gi-br ' + (cfg.style === 'bar' ? '' : cfg.style); R.r.style.setProperty('--c', c); R.sig = ''; return R.r; }));
+      upd();
+    }
+    function upd() {
+      if (!on()) return; const v = vals(); if (!v) return;
+      let lowest = 1;
+      ['hp', 'mp'].forEach(k => {
+        if (k === 'mp' && !cfg.showMp) return; const R = rows[k], [cur, max] = v[k];
+        if (cur == null || !max) { R.r.style.display = 'none'; return; } R.r.style.display = '';
+        const p = Math.max(0, Math.min(100, cur / max * 100)), sig = cur + '/' + max + '|' + cfg.text + '|' + cfg.trail + '|' + cfg.warn;
+        if (k === 'hp') lowest = p / 100;
+        if (sig === R.sig) return; R.sig = sig;
+        R.r.style.setProperty('--p', p.toFixed(1) + '%'); R.r.style.setProperty('--t', (cfg.trail ? p : 0).toFixed(1) + '%');
+        R.x.textContent = cfg.text === 'none' ? '' : cfg.text === 'pct' ? Math.round(p) + '%' : cfg.text === 'val' ? fmt(cur) + ' / ' + fmt(max) : fmt(cur) + ' (' + Math.round(p) + '%)';
+        R.r.classList.toggle('low', !!(cfg.warn && k === 'hp' && p <= cfg.warnPct));
+      });
+      const wp = cfg.warnPct / 100;
+      if (cfg.vig && lowest < wp) { vig.style.display = 'block'; vig.style.background = `radial-gradient(ellipse at center,rgba(0,0,0,0) 50%,rgba(210,0,0,${((1 - lowest / wp) * 0.55).toFixed(2)}) 100%)`; } else vig.style.display = 'none';
+    }
+    giDrag(box, cfg, () => writeLS('gi_bars_cfg_v1', cfg), () => cfg.lock);
+    setInterval(() => { try { upd(); } catch (e) { /* */ } }, 150);
+    const out = isolate(el('textarea', { readOnly: true, rows: 6, style: 'width:100%;box-sizing:border-box;font-size:10px;display:none' }));
+    const root = el('div');
+    root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' }, el('div', { style: 'color:#90a4ae;font-size:11px;margin-bottom:4px' }, 'Własne, ładniejsze paski życia i many w dowolnym miejscu ekranu (przeciągnij myszą). Czysto wizualne: odczytują te same wartości, które pokazuje gra.'),
+      uiSel(cfg, 'style', 'Wygląd', [['bar', 'pasek'], ['seg', 'pasek segmentowany'], ['slim', 'cienki pasek'], ['orb', 'kule']], save), uiRng(cfg, 'w', 'Szerokość', 100, 420, 10, save, null, ' px'), uiRng(cfg, 'h', 'Wysokość', 10, 40, 1, save, null, ' px'),
+      uiCol(cfg, 'hpCol', 'Kolor życia', save), uiChk(cfg, 'showMp', 'Pokaż drugi pasek (mana / energia)', save), uiSel(cfg, 'mpSrc', 'Drugi pasek pokazuje', [['mana', 'manę'], ['energy', 'energię']], save), uiCol(cfg, 'mpCol', 'Kolor many / energii', save),
+      uiSel(cfg, 'text', 'Napis', [['both', 'wartość i procent'], ['val', 'wartość / maksimum'], ['pct', 'sam procent'], ['none', 'brak']], save),
+      uiChk(cfg, 'trail', 'Biały „ślad” po utracie życia', save), uiChk(cfg, 'warn', 'Pulsowanie przy niskim życiu', save), uiRng(cfg, 'warnPct', 'Próg niskiego życia', 10, 60, 5, save, null, '%'), uiChk(cfg, 'vig', 'Czerwone ściemnienie brzegów ekranu przy niskim życiu', save),
+      uiChk(cfg, 'lock', 'Zablokuj pozycję', save), el('button', { textContent: 'Przywróć pozycję', style: 'margin-top:6px', onclick: () => { cfg.x = null; save(); } }),
+      el('button', { textContent: '🔍 Diagnoza (wklej mi wynik, jeśli paski są puste)', style: 'display:block;margin-top:8px', onclick: () => { const hd = safe(() => W.Engine.hero.d, {}) || {}, o = {}; Object.keys(hd).forEach(k => { const v = hd[k]; if (/hp|mana|energy|life|max|stat|lvl/i.test(k) && (typeof v === 'number' || typeof v === 'string' || (v && typeof v === 'object'))) o[k] = typeof v === 'object' ? JSON.stringify(v).slice(0, 200) : v; }); out.value = JSON.stringify(o, null, 1); out.style.display = 'block'; out.select(); } }), out);
+    root.apply = apply; apply();
+    return root;
+  }
+
   const GF_WEB = ['Cinzel', 'MedievalSharp', 'Almendra', 'Philosopher', 'Oswald', 'Raleway', 'Quicksand', 'Exo 2', 'Orbitron', 'Press Start 2P', 'Caveat', 'Bitter', 'Rubik', 'Fira Sans', 'Noto Sans'];
   // ===== Czcionka gry =====
   const GF_ON_KEY = 'gi_gf_on_v1', GF_CFG_KEY = 'gi_gf_cfg_v1';
@@ -7936,6 +8145,22 @@
     const haSetWin = mkSetWin('gi-ha-set', 'Ustawienia – Aura postaci', 'gi_win_haset_v1', haView.settingsBox || el('div'), 340);
     const gfView = safeView('Czcionka gry', buildGameFontView);
     const gfSetWin = mkSetWin('gi-gf-set', 'Ustawienia – Czcionka gry', 'gi_win_gfset_v1', gfView.settingsBox || el('div'), 340);
+    const simple = (id, icon, title, desc, build) => {
+      const KEY = 'gi_' + id + '_on_v1'; let en = false; try { en = lsGet(KEY) === '1'; } catch (e) { /* */ }
+      const view = safeView(title, () => build(() => en));
+      const setWin = mkSetWin('gi-' + id + '-set', 'Ustawienia – ' + title, 'gi_win_' + id + 'set_v1', view.settingsBox || el('div'), 340);
+      const entry = { id, icon, title, desc, view: el('div'), action: () => { if (en) setWin.toggle(); }, settings: () => setWin.toggle(), isOn: () => en,
+        setOn: v => { en = v; try { lsSet(KEY, v ? '1' : '0'); } catch (e) { /* */ } if (view.apply) view.apply(); if (v) setWin.setOpen(true, true); else setWin.setOpen(false); } };
+      return { entry, setWin };
+    };
+    const NEWA = [
+      simple('cursor', '🖱️', 'Własne kursory', 'Zamienia kursor myszy na wybrany: strzałka, miecz, różdżka, gwiazda, serce, celownik. Własny kolor i rozmiar oraz osobny wygląd nad przyciskami.', buildCursorView),
+      simple('mapfx', '🌀', 'Przejścia między mapami', 'Krótka animacja (ściemnienie, irys, zasłona, rozmycie) i nazwa mapy po wejściu na nową mapę.', buildMapFxView),
+      simple('clock', '🕒', 'Zegar', 'Mały, przesuwalny zegar z twoją godziną: sekundy, data, kolor, czcionka i przezroczystość tła.', buildClockView),
+      simple('look', '🎭', 'Profile wyglądu', 'Zapisuje cały wygląd dodatków wizualnych jako profil i przełącza je jednym kliknięciem. Profile można eksportować i importować jako kod.', buildProfilesView),
+      simple('bars', '❤️', 'Paski życia i many', 'Własne paski życia i many: pasek, segmenty, cienki pasek lub kule. Biały ślad po utracie życia, pulsowanie i czerwone brzegi ekranu przy niskim życiu.', buildBarsView)
+    ];
+    NEWA.forEach(n => document.body.append(n.setWin.el));
     const chSetWin = mkSetWin('gi-ch-set', 'Ustawienia – Zmieniacz czatu', 'gi_win_chset_v1', chView.settingsBox || el('div'), 340);
     const pcView = safeView('Postacie gracza', buildPlayerCharsView);
     const pcSetWin = mkSetWin('gi-pc-set', 'Ustawienia – Postacie gracza', 'gi_win_pcset_v1', pcView.settingsBox || el('div'), 330);
@@ -8133,7 +8358,8 @@
       { id: 'gamefont', icon: '🔤', title: 'Czcionka gry', view: el('div'), action: () => { if (gfEnabled) gfSetWin.toggle(); }, desc: 'Zmienia czcionkę napisów w całej grze: okna, interfejs, podpowiedzi, opcjonalnie czat i nasze dodatki. Czcionki systemowe i z internetu (z polskimi znakami), pogrubienie, obrys liter i odstęp liter.',
         settings: () => gfSetWin.toggle(),
         isOn: () => gfEnabled,
-        setOn: v => { gfEnabled = v; try { lsSet(GF_ON_KEY, v ? '1' : '0'); } catch (e) {} if (gfView.apply) gfView.apply(); if (v) gfSetWin.setOpen(true, true); else gfSetWin.setOpen(false); } }
+        setOn: v => { gfEnabled = v; try { lsSet(GF_ON_KEY, v ? '1' : '0'); } catch (e) {} if (gfView.apply) gfView.apply(); if (v) gfSetWin.setOpen(true, true); else gfSetWin.setOpen(false); } },
+      ...NEWA.map(n => n.entry)
     ];
 
     const WIN_KEY = 'gi_win_v1';
@@ -8175,7 +8401,7 @@
       const FK = 'gi_menu_f_v1', fcfg = Object.assign({ mode: 'all', q: '' }, readLS(FK, {}));
       const norm = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l');
       const CATS = [['all', 'Wszystkie'], ['look', '🎨 Wygląd'], ['info', '📊 Informacje'], ['tools', '🧰 Narzędzia']];
-      const LOOK = 'grafiki gamefont flame haura chat legend nicks itemfr bg aura gt e2border grouphl mapbright dmg'.split(' '), TOOLS = 'booster shortcuts quickparty relog search pmap herohunt radar'.split(' ');
+      const LOOK = 'grafiki gamefont cursor mapfx clock bars flame haura chat legend nicks itemfr bg aura gt e2border grouphl mapbright dmg'.split(' '), TOOLS = 'look booster shortcuts quickparty relog search pmap herohunt radar'.split(' ');
       const catOf = id => LOOK.includes(id) ? 'look' : TOOLS.includes(id) ? 'tools' : 'info';
       const chips = el('div', { style: 'display:flex;gap:4px;flex-wrap:wrap;width:100%' });
       const qIn = isolate(el('input', { type: 'text', placeholder: '🔍 Szukaj dodatku…', value: fcfg.q, style: 'flex:1;min-width:120px;padding:4px 6px;box-sizing:border-box' }));
@@ -8462,7 +8688,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.201.2' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.202.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
