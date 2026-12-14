@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.189.5
+// @version      2.189.6
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -5954,7 +5954,12 @@
     return false;
   }
   function emoFight(id) {
-    if (id == null) return false; const t = performance.now();
+    if (id == null) return false; const t = performance.now(), key = String(id), c = EMO_C.get(key);
+    if (c && t - c.t < 400) return c.v;   // wynik trzymany 0,4 s – gettery gry i JSON są drogie, a nicki rysują się co klatkę
+    const v = emoFightCalc(id, t); EMO_C.set(key, { t, v }); if (EMO_C.size > 300) EMO_C.clear(); return v;
+  }
+  const EMO_C = new Map();
+  function emoFightCalc(id, t) {
     if (emoGetter(id)) return true;
     if (t - EMO_T > 300) { EMO_T = t; EMO_SET = new Set(); try { emoEntries().forEach(it => { if (isFightEmo(it)) idsOf(it).forEach(x => EMO_SET.add(x)); }); } catch (e) { /* */ } }
     return EMO_SET.has(String(id));
@@ -6080,7 +6085,7 @@
         n++;
       });
       // nicki leżą na własnej warstwie, więc okna gry (zestawy, ekwipunek…) je nie zasłaniają – wycinam z nakładki obszary widocznych okien gry
-      if (!dom.wt || nowT - dom.wt > 250) { dom.wt = nowT; dom.wr = []; document.querySelectorAll('.border-window').forEach(w => { try { if (w.closest('.gi-float,#gi-panel') || (w.parentElement && w.parentElement.closest('.border-window'))) return; const cs = getComputedStyle(w); if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) < 0.2) return; const q = w.getBoundingClientRect(); if (q.width > 30 && q.height > 30) dom.wr.push(q); } catch (e) { /* */ } });
+      if (!dom.wt || nowT - dom.wt > 400) { dom.wt = nowT; dom.wr = []; document.querySelectorAll('.border-window').forEach(w => { try { if (w.closest('.gi-float,#gi-panel') || (w.parentElement && w.parentElement.closest('.border-window'))) return; const cs = getComputedStyle(w); if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) < 0.2) return; const q = w.getBoundingClientRect(); if (q.width > 30 && q.height > 30) dom.wr.push(q); } catch (e) { /* */ } });
         // okna cudzych dodatków (np. „Ekwipunek”) – elementy na poziomie body / okna gry, które nie są oknami .border-window
         try { const gp = document.querySelector('.game-window-positioner'), cand = [...document.body.children]; if (gp) cand.push(...gp.children);
           cand.forEach(c => { try { if (c === gp || (gp && c.contains(gp)) || /^(SCRIPT|STYLE|IFRAME|LINK|NOSCRIPT|CANVAS|SVG)$/i.test(c.tagName) || c.matches('[id^="gi-"],[class*="gi-"],.gi-float,#gi-panel,.game-layer,.interface-layer,.tip-layer,.layer,.border-window') || !c.childElementCount) return;
@@ -7791,7 +7796,7 @@
       });
     }
     let lastTipState = null;
-    setInterval(() => { try { if (layerCfg.mode === 'under') return; const t = tipActive(); if (t || t !== lastTipState) { lastTipState = t; applyOthers(t); } } catch (e) { /* */ } }, 120);
+    setInterval(() => { try { if (layerCfg.mode === 'under') return; const t = tipActive(); if (t || t !== lastTipState) { lastTipState = t; applyOthers(t); } } catch (e) { /* */ } }, 200);
     function layerApply() {
       if (layerCfg.mode !== 'under') { setZ(null); applyOthers(tipActive()); return; }
       raiseOthers(false);
@@ -7971,7 +7976,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.189.5' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.189.6' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
