@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.198.0
+// @version      2.199.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -8063,9 +8063,9 @@
       const sw = el('button', { title: 'Włącz / wyłącz ten dodatek' });
       const paint = () => {
         const on = a.isOn();
-        sw.textContent = on ? 'ON' : 'OFF';
-        sw.style.cssText = `flex:none;margin:0;min-width:44px;padding:3px 6px;border-radius:10px;cursor:pointer;font:bold 11px Arial,sans-serif;border:1px solid ${on ? '#2e7d32' : '#7a2b2b'};background:${on ? '#1b5e20' : '#4a1515'};color:#fff`;
-        item.style.opacity = on ? '' : '0.6';
+        sw.textContent = on ? '✔ ON' : '✖ OFF';
+        sw.style.cssText = `flex:none;margin:0;min-width:54px;padding:3px 8px;border-radius:10px;cursor:pointer;font:bold 11px Arial,sans-serif;border:1px solid ${on ? '#5dff95' : '#ff6b6b'};background:${on ? '#17a34a' : '#b3261e'};color:#fff;text-shadow:0 1px 1px #0008;box-shadow:${on ? '0 0 6px #2ecc7188' : 'none'}`;
+        item.style.opacity = on ? '' : '0.72'; item.style.boxShadow = on ? 'inset 4px 0 0 #2ecc71' : 'inset 4px 0 0 #b3261e';
       };
       const gb = a.settings ? el('button', { textContent: '⚙', title: 'Ustawienia (osobne okno)' }) : null;
       if (gb) { gb.className = 'gi-mgear'; gb.style.cssText = 'flex:none;margin:0;padding:2px 6px;border-radius:10px;cursor:pointer;background:#123446;border:1px solid #2b6c8a;color:#fff'; gb.addEventListener('click', e => { e.stopPropagation(); a.settings(); }); }
@@ -8087,21 +8087,28 @@
     {
       const FK = 'gi_menu_f_v1', fcfg = Object.assign({ mode: 'all', q: '' }, readLS(FK, {}));
       const norm = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l');
+      const CATS = [['all', 'Wszystkie'], ['look', '🎨 Wygląd'], ['info', '📊 Informacje'], ['tools', '🧰 Narzędzia']];
+      const LOOK = 'grafiki flame haura chat legend nicks itemfr bg aura gt e2border grouphl mapbright dmg'.split(' '), TOOLS = 'booster shortcuts quickparty relog search pmap herohunt radar'.split(' ');
+      const catOf = id => LOOK.includes(id) ? 'look' : TOOLS.includes(id) ? 'tools' : 'info';
+      const chips = el('div', { style: 'display:flex;gap:4px;flex-wrap:wrap;width:100%' });
       const qIn = isolate(el('input', { type: 'text', placeholder: '🔍 Szukaj dodatku…', value: fcfg.q, style: 'flex:1;min-width:120px;padding:4px 6px;box-sizing:border-box' }));
       const mSel = isolate(el('select', { style: 'padding:3px' })); [['all', 'Wszystkie'], ['on', 'Tylko włączone'], ['off', 'Tylko wyłączone']].forEach(([v, t]) => mSel.append(el('option', { value: v, textContent: t, selected: fcfg.mode === v })));
       const cnt = el('span', { style: 'color:#90a4ae;font-size:11px;white-space:nowrap' });
+      const paintChips = () => [...chips.children].forEach(c => { const a = c.dataset.cat === (fcfg.cat || 'all'); c.style.background = a ? '#1f7a9a' : '#123446'; c.style.borderColor = a ? '#7fd8ff' : '#2b6c8a'; });
+      CATS.forEach(([v, t]) => chips.append(el('button', { textContent: t, className: 'gi-chip', style: 'margin:0;padding:3px 9px;border-radius:12px;cursor:pointer;color:#fff;border:1px solid #2b6c8a;font-size:11px', onclick: () => { fcfg.cat = v; paintChips(); applyF(); } }, )));
+      [...chips.children].forEach((c, i) => { c.dataset.cat = CATS[i][0]; });
       const none = el('div', { style: 'grid-column:1/-1;color:#90a4ae;text-align:center;padding:10px;display:none' }, 'Brak dodatków pasujących do filtra.');
       const applyF = () => {
         const q = norm(qIn.value).trim().split(/\s+/).filter(Boolean); let shown = 0;
         ADDONS.forEach(a => { if (!a.item) return; const hay = norm(a.title + ' ' + a.desc), on = a.isOn ? a.isOn() : true;
-          const ok = q.every(w => hay.includes(w)) && (mSel.value === 'all' || (mSel.value === 'on') === !!on);
+          const ok = q.every(w => hay.includes(w)) && (mSel.value === 'all' || (mSel.value === 'on') === !!on) && (!fcfg.cat || fcfg.cat === 'all' || catOf(a.id) === fcfg.cat);
           a.item.style.display = ok ? 'flex' : 'none'; if (ok) shown++; });
         none.style.display = shown ? 'none' : ''; cnt.textContent = shown + ' / ' + ADDONS.length;
-        fcfg.q = qIn.value; fcfg.mode = mSel.value; writeLS(FK, fcfg);
+        fcfg.q = qIn.value; fcfg.mode = mSel.value; writeLS(FK, fcfg); paintChips();
       };
       qIn.addEventListener('input', applyF); mSel.addEventListener('change', applyF);
-      const clr = el('button', { textContent: '✕', title: 'Wyczyść filtr', style: 'margin:0;padding:2px 6px', onclick: () => { qIn.value = ''; mSel.value = 'all'; applyF(); } });
-      menuView.prepend(el('div', { style: 'grid-column:1/-1;display:flex;gap:6px;align-items:center;flex-wrap:wrap' }, qIn, mSel, clr, cnt), none);
+      const clr = el('button', { textContent: '✕', title: 'Wyczyść filtr', style: 'margin:0;padding:2px 6px', onclick: () => { qIn.value = ''; mSel.value = 'all'; fcfg.cat = 'all'; applyF(); } });
+      menuView.prepend(el('div', { style: 'grid-column:1/-1;display:flex;gap:6px;align-items:center;flex-wrap:wrap' }, chips, qIn, mSel, clr, cnt), none);
       setTimeout(applyF, 0);
     }
 
@@ -8115,7 +8122,7 @@
         scBody.replaceChildren(...list.map(a => {
           const on = a.isOn(), go = el('button', { textContent: a.icon + ' ' + a.title, title: a.settings ? 'Otwórz ustawienia' : 'Otwórz', style: 'flex:1;text-align:left;margin:0;padding:3px 6px;cursor:pointer;background:#123446;border:1px solid #2b6c8a;color:#fff;border-radius:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis' });
           go.addEventListener('click', () => { if (!a.isOn()) { a.setOn(true); a.paint && a.paint(); SC.render(true); } if (a.settings) a.settings(); else if (a.action) a.action(); else { panel.style.display = ''; showView(a.id); } });
-          const sw2 = el('button', { textContent: on ? 'ON' : 'OFF', title: 'Włącz / wyłącz', style: `flex:none;margin:0;min-width:38px;padding:3px 4px;border-radius:10px;cursor:pointer;font:bold 10px Arial;border:1px solid ${on ? '#2e7d32' : '#7a2b2b'};background:${on ? '#1b5e20' : '#4a1515'};color:#fff` });
+          const sw2 = el('button', { textContent: on ? '✔ ON' : '✖ OFF', title: 'Włącz / wyłącz', style: `flex:none;margin:0;min-width:48px;padding:3px 5px;border-radius:10px;cursor:pointer;font:bold 10px Arial;border:1px solid ${on ? '#5dff95' : '#ff6b6b'};background:${on ? '#17a34a' : '#b3261e'};color:#fff` });
           sw2.addEventListener('click', () => { a.setOn(!a.isOn()); a.paint && a.paint(); SC.render(true); });
           return el('div', { style: 'display:flex;gap:4px;margin:2px 0;align-items:center' }, go, sw2);
         }));
@@ -8253,6 +8260,7 @@
     themeSel.addEventListener('change', () => { setTheme(themeSel.value); syncTheme(themeSel.value); });
     themeBtn.addEventListener('click', () => { const i = THEMES.findIndex(x => x[0] === getTheme()); const nt = THEMES[(i + 1) % THEMES.length][0]; setTheme(nt); syncTheme(nt); });
     { const tb = el('div', { className: 'gi-rset' }, el('div', { style: 'font-weight:bold;margin-bottom:2px' }, 'Motyw okien'), tileify(themeSel, v => { const P = { game: ['#ffffff', '#d9b13a', '#8f8f8f'], fantasy: ['#f1e3a6', '#c9b25a', '#2f6a37'], classic: ['#e1f5fe', '#4fc3f7', '#1565c0'], crimson: ['#ff8a80', '#e0524a', '#6d2a2a'], violet: ['#cdb8ff', '#9575ff', '#4a3a85'], gold: ['#ffe082', '#d4af37', '#6e5a1e'], mono: ['#ffffff', '#9a9a9a', '#444444'] }[v]; return P ? `background:linear-gradient(135deg,${P[2]},${P[1]},${P[0]})` : null; }, 4), el('div', { style: 'color:#90a4ae;font-size:10px;margin-top:2px' }, 'Zmienia wygląd okien dodatków. Szybka zmiana: przycisk 🎨 w nagłówku.'), (() => { const c = isolate(el('input', { type: 'checkbox', checked: !!(gtView.getSync && gtView.getSync()) })); c.addEventListener('change', () => { if (gtView.setSync) gtView.setSync(c.checked); }); return el('label', { style: 'display:block;margin-top:6px;cursor:pointer' }, c, ' Kolor interfejsu gry („Motyw gry”) podąża za tym motywem'); })()); const first = [...menuView.children].find(c => c.className === 'gi-rset'); if (first) menuView.insertBefore(tb, first); else menuView.append(tb); }
+    { const sets = [...menuView.children].filter(n => n.classList && n.classList.contains('gi-rset')); if (sets.length) { const d = el('details', { className: 'gi-gen', style: 'grid-column:1/-1;margin-top:6px;border-top:1px solid #333;padding-top:6px' }, el('summary', { textContent: '⚙ Ustawienia ogólne', style: 'cursor:pointer;font-weight:bold;padding:2px 0' })); sets.forEach(n => { n.style.borderTop = 'none'; d.append(n); }); menuView.append(d); } }
     const head = el('div', { id: 'gi-head', title: 'Przeciągnij, aby przesunąć okno. Dwuklik = pozycja i rozmiar domyślne.' }, backBtn, titleEl, themeBtn, closeBtn);
     panel = el('div', { id: 'gi-panel' }, head, menuView, ...ADDONS.map(a => a.view));
     showView(null);
@@ -8366,7 +8374,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.198.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.199.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
