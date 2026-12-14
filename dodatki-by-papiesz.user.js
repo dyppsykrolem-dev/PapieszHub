@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.208.0
+// @version      2.209.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -40,7 +40,7 @@
   const GI_GPFX = ['gi_drops_v2_', 'gi_ks_v1_', 'gi_kc_s_v1_'];
   // Wspólne ustawienia wizualne: dla wybranych dodatków klucze zapisują się bez sufiksu postaci (te same na wszystkich postaciach).
   const SHARE_KEY = 'gi_share_v1'; GI_GLOBAL.add(SHARE_KEY); GI_GLOBAL.add('gi_prof_v1'); GI_GLOBAL.add('gi_layout_presets_v1');
-  const SHARE_MAP = { flame: ['gi_flame_on_v1', 'gi_flame_cfg_v1'], haura: ['gi_haura_on_v1', 'gi_haura_cfg_v1'], legend: ['gi_lg_on_v1', 'gi_lg_cfg_v1'], gamefont: ['gi_gf_on_v1', 'gi_gf_cfg_v1'], cursor: ['gi_cursor_on_v1', 'gi_cursor_cfg_v1'], mapfx: ['gi_mapfx_on_v1', 'gi_mapfx_cfg_v1'], clock: ['gi_clock_on_v1', 'gi_clock_cfg_v1'], bars: ['gi_bars_on_v1', 'gi_bars_cfg_v1'], hudfx: ['gi_hudfx_on_v1', 'gi_hudfx_cfg_v1'], layout: ['gi_layout_on_v1', 'gi_layout_pos_v1', 'gi_layout_custom_v1', 'gi_layout_hid_v1', 'gi_layout_cfg_v1'], nicks: ['gi_nk_on_v1', 'gi_nk_cfg_v1'], itemfr: ['gi_if_on_v1', 'gi_if_cfg_v1'], bg: ['gi_bg_on_v1', 'gi_bg_cfg_v1'], dmg: ['gi_dmg_on_v1', 'gi_dmg_cfg_v1'], aura: ['gi_aura_on_v1', 'gi_aura_cfg_v1'], gt: ['gi_gt_on_v1', 'gi_gt_cfg_v1'], e2border: ['gi_e2b_on_v1', 'gi_e2b_cfg_v1'], grouphl: ['gi_gh_on_v1', 'gi_gh_cfg_v1'], mapbright: ['gi_mb_on_v1', 'gi_mb_cfg_v1'] };
+  const SHARE_MAP = { flame: ['gi_flame_on_v1', 'gi_flame_cfg_v1'], haura: ['gi_haura_on_v1', 'gi_haura_cfg_v1'], legend: ['gi_lg_on_v1', 'gi_lg_cfg_v1'], gamefont: ['gi_gf_on_v1', 'gi_gf_cfg_v1'], cursor: ['gi_cursor_on_v1', 'gi_cursor_cfg_v1'], mapfx: ['gi_mapfx_on_v1', 'gi_mapfx_cfg_v1'], clock: ['gi_clock_on_v1', 'gi_clock_cfg_v1'], bars: ['gi_bars_on_v1', 'gi_bars_cfg_v1'], hudfx: ['gi_hudfx_on_v1', 'gi_hudfx_cfg_v1'], layout: ['gi_layout_on_v1', 'gi_layout_pos_v1', 'gi_layout_custom_v1', 'gi_layout_hid_v1', 'gi_layout_cfg_v1', 'gi_layout_img_v1'], nicks: ['gi_nk_on_v1', 'gi_nk_cfg_v1'], itemfr: ['gi_if_on_v1', 'gi_if_cfg_v1'], bg: ['gi_bg_on_v1', 'gi_bg_cfg_v1'], dmg: ['gi_dmg_on_v1', 'gi_dmg_cfg_v1'], aura: ['gi_aura_on_v1', 'gi_aura_cfg_v1'], gt: ['gi_gt_on_v1', 'gi_gt_cfg_v1'], e2border: ['gi_e2b_on_v1', 'gi_e2b_cfg_v1'], grouphl: ['gi_gh_on_v1', 'gi_gh_cfg_v1'], mapbright: ['gi_mb_on_v1', 'gi_mb_cfg_v1'] };
   const SHARE_KEYS = {}; Object.keys(SHARE_MAP).forEach(id => SHARE_MAP[id].forEach(k => { SHARE_KEYS[k] = id; }));
   let SHARE_CFG = null;
   const shareCfg = () => { if (!SHARE_CFG) { try { SHARE_CFG = JSON.parse(window.localStorage.getItem(SHARE_KEY) || 'null') || {}; } catch (e) { SHARE_CFG = {}; } if (!SHARE_CFG.ids) SHARE_CFG.ids = {}; } return SHARE_CFG; };
@@ -7258,7 +7258,8 @@
     const pos = readLS('gi_layout_pos_v1', {});
     const custom = readLS('gi_layout_custom_v1', []);
     const hid = readLS('gi_layout_hid_v1', {});
-    let inspQs = null, edit = false, lay = null, raf = 0, listBox = null, selK = null, picking = false, insp = null, onKey = null;
+    const imgs = readLS('gi_layout_img_v1', {});
+    let onPaste = null, inspQs = null, edit = false, lay = null, raf = 0, listBox = null, selK = null, picking = false, insp = null, onKey = null;
     const st = document.createElement('style'); st.id = 'gi-layout-css'; document.head.append(st);
     const all = () => LAY_TARGETS.map(t => ({ k: t[0], name: t[1], sel: t[2] })).concat(custom.map(c => ({ k: c.k, name: c.name, sel: c.sel })));
     const savePos = () => { writeLS('gi_layout_pos_v1', pos); apply(); };
@@ -7268,7 +7269,16 @@
     function css() {
       if (!on()) return '';
       const o = ['html [data-gi-lv]{overflow:visible !important;clip-path:none !important;contain:none !important}'];
-      all().forEach(t => { if (hid[t.k]) o.push(`html ${t.sel}{display:none !important}`); });
+      // „self”: ukrywa tylko sam element (jego tło i ramkę), a zawartość zostaje; „all”: ukrywa całość razem z zawartością
+      all().forEach(t => { if (hid[t.k] === 'self') o.push(`html ${t.sel}{visibility:hidden !important}html ${t.sel} *{visibility:visible !important}`); });
+      all().forEach(t => { if (hid[t.k] && hid[t.k] !== 'self') o.push(`html ${t.sel}{display:none !important}`); });
+      // grafika wklejona w miejsce elementu
+      all().forEach(t => {
+        const im = imgs[t.k]; if (!im || !im.u) return; const u = String(im.u).replace(/["\\\n\r]/g, '');
+        const fit = im.fit || 'stretch', sz = fit === 'stretch' ? '100% 100%' : fit === 'tile' ? 'auto' : fit;
+        o.push(`html ${t.sel}{background-image:url("${u}") !important;background-color:transparent !important;background-repeat:${fit === 'tile' ? 'repeat' : 'no-repeat'} !important;background-size:${sz} !important;background-position:center !important;${im.hide ? 'color:transparent !important;' : ''}}`);
+        if (im.hide) o.push(`html ${t.sel} > *{visibility:hidden !important}`);
+      });
       all().forEach(t => { const p = pos[t.k]; if (isDef(p)) return; const g = gp(t.k); o.push(`html ${t.sel}{translate:${g[0]}px ${g[1]}px !important;${g[2] !== 100 || g[3] !== 100 ? `scale:${g[2] / 100} ${g[3] / 100} !important;` : ''}}`); });
       return o.join('\n');
     }
@@ -7288,12 +7298,14 @@
     function stopEdit() {
       edit = false; if (lay) lay.remove(); lay = null; cancelAnimationFrame(raf);
       if (onKey) { removeEventListener('keydown', onKey, true); onKey = null; }
+      if (onPaste) { removeEventListener('paste', onPaste, true); onPaste = null; }
       btn.textContent = '✏️ Włącz tryb edycji';
     }
     function startEdit() {
       if (!on()) return;
       if (lay) lay.remove(); cancelAnimationFrame(raf);
       if (onKey) removeEventListener('keydown', onKey, true);
+      if (onPaste) removeEventListener('paste', onPaste, true);
       edit = true; lay = document.createElement('div'); lay.id = 'gi-layout-ov';
       lay.style.cssText = 'position:fixed;inset:0;z-index:2147482000;pointer-events:none';
       document.body.append(lay); btn.textContent = '✅ Zakończ edycję';
@@ -7387,6 +7399,31 @@
       fill(); sel.addEventListener('mousedown', fill); sel.addEventListener('focus', fill);
       sel.addEventListener('change', () => { if (sel.value && presets[sel.value]) loadLayout(presets[sel.value], sel.value); sel.value = ''; });
       insp.append(qsb, sab, sel); inspQs = qsb;
+      const visSel = document.createElement('select'); visSel.title = 'Widoczność wybranego elementu'; visSel.style.cssText = 'background:#111;color:#fff;border:1px solid #556;border-radius:3px;padding:2px;max-width:170px';
+      [['', 'Widoczny'], ['all', 'Ukryj całość (z zawartością)'], ['self', 'Ukryj tylko ten element (zostaw zawartość)']].forEach(o => { const op = document.createElement('option'); op.value = o[0]; op.textContent = o[1]; visSel.append(op); });
+      visSel.addEventListener('change', () => { if (!selK) return; if (visSel.value) hid[selK] = visSel.value; else delete hid[selK]; writeLS('gi_layout_hid_v1', hid); renderList(); savePos(); });
+      const gbtn = document.createElement('button'); gbtn.textContent = '🖼 Grafika'; gbtn.title = 'Wstaw własną grafikę w miejsce wybranego elementu'; gbtn.style.cssText = 'cursor:pointer;padding:2px 8px';
+      const gpan = document.createElement('div'); gpan.style.cssText = 'flex-basis:100%;display:none;gap:6px;align-items:center;flex-wrap:wrap;border-top:1px solid #345;padding-top:5px';
+      gbtn.addEventListener('click', () => { gpan.style.display = gpan.style.display === 'none' ? 'flex' : 'none'; });
+      const need = () => { if (!selK) { alert('Najpierw kliknij element (żółtą ramkę), który ma dostać grafikę.'); return false; } return true; };
+      const fileIn = document.createElement('input'); fileIn.type = 'file'; fileIn.accept = 'image/*'; fileIn.style.display = 'none';
+      fileIn.addEventListener('change', () => { if (fileIn.files[0] && selK) blobToImg(fileIn.files[0], selK); fileIn.value = ''; });
+      const gb = (txt, title, fn) => { const x = document.createElement('button'); x.textContent = txt; x.title = title; x.style.cssText = 'cursor:pointer;padding:2px 7px'; x.addEventListener('click', fn); gpan.append(x); return x; };
+      gb('📁 Wybierz plik…', 'Wczytaj grafikę z dysku', () => { if (need()) fileIn.click(); });
+      gb('📋 Wklej ze schowka', 'Wklej grafikę skopiowaną do schowka (możesz też użyć Ctrl+V)', () => {
+        if (!need()) return; const k = selK;
+        try { navigator.clipboard.read().then(items => { const it = items.find(i => i.types.some(t => /^image\//.test(t))); if (!it) { alert('W schowku nie ma grafiki. Skopiuj obraz i spróbuj ponownie albo naciśnij Ctrl+V.'); return; } const ty = it.types.find(t => /^image\//.test(t)); it.getType(ty).then(b => blobToImg(b, k)); }, () => alert('Przeglądarka nie dała dostępu do schowka. Naciśnij Ctrl+V przy zaznaczonym elemencie.')); } catch (e) { alert('Naciśnij Ctrl+V przy zaznaczonym elemencie.'); }
+      });
+      gb('🔗 Z adresu URL…', 'Podaj adres grafiki (http/https)', () => { if (!need()) return; const u = (window.prompt('Adres grafiki (https://…):') || '').trim(); if (/^https?:\/\//i.test(u)) setImg(selK, u); else if (u) alert('Adres musi zaczynać się od http:// lub https://'); });
+      const rmImg = gb('🗑 Usuń grafikę', 'Przywróć oryginalny wygląd elementu', () => { if (selK && imgs[selK]) { delete imgs[selK]; commitImg(selK); } });
+      const fitSel = document.createElement('select'); fitSel.style.cssText = 'background:#111;color:#fff;border:1px solid #556;border-radius:3px;padding:2px';
+      [['stretch', 'Rozciągnij na cały element'], ['contain', 'Zmieść (zachowaj proporcje)'], ['cover', 'Wypełnij (przytnij)'], ['tile', 'Powtarzaj jak kafelki']].forEach(o => { const op = document.createElement('option'); op.value = o[0]; op.textContent = o[1]; fitSel.append(op); });
+      fitSel.addEventListener('change', () => { if (selK && imgs[selK]) { imgs[selK].fit = fitSel.value; commitImg(selK); } });
+      const hideC = document.createElement('input'); hideC.type = 'checkbox';
+      hideC.addEventListener('change', () => { if (selK && imgs[selK]) { imgs[selK].hide = hideC.checked; commitImg(selK); } });
+      const hl = document.createElement('label'); hl.append(hideC, ' ukryj oryginalną zawartość'); hl.style.cssText = 'font-size:11px';
+      gpan.append(fitSel, hl, fileIn);
+      insp.append(visSel, gbtn, gpan);
       const hintEl = document.createElement('span'); hintEl.textContent = 'Strzałki = 1 px (Shift 10) · Alt przy przeciąganiu = bez magnesu'; hintEl.style.cssText = 'color:#90a4ae;font-size:10px;flex-basis:100%';
       insp.append(hintEl); lay.append(insp);
       insp.addEventListener('pointerdown', e => e.stopPropagation());
@@ -7397,6 +7434,12 @@
         setP(selK, g[0] + (e.key === 'ArrowRight' ? s : e.key === 'ArrowLeft' ? -s : 0), g[1] + (e.key === 'ArrowDown' ? s : e.key === 'ArrowUp' ? -s : 0), g[2], g[3]); savePos();
       };
       addEventListener('keydown', onKey, true);
+      onPaste = e => {
+        if (!edit || !selK || picking) return; const tg = e.target; if (tg && (tg.tagName === 'INPUT' || tg.tagName === 'TEXTAREA' || tg.isContentEditable)) return;
+        const it = [...((e.clipboardData && e.clipboardData.items) || [])].find(x => x.kind === 'file' && /^image\//.test(x.type)); if (!it) return;
+        e.preventDefault(); e.stopPropagation(); blobToImg(it.getAsFile(), selK);
+      };
+      addEventListener('paste', onPaste, true);
       if (selK && boxes[selK]) select(selK);
       const tick = () => {
         if (!edit) return;
@@ -7413,10 +7456,41 @@
         if (selK) {
           const nm = all().find(t => t.k === selK); nameEl.textContent = nm ? nm.name : 'Kliknij element';
           const g = gp(selK); [0, 1, 2, 3].forEach(i => { if (document.activeElement !== inputs[i]) inputs[i].value = g[i]; });
+          if (document.activeElement !== visSel) visSel.value = hid[selK] === true ? 'all' : (hid[selK] || '');
+          const im = imgs[selK]; rmImg.disabled = fitSel.disabled = hideC.disabled = !im;
+          if (im) { if (document.activeElement !== fitSel) fitSel.value = im.fit || 'stretch'; hideC.checked = !!im.hide; }
         }
         raf = requestAnimationFrame(tick);
       };
       tick();
+    }
+    // grafika w miejscu elementu: zmniejszamy ją i zapisujemy jako data URL (albo zwykły adres http/https)
+    function commitImg(k) {
+      writeLS('gi_layout_img_v1', imgs);
+      const back = readLS('gi_layout_img_v1', {});
+      if (imgs[k] && !(back[k] && back[k].u === imgs[k].u)) { delete imgs[k]; writeLS('gi_layout_img_v1', imgs); apply(); alert('Ta grafika jest za duża, żeby ją zapisać w przeglądarce. Użyj mniejszej albo podaj jej adres (URL).'); return; }
+      apply();
+    }
+    function setImg(k, u, extra) { imgs[k] = Object.assign({ fit: 'stretch', hide: false }, imgs[k] || {}, { u }, extra || {}); commitImg(k); }
+    function blobToImg(blob, k) {
+      const fr = new FileReader();
+      fr.onload = () => {
+        const im = new Image();
+        im.onload = () => {
+          let sc = Math.min(1, 1400 / Math.max(im.width, im.height)), out = '';
+          const png = !/jpe?g/i.test(blob.type);
+          for (let i = 0; i < 4; i++) {
+            const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(im.width * sc)); c.height = Math.max(1, Math.round(im.height * sc));
+            c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+            out = png ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', 0.88);
+            if (out.length < 1000000) break; sc *= 0.7;
+          }
+          setImg(k, out);
+        };
+        im.onerror = () => alert('Nie udało się wczytać tej grafiki.');
+        im.src = String(fr.result);
+      };
+      fr.readAsDataURL(blob);
     }
     function removeT(t) {
       hid[t.k] = true; writeLS('gi_layout_hid_v1', hid);
@@ -7473,8 +7547,8 @@
     const add = el('button', { textContent: '➕ Dodaj dowolny element (kliknij go w grze)', style: 'padding:6px 10px;cursor:pointer;width:100%;margin-bottom:6px' });
     add.onclick = () => { if (!edit) startEdit(); pick(); };
     const reset = el('button', { textContent: '↺ Przywróć domyślny układ', style: 'padding:5px 10px;cursor:pointer;width:100%;margin-top:6px' });
-    reset.onclick = () => { Object.keys(pos).forEach(k => delete pos[k]); Object.keys(hid).forEach(k => delete hid[k]); writeLS('gi_layout_hid_v1', hid); renderList(); savePos(); if (edit) startEdit(); };
-    const hint = el('div', { style: 'color:#90a4ae;font-size:11px;margin-bottom:6px' }, 'Przeciągaj żółte ramki (przyciągają się do innych elementów). Niebieski róg rozciąga element w poziomie i pionie (Shift = proporcjonalnie), kółko myszy skaluje całość, czerwony ✖ ukrywa. Wybrany element ustawisz dokładnie w polach na dole ekranu lub strzałkami. „Dodaj” pozwala wskazać dowolny element (kółko = większy lub mniejszy, np. cały ekwipunek razem z siatką).');
+    reset.onclick = () => { if (Object.keys(imgs).length && !confirm('Przywrócić domyślny układ? Wklejone grafiki też zostaną usunięte (zapisz je wcześniej w presecie).')) return; Object.keys(imgs).forEach(k => delete imgs[k]); writeLS('gi_layout_img_v1', imgs); Object.keys(pos).forEach(k => delete pos[k]); Object.keys(hid).forEach(k => delete hid[k]); writeLS('gi_layout_hid_v1', hid); renderList(); savePos(); if (edit) startEdit(); };
+    const hint = el('div', { style: 'color:#90a4ae;font-size:11px;margin-bottom:6px' }, 'Przeciągaj żółte ramki (przyciągają się do innych elementów). Niebieski róg rozciąga element w poziomie i pionie (Shift = proporcjonalnie), kółko myszy skaluje całość, czerwony ✖ ukrywa całość, a w polu „Widoczność” na dole możesz ukryć tylko sam element (zawartość zostaje). Przycisk „🖼 Grafika” wstawia własną grafikę w miejsce elementu (plik, Ctrl+V lub adres). Wybrany element ustawisz dokładnie w polach na dole ekranu lub strzałkami. „Dodaj” pozwala wskazać dowolny element (kółko = większy lub mniejszy, np. cały ekwipunek razem z siatką).');
     listBox = el('div', { style: 'margin-top:6px' });
     function renderList() {
       listBox.textContent = '';
@@ -7484,7 +7558,7 @@
         hh.forEach(t => {
           const rs = el('button', { textContent: '↩ Przywróć', style: 'cursor:pointer;margin-left:6px' });
           rs.onclick = () => { delete hid[t[0]]; writeLS('gi_layout_hid_v1', hid); renderList(); savePos(); if (edit) startEdit(); };
-          listBox.append(el('div', { style: 'font-size:11px;margin:2px 0;display:flex;align-items:center;justify-content:space-between' }, el('span', {}, t[1]), rs));
+          listBox.append(el('div', { style: 'font-size:11px;margin:2px 0;display:flex;align-items:center;justify-content:space-between' }, el('span', {}, t[1] + (hid[t[0]] === 'self' ? ' (tylko element)' : '')), rs));
         });
       }
       if (!custom.length) return;
@@ -7499,12 +7573,13 @@
     // presety układu (wspólne dla wszystkich postaci)
     const presets = readLS('gi_layout_presets_v1', {});
     const presBox = el('div', { style: 'margin-top:8px;border-top:1px solid #345;padding-top:6px' });
-    const snapshot = () => JSON.parse(JSON.stringify({ pos, custom, hid }));
+    const snapshot = () => JSON.parse(JSON.stringify({ pos, custom, hid, imgs }));
     function loadLayout(d, name) {
       if (name !== undefined) { cfg.cur = name; writeLS('gi_layout_cfg_v1', cfg); }
       Object.keys(pos).forEach(k => delete pos[k]); Object.keys(hid).forEach(k => delete hid[k]); custom.length = 0;
+      Object.keys(imgs).forEach(k => delete imgs[k]); Object.assign(imgs, d.imgs || {});
       Object.assign(pos, d.pos || {}); Object.assign(hid, d.hid || {}); (d.custom || []).forEach(c => custom.push(c));
-      writeLS('gi_layout_custom_v1', custom); writeLS('gi_layout_hid_v1', hid); selK = null;
+      writeLS('gi_layout_custom_v1', custom); writeLS('gi_layout_hid_v1', hid); writeLS('gi_layout_img_v1', imgs); selK = null;
       renderList(); savePos(); if (edit) startEdit();
     }
     const savePres = () => writeLS('gi_layout_presets_v1', presets);
@@ -7540,7 +7615,7 @@
       const ex = el('button', { textContent: '📋 Kopiuj układ jako kod', style: 'cursor:pointer;margin-top:6px;margin-right:4px' });
       ex.onclick = () => { const t = JSON.stringify(snapshot()); try { navigator.clipboard.writeText(t).then(() => { ex.textContent = '✔ Skopiowano'; setTimeout(() => { ex.textContent = '📋 Kopiuj układ jako kod'; }, 1500); }, () => window.prompt('Skopiuj kod:', t)); } catch (e) { window.prompt('Skopiuj kod:', t); } };
       const im = el('button', { textContent: '📥 Wklej kod układu', style: 'cursor:pointer;margin-top:6px' });
-      im.onclick = () => { const t = window.prompt('Wklej kod układu:'); if (!t) return; try { const d = JSON.parse(t); if (!d || typeof d !== 'object' || (!d.pos && !d.custom && !d.hid)) throw new Error('x'); loadLayout(d); } catch (e) { alert('To nie wygląda na kod układu.'); } };
+      im.onclick = () => { const t = window.prompt('Wklej kod układu:'); if (!t) return; try { const d = JSON.parse(t); if (!d || typeof d !== 'object' || (!d.pos && !d.custom && !d.hid && !d.imgs)) throw new Error('x'); loadLayout(d); } catch (e) { alert('To nie wygląda na kod układu.'); } };
       presBox.append(el('div', {}, ex, im));
     }
     renderPres();
@@ -9131,7 +9206,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.208.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.209.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
