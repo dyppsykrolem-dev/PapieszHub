@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.189.6
+// @version      2.190.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -23,6 +23,15 @@
 
 (function () {
   'use strict';
+
+  // ===== Profiler wydajności (pomiar czasu, który zabierają nasze dodatki; włączany tylko na czas testu) =====
+  const PERF = { on: false, m: new Map(), long: 0, frames: 0, t0: 0 };
+  const perfAdd = (k, ms) => { let r = PERF.m.get(k); if (!r) { r = { ms: 0, n: 0, max: 0 }; PERF.m.set(k, r); } r.ms += ms; r.n++; if (ms > r.max) r.max = ms; };
+  const PERF_L = new WeakMap();
+  const perfLabel = (fn, pre) => { let l = PERF_L.get(fn); if (!l) { l = pre + ' ' + String(fn).replace(/\s+/g, ' ').slice(0, 80); PERF_L.set(fn, l); } return l; };
+  const perfWrap = (fn, pre) => { const f = function () { if (!PERF.on) return fn.apply(this, arguments); const t = performance.now(); try { return fn.apply(this, arguments); } finally { perfAdd(perfLabel(fn, pre), performance.now() - t); } }; return f; };
+  const __SI = window.setInterval.bind(window);
+  const setInterval = (fn, ms, ...a) => typeof fn === 'function' ? __SI(perfWrap(fn, 'timer ' + ms + 'ms ·'), ms, ...a) : __SI(fn, ms, ...a);
 
   // ===== Ustawienia per postać =====
   // Klucze „gi_…” są zapisywane osobno dla każdej postaci (sufiks @ID postaci). Dane wspólne (pamięci podręczne MargoWorld, czasy respawnów świata) zostają globalne.
@@ -60,7 +69,7 @@
   const log = (...a) => console.log('%c[Zmieniacz grafik]', 'color:#4fc3f7;font-weight:bold', ...a);
   const W = (typeof unsafeWindow !== 'undefined') ? unsafeWindow : window;
   // oryginalny requestAnimationFrame zapisany na starcie – nakładki dodatków rysują się niezależnie od limitu FPS z Margo Booster
-  const RAF0 = (W.requestAnimationFrame || window.requestAnimationFrame).bind(W), giRaf = cb => RAF0(cb);
+  const RAF0 = (W.requestAnimationFrame || window.requestAnimationFrame).bind(W), giRaf = cb => RAF0(perfWrap(cb, 'klatka ·'));
   const GI_ERRS = []; try { window.addEventListener('error', e => { GI_ERRS.push(String(e.message || '').slice(0, 160) + ' @' + String(e.filename || '').slice(-50) + ':' + (e.lineno || '')); if (GI_ERRS.length > 12) GI_ERRS.shift(); }, true); } catch (e) { /* */ }
   const DRW = { on: false, box: null };
   try {
@@ -89,7 +98,7 @@
     if (o.draw.__cbs) { o.draw.__cbs.set(key, cb); return true; }
     if (o.draw.__giDW) return false;
     const orig = o.draw, cbs = new Map([[key, cb]]);
-    const wr = function () { DRW.on = true; DRW.box = null; try { return orig.apply(this, arguments); } finally { DRW.on = false; const bx = DRW.box; if (bx) cbs.forEach(f => { try { f(bx); } catch (e) { /* */ } }); } };
+    const wr = function () { DRW.on = true; DRW.box = null; try { return orig.apply(this, arguments); } finally { DRW.on = false; const bx = DRW.box; if (bx) cbs.forEach((f, k) => { const t0 = PERF.on ? performance.now() : 0; try { f(bx); } catch (e) { /* */ } if (PERF.on) perfAdd('rysowanie postaci/potwora · ' + k, performance.now() - t0); }); } };
     wr.__giDW = true; wr.__cbs = cbs; try { o.draw = wr; return true; } catch (e) { return false; }
   }
   const HERO_SEEN = { b: null, t: 0, cbs: [] };
@@ -5418,7 +5427,7 @@
         return { img: b.img, sx: b.sx, sy: b.sy, sw: b.sw, sh: b.sh, fl: b.fl, x: Math.round(b.l) * sc, y: Math.round(b.t) * sc, w: Math.max(1, Math.round(b.w * sc)), h: Math.max(1, Math.round(b.h * sc)) };
       };
       ctx.clearRect(0, 0, wpx, hpx);
-      painters.forEach(fn => { try { fn(ctx, g, list); } catch (e) { /* */ } });
+      painters.forEach((fn, pid) => { const t0 = PERF.on ? performance.now() : 0; try { fn(ctx, g, list); } catch (e) { /* */ } if (PERF.on) perfAdd('nakładka · ' + pid, performance.now() - t0); });
     }
     let pend = false; const sched = () => { if (pend) return; pend = true; queueMicrotask(() => { pend = false; try { paint(); } catch (e) { /* */ } }); };
     HERO_SEEN.cbs.push(sched);
@@ -5560,6 +5569,22 @@
   // ===== Margo Booster: limit FPS gry, wyłączanie animacji interfejsu, licznik FPS =====
   const BO_ON_KEY = 'gi_bo_on_v1', BO_CFG_KEY = 'gi_bo_cfg_v1';
   let boEnabled = (() => { try { return lsGet(BO_ON_KEY) === '1'; } catch (e) { return false; } })();
+  function perfPanel() {
+    const out = el('div', { style: 'font-size:11px;line-height:1.35;margin-top:4px' }), box = isolate(el('textarea', { readOnly: true, rows: 6, style: 'width:100%;box-sizing:border-box;font-size:10px;display:none;margin-top:4px' }));
+    const btn = el('button', { textContent: '⏱ Zmierz, co zwalnia grę (10 s)', style: 'margin-top:8px;display:block', onclick: () => {
+      if (PERF.on) return; PERF.m.clear(); PERF.long = 0; PERF.frames = 0; PERF.on = true; PERF.t0 = performance.now(); btn.disabled = true; out.textContent = 'Mierzę… porusz się po mapie i najeżdżaj na potwory/przedmioty (10 s).';
+      let po = null; try { po = new PerformanceObserver(l => { PERF.long += l.getEntries().length; }); po.observe({ entryTypes: ['longtask'] }); } catch (e) { /* */ }
+      const fr = () => { PERF.frames++; if (PERF.on) RAF0(fr); }; RAF0(fr);
+      setTimeout(() => {
+        PERF.on = false; btn.disabled = false; try { po && po.disconnect(); } catch (e) { /* */ }
+        const sec = (performance.now() - PERF.t0) / 1000, rows = [...PERF.m.entries()].map(([k, v]) => ({ k, perSec: v.ms / sec, n: v.n / sec, max: v.max })).sort((a, b) => b.perSec - a.perSec), tot = rows.reduce((a, r) => a + r.perSec, 0);
+        const fps = PERF.frames / sec, lines = ['FPS gry: ' + fps.toFixed(0) + ' · długie zadania (>50 ms): ' + PERF.long + ' · nasze dodatki łącznie: ' + tot.toFixed(1) + ' ms/s (' + (tot / 10).toFixed(1) + '% czasu)', ...rows.slice(0, 14).map(r => r.perSec.toFixed(2) + ' ms/s · ' + r.n.toFixed(0) + '/s · max ' + r.max.toFixed(1) + ' ms · ' + r.k)];
+        out.replaceChildren(el('div', { style: 'color:#ffd54f' }, lines[0]), ...rows.slice(0, 8).map(r => el('div', { style: 'display:flex;gap:6px;color:' + (r.perSec > 8 ? '#ff8a80' : r.perSec > 3 ? '#ffd54f' : '#a5d6a7') }, el('b', { style: 'flex:none;width:62px' }, r.perSec.toFixed(1) + ' ms/s'), el('span', { style: 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, r.k))));
+        box.value = lines.join('\n'); box.style.display = 'block';
+      }, 10000);
+    } });
+    return el('div', {}, btn, out, box);
+  }
   function buildBoosterView() {
     const cfg = Object.assign({ fps: 0, noAnim: false, meter: true, hidden: 1 }, readLS(BO_CFG_KEY, {}));
     const save = () => writeLS(BO_CFG_KEY, cfg);
@@ -5599,7 +5624,7 @@
       return el('div', { style: 'padding:6px;font-size:12px' }, el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Odciąża procesor i kartę graficzną: ogranicza liczbę klatek rysowanych przez grę i opcjonalnie wyłącza animacje interfejsu. Przydatne przy lagach i na słabszym sprzęcie. Nasze nakładki rysują się niezależnie.'),
         status, el('div', { style: 'font-weight:bold;margin-top:6px' }, 'Profile'), profBtns,
         uiSel(cfg, 'fps', 'Limit FPS gry', [['0', 'bez limitu'], ['60', '60'], ['45', '45'], ['30', '30'], ['20', '20']], save, () => { cfg.fps = Number(cfg.fps); save(); }),
-        uiChk(cfg, 'noAnim', 'Wyłącz animacje i przejścia interfejsu gry', save, applyCss), uiChk(cfg, 'meter', 'Pokaż licznik FPS w rogu ekranu', save));
+        uiChk(cfg, 'noAnim', 'Wyłącz animacje i przejścia interfejsu gry', save, applyCss), uiChk(cfg, 'meter', 'Pokaż licznik FPS w rogu ekranu', save), perfPanel());
     }
     root.settingsBox = build();
     sync();
@@ -7976,7 +8001,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.189.6' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.190.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
