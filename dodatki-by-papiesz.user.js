@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.201.0
+// @version      2.201.1
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -2203,6 +2203,7 @@
       : el('div', { className: 'gi-fhead', title: 'Przeciągnij, aby przesunąć okno. Dwuklik = pozycja i rozmiar domyślne.' },
           el('span', { textContent: opts.title, style: 'flex:1;font-weight:bold;color:#81d4fa;white-space:nowrap' }), minBtn, closeBtn);
     const box = el('div', { id: opts.id, className: 'gi-float' + (opts.mini ? ' gi-mini' : '') }, head, el('div', { className: 'gi-fbody' }, opts.content));
+    if (opts.center) box.classList.add('gi-setwin');
     if (opts.autoSize) box.classList.add('gi-fitwin');
     if (st.w || !opts.autoSize) box.style.width = (st.w || W0) + 'px';
     if (st.h && !opts.autoSize) box.style.height = st.h + 'px';
@@ -7637,7 +7638,7 @@
       html.gi-fantasy .gi-mitem:hover{border-color:#d8c36a !important}
       html.gi-fantasy .gi-mgear{background:linear-gradient(#2a5a30,#16381d) !important;border-color:#9a8236 !important}
       html.gi-fantasy .gi-dsep{background:linear-gradient(#0000,#c9b25a,#0000)}
-      #gi-ask{position:fixed;top:70px;left:50%;transform:translateX(-50%);z-index:var(--gi-za,99997);display:flex;flex-direction:column;gap:8px;align-items:center;cursor:move;touch-action:none}
+      #gi-ask{position:fixed;top:70px;left:50%;transform:translateX(-50%);z-index:var(--gi-za,2147482990);display:flex;flex-direction:column;gap:8px;align-items:center;cursor:move;touch-action:none}
       .gi-askc{min-width:260px;max-width:420px;text-align:center;background:#0a1820;border:2px solid #4fc3f7;border-radius:8px;padding:10px 16px;color:#e6f4fb;font:13px/1.4 Arial,sans-serif;box-shadow:0 6px 22px rgba(0,0,0,.85)}
       .gi-askt{font-weight:bold;font-size:15px;color:#ffd54f}
       .gi-asks{margin:2px 0 8px}
@@ -7653,7 +7654,7 @@
 
   function build() {
     document.head.append(el('style', { textContent: `
-      #gi-btn{position:fixed;left:8px;bottom:8px;z-index:99999;width:32px;height:32px;border-radius:50%;
+      #gi-btn{position:fixed;left:8px;bottom:8px;z-index:2147483002;width:32px;height:32px;border-radius:50%;
         background:#fff8dc url("${LOGO}") center/cover no-repeat;border:2px solid #d9b13a;box-shadow:0 0 6px rgba(0,0,0,.7);cursor:pointer;user-select:none}
       .gi-rl{width:max-content;display:grid;grid-auto-flow:column;grid-template-rows:repeat(var(--rows,1),auto);gap:6px;padding:6px;justify-content:start;align-items:stretch}
       .gi-rl.gi-v{grid-auto-flow:row;grid-template-rows:none;grid-template-columns:repeat(var(--rows,1),auto)}
@@ -7677,6 +7678,7 @@
       .gi-dslot{width:34px;height:34px;flex:none;box-sizing:border-box;border:1px solid #333;border-radius:4px;background:#050505;display:flex;align-items:center;justify-content:center;color:#607d8b;overflow:hidden}
       .gi-dsep{width:2px;align-self:stretch;background:linear-gradient(#0000,#8c6d1f,#0000)}
       .gi-float,#gi-panel{box-sizing:border-box}
+      .gi-float.gi-setwin{z-index:var(--gi-z,2147483000)}
       .gi-float{position:fixed;z-index:var(--gi-z,99998);width:380px;min-width:260px;max-width:98vw;max-height:92vh;resize:both;overflow:auto;display:none;
         background:rgba(10,24,32,.97);color:#e6f4fb;border:2px solid #4fc3f7;border-radius:6px;padding:8px;font:12px/1.5 Arial,sans-serif}
       .gi-float.gi-autoh{height:auto !important;resize:horizontal}
@@ -7761,7 +7763,7 @@
       .gi-rform{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:4px}
       .gi-rset{margin-top:6px;padding-top:6px;border-top:1px solid #333;font-size:11px}
       #gi-panel .gi-rset{grid-column:1/-1}
-      #gi-panel{position:fixed;left:8px;bottom:48px;z-index:var(--gi-zp,99999);width:460px;min-width:260px;min-height:140px;max-width:98vw;max-height:92vh;resize:both;overflow:auto;display:none;
+      #gi-panel{position:fixed;left:8px;bottom:48px;z-index:var(--gi-zp,2147483001);width:460px;min-width:260px;min-height:140px;max-width:98vw;max-height:92vh;resize:both;overflow:auto;display:none;
         background:rgba(10,24,32,.97);color:#e6f4fb;border:2px solid #4fc3f7;border-radius:6px;padding:8px;font:12px/1.5 Arial,sans-serif}
       #gi-panel h4{margin:6px 0 4px;color:#81d4fa;font-size:13px;border-bottom:1px solid #2b6c8a}
       #gi-head{position:sticky;top:-8px;z-index:5;display:flex;align-items:center;gap:6px;margin:-8px -8px 6px;padding:6px 8px;
@@ -8453,7 +8455,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.201.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.201.1' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
