@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.190.1
+// @version      2.190.2
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -5585,6 +5585,27 @@
     } });
     return el('div', {}, btn, out, box);
   }
+  function fpsTestPanel(getCfg, isOn) {
+    const out = el('div', { style: 'font-size:11px;line-height:1.4;margin-top:4px;white-space:pre-wrap' });
+    const btn = el('button', { textContent: '📏 Test klatek: przeglądarka vs gra (3 s)', style: 'margin-top:8px;display:block', onclick: () => {
+      const hero = safe(() => W.Engine.hero, null); if (btn.disabled) return; btn.disabled = true; out.textContent = 'Mierzę 3 s…';
+      let nb = 0, ng = 0, run = true; const orig = hero && hero.draw, wrapped = typeof orig === 'function' ? function () { ng++; return orig.apply(this, arguments); } : null;
+      if (wrapped) { try { hero.draw = wrapped; } catch (e) { /* */ } }
+      const t0 = performance.now(), fr = () => { nb++; if (run) RAF0(fr); }; RAF0(fr);
+      setTimeout(() => {
+        run = false; const sec = (performance.now() - t0) / 1000; try { if (wrapped && hero.draw === wrapped) hero.draw = orig; } catch (e) { /* */ }
+        btn.disabled = false; const br = nb / sec, gm = ng / sec, c = getCfg(), lim = isOn() && Number(c.fps) > 0 ? Number(c.fps) : 0;
+        let v;
+        if (!wrapped) v = 'Nie udało się zmierzyć rysowania gry (brak Engine.hero.draw).';
+        else if (lim && gm < br * 0.85) v = 'Margo Booster ma włączony limit ' + lim + ' FPS – to on ogranicza grę. Ustaw „Limit FPS gry: bez limitu” i profil „Jakość”, i powtórz test.';
+        else if (br < 100) v = 'Przeglądarka daje tylko ~' + br.toFixed(0) + ' klatek/s, więc ogranicza ją system lub przeglądarka, a nie gra. Sprawdź: ustawienia Windows → Ekran → Zaawansowane → częstotliwość odświeżania 144 Hz; tryb oszczędzania energii/baterii wyłączony; w Chrome włączona akceleracja sprzętowa.';
+        else if (gm < br * 0.7) v = 'Przeglądarka potrafi ~' + br.toFixed(0) + ' klatek/s, a gra rysuje ~' + gm.toFixed(0) + '. Gra ma własny limit lub nie nadąża – tego dodatek nie obejdzie bezpiecznie.';
+        else v = 'Gra rysuje tyle klatek, ile daje przeglądarka – nic jej nie ogranicza.';
+        out.textContent = 'Przeglądarka (odświeżanie): ~' + br.toFixed(0) + ' kl./s\nGra (rysowanie postaci): ~' + gm.toFixed(0) + ' kl./s\n' + v;
+      }, 3000);
+    } });
+    return el('div', {}, btn, out);
+  }
   function buildBoosterView() {
     const cfg = Object.assign({ fps: 0, noAnim: false, meter: true, hidden: 1 }, readLS(BO_CFG_KEY, {}));
     const save = () => writeLS(BO_CFG_KEY, cfg);
@@ -5624,7 +5645,7 @@
       return el('div', { style: 'padding:6px;font-size:12px' }, el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Odciąża procesor i kartę graficzną: ogranicza liczbę klatek rysowanych przez grę i opcjonalnie wyłącza animacje interfejsu. Przydatne przy lagach i na słabszym sprzęcie. Nasze nakładki rysują się niezależnie.'),
         status, el('div', { style: 'font-weight:bold;margin-top:6px' }, 'Profile'), profBtns,
         uiSel(cfg, 'fps', 'Limit FPS gry', [['0', 'bez limitu'], ['60', '60'], ['45', '45'], ['30', '30'], ['20', '20']], save, () => { cfg.fps = Number(cfg.fps); save(); }),
-        uiChk(cfg, 'noAnim', 'Wyłącz animacje i przejścia interfejsu gry', save, applyCss), uiChk(cfg, 'meter', 'Pokaż licznik FPS w rogu ekranu', save), perfPanel());
+        uiChk(cfg, 'noAnim', 'Wyłącz animacje i przejścia interfejsu gry', save, applyCss), uiChk(cfg, 'meter', 'Pokaż licznik FPS w rogu ekranu', save), fpsTestPanel(() => cfg, () => boEnabled), perfPanel());
     }
     root.settingsBox = build();
     sync();
@@ -8016,7 +8037,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.190.1' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.190.2' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
