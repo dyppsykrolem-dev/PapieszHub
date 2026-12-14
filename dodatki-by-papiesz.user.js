@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.202.3
+// @version      2.203.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -40,7 +40,7 @@
   const GI_GPFX = ['gi_drops_v2_', 'gi_ks_v1_', 'gi_kc_s_v1_'];
   // Wspólne ustawienia wizualne: dla wybranych dodatków klucze zapisują się bez sufiksu postaci (te same na wszystkich postaciach).
   const SHARE_KEY = 'gi_share_v1'; GI_GLOBAL.add(SHARE_KEY); GI_GLOBAL.add('gi_prof_v1');
-  const SHARE_MAP = { flame: ['gi_flame_on_v1', 'gi_flame_cfg_v1'], haura: ['gi_haura_on_v1', 'gi_haura_cfg_v1'], legend: ['gi_lg_on_v1', 'gi_lg_cfg_v1'], gamefont: ['gi_gf_on_v1', 'gi_gf_cfg_v1'], cursor: ['gi_cursor_on_v1', 'gi_cursor_cfg_v1'], mapfx: ['gi_mapfx_on_v1', 'gi_mapfx_cfg_v1'], clock: ['gi_clock_on_v1', 'gi_clock_cfg_v1'], bars: ['gi_bars_on_v1', 'gi_bars_cfg_v1'], nicks: ['gi_nk_on_v1', 'gi_nk_cfg_v1'], itemfr: ['gi_if_on_v1', 'gi_if_cfg_v1'], bg: ['gi_bg_on_v1', 'gi_bg_cfg_v1'], dmg: ['gi_dmg_on_v1', 'gi_dmg_cfg_v1'], aura: ['gi_aura_on_v1', 'gi_aura_cfg_v1'], gt: ['gi_gt_on_v1', 'gi_gt_cfg_v1'], e2border: ['gi_e2b_on_v1', 'gi_e2b_cfg_v1'], grouphl: ['gi_gh_on_v1', 'gi_gh_cfg_v1'], mapbright: ['gi_mb_on_v1', 'gi_mb_cfg_v1'] };
+  const SHARE_MAP = { flame: ['gi_flame_on_v1', 'gi_flame_cfg_v1'], haura: ['gi_haura_on_v1', 'gi_haura_cfg_v1'], legend: ['gi_lg_on_v1', 'gi_lg_cfg_v1'], gamefont: ['gi_gf_on_v1', 'gi_gf_cfg_v1'], cursor: ['gi_cursor_on_v1', 'gi_cursor_cfg_v1'], mapfx: ['gi_mapfx_on_v1', 'gi_mapfx_cfg_v1'], clock: ['gi_clock_on_v1', 'gi_clock_cfg_v1'], bars: ['gi_bars_on_v1', 'gi_bars_cfg_v1'], hudfx: ['gi_hudfx_on_v1', 'gi_hudfx_cfg_v1'], nicks: ['gi_nk_on_v1', 'gi_nk_cfg_v1'], itemfr: ['gi_if_on_v1', 'gi_if_cfg_v1'], bg: ['gi_bg_on_v1', 'gi_bg_cfg_v1'], dmg: ['gi_dmg_on_v1', 'gi_dmg_cfg_v1'], aura: ['gi_aura_on_v1', 'gi_aura_cfg_v1'], gt: ['gi_gt_on_v1', 'gi_gt_cfg_v1'], e2border: ['gi_e2b_on_v1', 'gi_e2b_cfg_v1'], grouphl: ['gi_gh_on_v1', 'gi_gh_cfg_v1'], mapbright: ['gi_mb_on_v1', 'gi_mb_cfg_v1'] };
   const SHARE_KEYS = {}; Object.keys(SHARE_MAP).forEach(id => SHARE_MAP[id].forEach(k => { SHARE_KEYS[k] = id; }));
   let SHARE_CFG = null;
   const shareCfg = () => { if (!SHARE_CFG) { try { SHARE_CFG = JSON.parse(window.localStorage.getItem(SHARE_KEY) || 'null') || {}; } catch (e) { SHARE_CFG = {}; } if (!SHARE_CFG.ids) SHARE_CFG.ids = {}; } return SHARE_CFG; };
@@ -7324,6 +7324,69 @@
     return root;
   }
 
+  // ===== Wygląd HUD i walki (CSS na prawdziwych elementach gry) =====
+  function buildHudFxView(on) {
+    const cfg = Object.assign({
+      pScale: 100, pGfx: 100, gHue: 0, gScale: 100, hideLag: false,
+      hpSize: 0, hpHide: false, expSize: 0, ttlHide: false, expCol: '',
+      hudOp: 100, hudHide: false, barBg: 100, slotOp: 100,
+      bScale: 100, logSize: 0, logDim: 0, bBorder: 100, bBright: 100,
+      tScale: 100, tCompact: false, tCur: true, tgt: 'pulse', dis: true,
+      sides: false, hpH: 0, hideWatch: false, hideNight: false, tgtCol: '#ffd54f'
+    }, readLS('gi_hudfx_cfg_v1', {}));
+    const save = () => { writeLS('gi_hudfx_cfg_v1', cfg); apply(); };
+    const st = document.createElement('style'); st.id = 'gi-hudfx-css'; document.head.append(st);
+    function css() {
+      if (!on()) return '';
+      const o = [], n = v => Number(v) || 0;
+      const P = 'html .bottom-panel-of-bottom-positioner', GL = 'html .hp-indicator-wrapper';
+      if (n(cfg.pScale) !== 100) o.push(`${P}{transform:scale(${cfg.pScale / 100}) !important;transform-origin:50% 100% !important}`);
+      if (n(cfg.pGfx) !== 100) o.push(`html .bottom-panel-graphic{opacity:${cfg.pGfx / 100} !important}`);
+      if (n(cfg.gHue)) o.push(`html .hp-indicator .blood{filter:hue-rotate(${cfg.gHue}deg) saturate(1.15) !important}`);
+      if (n(cfg.gScale) !== 100) o.push(`${GL}{transform:scale(${cfg.gScale / 100}) !important;transform-origin:50% 100% !important}`);
+      if (cfg.hideLag) o.push('html .lagmeter{display:none !important}');
+      if (n(cfg.hpSize)) o.push(`html .hp-indicator .hpp .value{font-size:${cfg.hpSize}px !important}`);
+      if (cfg.hpHide) o.push('html .hp-indicator .hpp .value{visibility:hidden !important}');
+      if (n(cfg.expSize) || cfg.expCol) o.push(`html .pointer-exp,html .pointer-ttl{${cfg.expSize ? `font-size:${cfg.expSize}px !important;` : ''}${cfg.expCol ? `color:${cfg.expCol} !important;` : ''}}`);
+      if (cfg.ttlHide) o.push('html .pointer-ttl,html .pointer-ttl-graphic{visibility:hidden !important}');
+      if (n(cfg.hudOp) !== 100) o.push(`html .hud-container{opacity:${cfg.hudOp / 100} !important}`);
+      if (cfg.hudHide) o.push('html .hud-container{visibility:hidden !important}');
+      if (n(cfg.barBg) !== 100) o.push(`html .bottom.positioner>.bg{opacity:${cfg.barBg / 100} !important}`);
+      if (n(cfg.slotOp) !== 100) o.push(`html .bottom-panel-of-bottom-positioner .usable-slot{opacity:${cfg.slotOp / 100} !important}`);
+      const BC = 'html .battle-controller';
+      if (n(cfg.bScale) !== 100) o.push(`${BC}{transform:scale(${cfg.bScale / 100}) !important;transform-origin:50% 100% !important}`);
+      if (n(cfg.logSize)) o.push(`${BC} .battle-msg{font-size:${cfg.logSize}px !important;line-height:1.25 !important}`);
+      if (n(cfg.logDim)) o.push(`${BC} .battle-content .scroll-pane{background:rgba(0,0,0,${cfg.logDim / 100}) !important;border-radius:4px}`);
+      if (n(cfg.bBorder) !== 100) o.push(`${BC} .battle-border,${BC} .bottom-graphic{opacity:${cfg.bBorder / 100} !important}`);
+      if (n(cfg.bBright) !== 100) o.push(`html .battle-background{filter:brightness(${cfg.bBright / 100}) !important}`);
+      if (n(cfg.tScale) !== 100) o.push(`html .turn-prediction{transform:scale(${cfg.tScale / 100}) !important;transform-origin:100% 0 !important}`);
+      if (cfg.tCompact) o.push('html .turn-prediction__av{display:none !important}');
+      if (cfg.tCur) o.push('@keyframes gi-hf-cur{from{box-shadow:0 0 0 1px #ffd54f,0 0 4px #ffd54f66}to{box-shadow:0 0 0 2px #ffd54f,0 0 12px #ffd54f}}html .turn-prediction__item:first-child{animation:gi-hf-cur .8s ease-in-out infinite alternate;border-radius:4px}');
+      if (cfg.sides) o.push('html .battle-area .one-warrior--npc{filter:drop-shadow(0 0 3px #ff3b3b) !important}html .battle-area .one-warrior:not(.one-warrior--npc){filter:drop-shadow(0 0 3px #3bff6a) !important}');
+      const tc = String(cfg.tgtCol || '#ffd54f').replace(/[^#0-9a-fA-F]/g, '');
+      if (cfg.tgt === 'glow') o.push(`html .battle-area .one-warrior.selected{filter:drop-shadow(0 0 4px ${tc}) drop-shadow(0 0 10px ${tc}) !important}`);
+      else if (cfg.tgt === 'pulse') o.push(`@keyframes gi-hf-sel{from{filter:drop-shadow(0 0 2px ${tc}) drop-shadow(0 0 4px ${tc})}to{filter:drop-shadow(0 0 6px ${tc}) drop-shadow(0 0 14px ${tc})}}html .battle-area .one-warrior.selected{animation:gi-hf-sel .7s ease-in-out infinite alternate !important}`);
+      if (n(cfg.hpH)) o.push(`html .battle-area .stat-bar{height:${cfg.hpH}px !important}`);
+      if (cfg.dis) o.push('html .battle-skill.disabled{opacity:.3 !important;filter:grayscale(1) !important}');
+      if (cfg.hideWatch) o.push('html .battle-watch{display:none !important}');
+      if (cfg.hideNight) o.push('html .battle-night2-layer{display:none !important}');
+      return o.join('\n');
+    }
+    function apply() { st.textContent = css(); }
+    const root = el('div');
+    const D = t => el('div', { style: 'color:#90a4ae;font-size:11px;margin-bottom:4px' }, t);
+    root.settingsBox = setTabs([
+      ['Dolny pasek', [D('Zmienia wygląd dolnego paska z globem życia. Tylko kosmetyka.'), uiRng(cfg, 'pScale', 'Wielkość całego paska', 60, 140, 5, save, null, '%'), uiRng(cfg, 'pGfx', 'Widoczność tła paska', 0, 100, 5, save, null, '%'), uiRng(cfg, 'gHue', 'Kolor globu (obrót barwy)', 0, 360, 10, save, null, '°'), uiRng(cfg, 'gScale', 'Wielkość globu', 60, 160, 5, save, null, '%'), uiChk(cfg, 'hideLag', 'Ukryj wskaźnik laga', save)]],
+      ['Napisy HUD', [D('Napisy na dolnym pasku: procent życia, exp i czas do poziomu.'), uiRng(cfg, 'hpSize', 'Rozmiar % życia na globie (0 = z gry)', 0, 40, 1, save, null, ' px'), uiChk(cfg, 'hpHide', 'Ukryj % życia na globie', save), uiRng(cfg, 'expSize', 'Rozmiar napisu expa (0 = z gry)', 0, 24, 1, save, null, ' px'), uiCol(cfg, 'expCol', 'Kolor napisów expa', save), uiChk(cfg, 'ttlHide', 'Ukryj czas do poziomu', save)]],
+      ['Góra i boki', [D('Złoto, belka z przyciskami i sloty skrótów.'), uiRng(cfg, 'hudOp', 'Widoczność okienka złota', 0, 100, 5, save, null, '%'), uiChk(cfg, 'hudHide', 'Ukryj okienko złota', save), uiRng(cfg, 'barBg', 'Widoczność belki z przyciskami', 0, 100, 5, save, null, '%'), uiRng(cfg, 'slotOp', 'Widoczność slotów skrótów', 20, 100, 5, save, null, '%')]],
+      ['Walka: okno', [D('Dolny panel walki: umiejętności, dziennik i przyciski.'), uiRng(cfg, 'bScale', 'Wielkość panelu walki', 60, 140, 5, save, null, '%'), uiRng(cfg, 'logSize', 'Rozmiar tekstu dziennika (0 = z gry)', 0, 22, 1, save, null, ' px'), uiRng(cfg, 'logDim', 'Ciemne tło dziennika', 0, 90, 5, save, null, '%'), uiRng(cfg, 'bBorder', 'Widoczność ramki panelu', 0, 100, 5, save, null, '%'), uiRng(cfg, 'bBright', 'Jasność tła areny', 30, 130, 5, save, null, '%')]],
+      ['Walka: tury', [D('Kolejka tur po prawej oraz umiejętności.'), uiRng(cfg, 'tScale', 'Wielkość kolejki tur', 60, 160, 5, save, null, '%'), uiChk(cfg, 'tCompact', 'Kompaktowa kolejka (bez awatarów)', save), uiChk(cfg, 'tCur', 'Pulsująca ramka na aktualnej turze', save), uiChk(cfg, 'dis', 'Wyraźnie wygaszone niedostępne umiejętności', save)]],
+      ['Walka: cele', [D('Postacie i potwory na arenie.'), uiSel(cfg, 'tgt', 'Zaznaczony cel', [['none', 'bez zmian'], ['glow', 'poświata'], ['pulse', 'pulsująca poświata']], save), uiCol(cfg, 'tgtCol', 'Kolor poświaty celu', save), uiChk(cfg, 'sides', 'Zielona poświata sojuszników, czerwona wrogów', save), uiRng(cfg, 'hpH', 'Grubość pasków życia (0 = z gry)', 0, 14, 1, save, null, ' px'), uiChk(cfg, 'hideWatch', 'Ukryj datę i godzinę w walce', save), uiChk(cfg, 'hideNight', 'Wyłącz nocną nakładkę w walce', save)]]
+    ]);
+    root.apply = apply; apply();
+    return root;
+  }
+
   // ===== Paski zdrowia i many =====
   function buildBarsView(on) {
     const cfg = Object.assign({ style: 'bar', w: 220, h: 18, hpCol: '#e53935', mpCol: '#2196f3', mpSrc: 'mana', showMp: true, text: 'both', trail: true, warn: true, warnPct: 30, vig: false, lock: false, x: null, y: null }, readLS('gi_bars_cfg_v1', {}));
@@ -7352,7 +7415,11 @@
     function vals() {
       const hd = safe(() => W.Engine.hero.d, null); if (!hd) return null;
       const ws = hd.warrior_stats || hd.stats || {}, mana = cfg.mpSrc === 'energy';
-      return { hp: [num(hd.hp, ws.hp), num(hd.maxhp, ws.maxhp)], mp: mana ? [num(hd.energy, ws.energy), num(hd.maxenergy, ws.maxenergy)] : [num(hd.mana, ws.mana), num(hd.maxmana, ws.maxmana)] };
+      // mana i energia istnieją tylko w walce – gra pokazuje je w .battle-bar (wartość w .values, wypełnienie w .inner)
+      let mp = [null, null];
+      const bar = document.querySelector('.battle-bar.' + (cfg.mpSrc === 'energy' ? 'energy' : 'mana'));
+      if (bar) { const t = num(String((bar.querySelector('.values') || {}).textContent || '').replace(/\s/g, '')), inn = bar.querySelector('.inner'), ov = bar.querySelector('.bar-overflow'); let pc = null; if (inn && ov) { const a = inn.getBoundingClientRect().width, b = ov.getBoundingClientRect().width; if (b > 0) pc = Math.min(1, a / b); } if (t != null) mp = [t, pc && pc > 0.02 ? Math.round(t / pc) : t]; }
+      return { hp: [num(hd.hp, ws.hp), num(hd.maxhp, ws.maxhp)], mp };
     }
     const fmt = n => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
     function apply() {
@@ -7386,7 +7453,7 @@
     const root = el('div');
     root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' }, el('div', { style: 'color:#90a4ae;font-size:11px;margin-bottom:4px' }, 'Własne, ładniejsze paski życia i many w dowolnym miejscu ekranu (przeciągnij myszą). Czysto wizualne: odczytują te same wartości, które pokazuje gra.'),
       uiSel(cfg, 'style', 'Wygląd', [['bar', 'pasek'], ['seg', 'pasek segmentowany'], ['slim', 'cienki pasek'], ['orb', 'kule']], save), uiRng(cfg, 'w', 'Szerokość', 100, 420, 10, save, null, ' px'), uiRng(cfg, 'h', 'Wysokość', 10, 40, 1, save, null, ' px'),
-      uiCol(cfg, 'hpCol', 'Kolor życia', save), uiChk(cfg, 'showMp', 'Pokaż drugi pasek (mana / energia)', save), uiSel(cfg, 'mpSrc', 'Drugi pasek pokazuje', [['mana', 'manę'], ['energy', 'energię']], save), uiCol(cfg, 'mpCol', 'Kolor many / energii', save),
+      uiCol(cfg, 'hpCol', 'Kolor życia', save), uiChk(cfg, 'showMp', 'Pokaż drugi pasek (mana / energia – tylko w walce)', save), uiSel(cfg, 'mpSrc', 'Drugi pasek pokazuje', [['mana', 'manę'], ['energy', 'energię']], save), uiCol(cfg, 'mpCol', 'Kolor many / energii', save),
       uiSel(cfg, 'text', 'Napis', [['both', 'wartość i procent'], ['val', 'wartość / maksimum'], ['pct', 'sam procent'], ['none', 'brak']], save),
       uiChk(cfg, 'trail', 'Biały „ślad” po utracie życia', save), uiChk(cfg, 'warn', 'Pulsowanie przy niskim życiu', save), uiRng(cfg, 'warnPct', 'Próg niskiego życia', 10, 60, 5, save, null, '%'), uiChk(cfg, 'vig', 'Czerwone ściemnienie brzegów ekranu przy niskim życiu', save),
       uiChk(cfg, 'lock', 'Zablokuj pozycję', save), el('button', { textContent: 'Przywróć pozycję', style: 'margin-top:6px', onclick: () => { cfg.x = null; save(); } }),
@@ -8176,6 +8243,7 @@
       simple('mapfx', '🌀', 'Przejścia między mapami', 'Krótka animacja (ściemnienie, irys, zasłona, rozmycie) i nazwa mapy po wejściu na nową mapę.', buildMapFxView),
       simple('clock', '🕒', 'Zegar', 'Mały, przesuwalny zegar z twoją godziną: sekundy, data, kolor, czcionka i przezroczystość tła.', buildClockView),
       simple('look', '🎭', 'Profile wyglądu', 'Zapisuje cały wygląd dodatków wizualnych jako profil i przełącza je jednym kliknięciem. Profile można eksportować i importować jako kod.', buildProfilesView),
+      simple('hudfx', '🎛️', 'Wygląd HUD i walki', 'Zmienia wygląd dolnego paska (glob życia, exp, sloty) i panelu walki (dziennik, kolejka tur, umiejętności, zaznaczony cel). Rozmiary, kolory, przezroczystość i podświetlenia. Tylko kosmetyka.', buildHudFxView),
       simple('bars', '❤️', 'Paski życia i many', 'Własne paski życia i many: pasek, segmenty, cienki pasek lub kule. Biały ślad po utracie życia, pulsowanie i czerwone brzegi ekranu przy niskim życiu.', buildBarsView)
     ];
     NEWA.forEach(n => document.body.append(n.setWin.el));
@@ -8419,7 +8487,7 @@
       const FK = 'gi_menu_f_v1', fcfg = Object.assign({ mode: 'all', q: '' }, readLS(FK, {}));
       const norm = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l');
       const CATS = [['all', 'Wszystkie'], ['look', '🎨 Wygląd'], ['info', '📊 Informacje'], ['tools', '🧰 Narzędzia']];
-      const LOOK = 'grafiki gamefont cursor mapfx clock bars flame haura chat legend nicks itemfr bg aura gt e2border grouphl mapbright dmg'.split(' '), TOOLS = 'look booster shortcuts quickparty relog search pmap herohunt radar'.split(' ');
+      const LOOK = 'grafiki gamefont cursor mapfx clock bars hudfx flame haura chat legend nicks itemfr bg aura gt e2border grouphl mapbright dmg'.split(' '), TOOLS = 'look booster shortcuts quickparty relog search pmap herohunt radar'.split(' ');
       const catOf = id => LOOK.includes(id) ? 'look' : TOOLS.includes(id) ? 'tools' : 'info';
       const chips = el('div', { style: 'display:flex;gap:4px;flex-wrap:wrap;width:100%' });
       const qIn = isolate(el('input', { type: 'text', placeholder: '🔍 Szukaj dodatku…', value: fcfg.q, style: 'flex:1;min-width:120px;padding:4px 6px;box-sizing:border-box' }));
@@ -8706,7 +8774,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.202.3' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.203.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
