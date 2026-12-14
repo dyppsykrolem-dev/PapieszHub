@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.205.2
+// @version      2.206.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -7242,23 +7242,25 @@
     return ch.join(' > ');
   }
   function buildLayoutView(on) {
-    const cfg = Object.assign({ snap: 0 }, readLS('gi_layout_cfg_v1', {}));
+    const cfg = Object.assign({ snap: 0, mag: true, magPx: 8 }, readLS('gi_layout_cfg_v1', {}));
     const pos = readLS('gi_layout_pos_v1', {});
     const custom = readLS('gi_layout_custom_v1', []);
     const hid = readLS('gi_layout_hid_v1', {});
-    let edit = false, lay = null, raf = 0, listBox = null;
+    let edit = false, lay = null, raf = 0, listBox = null, selK = null, picking = false, insp = null, onKey = null;
     const st = document.createElement('style'); st.id = 'gi-layout-css'; document.head.append(st);
     const all = () => LAY_TARGETS.map(t => ({ k: t[0], name: t[1], sel: t[2] })).concat(custom.map(c => ({ k: c.k, name: c.name, sel: c.sel })));
     const savePos = () => { writeLS('gi_layout_pos_v1', pos); apply(); };
-    const isDef = p => !p || (!p[0] && !p[1] && (p[2] || 100) === 100);
+    const gp = k => { const p = pos[k] || []; const sx = p[2] || 100; return [p[0] || 0, p[1] || 0, sx, p[3] || sx]; };
+    const setP = (k, x, y, sx, sy) => { pos[k] = [Math.round(x), Math.round(y), Math.round(sx), Math.round(sy)]; };
+    const isDef = p => !p || (!p[0] && !p[1] && (p[2] || 100) === 100 && (p[3] || p[2] || 100) === 100);
     function css() {
       if (!on()) return '';
       const o = ['html [data-gi-lv]{overflow:visible !important;clip-path:none !important;contain:none !important}'];
       all().forEach(t => { if (hid[t.k]) o.push(`html ${t.sel}{display:none !important}`); });
-      all().forEach(t => { const p = pos[t.k]; if (isDef(p)) return; const s = p[2] || 100; o.push(`html ${t.sel}{translate:${p[0] || 0}px ${p[1] || 0}px !important;${s !== 100 ? `scale:${s / 100} !important;` : ''}}`); });
+      all().forEach(t => { const p = pos[t.k]; if (isDef(p)) return; const g = gp(t.k); o.push(`html ${t.sel}{translate:${g[0]}px ${g[1]}px !important;${g[2] !== 100 || g[3] !== 100 ? `scale:${g[2] / 100} ${g[3] / 100} !important;` : ''}}`); });
       return o.join('\n');
     }
-    // przesunięte elementy nie mogą być ucinane przez rodziców (overflow:hidden) – odblokuj ich przodków
+    // przesunięte elementy nie mogą być ucinane przez rodziców (overflow:hidden)
     function unclip(full) {
       if (full) document.querySelectorAll('[data-gi-lv]').forEach(n => n.removeAttribute('data-gi-lv'));
       if (!on()) return;
@@ -7271,14 +7273,24 @@
     }
     function apply() { st.textContent = css(); unclip(true); if (!on() && edit) stopEdit(); }
     setInterval(() => { if (on()) unclip(false); }, 1500);
-    function stopEdit() { edit = false; if (lay) lay.remove(); lay = null; cancelAnimationFrame(raf); btn.textContent = '✏️ Włącz tryb edycji'; }
+    function stopEdit() {
+      edit = false; if (lay) lay.remove(); lay = null; cancelAnimationFrame(raf);
+      if (onKey) { removeEventListener('keydown', onKey, true); onKey = null; }
+      btn.textContent = '✏️ Włącz tryb edycji';
+    }
     function startEdit() {
       if (!on()) return;
       if (lay) lay.remove(); cancelAnimationFrame(raf);
+      if (onKey) removeEventListener('keydown', onKey, true);
       edit = true; lay = document.createElement('div'); lay.id = 'gi-layout-ov';
       lay.style.cssText = 'position:fixed;inset:0;z-index:2147482000;pointer-events:none';
       document.body.append(lay); btn.textContent = '✅ Zakończ edycję';
       const boxes = {}, labs = {};
+      const gx = document.createElement('div'), gy = document.createElement('div');
+      gx.style.cssText = 'position:fixed;top:0;bottom:0;width:0;border-left:1px dashed #ff4081;display:none;pointer-events:none;z-index:3';
+      gy.style.cssText = 'position:fixed;left:0;right:0;height:0;border-top:1px dashed #ff4081;display:none;pointer-events:none;z-index:3';
+      lay.append(gx, gy);
+      const select = k => { selK = k; Object.keys(boxes).forEach(q => { boxes[q].style.borderStyle = q === k ? 'solid' : 'dashed'; boxes[q].style.borderColor = q === k ? '#00e5ff' : '#ffd54f'; }); };
       all().forEach(t => {
         const b = document.createElement('div'); b.dataset.k = t.k;
         b.style.cssText = 'position:fixed;box-sizing:border-box;border:2px dashed #ffd54f;background:rgba(255,213,79,.10);cursor:move;pointer-events:auto;display:none;touch-action:none';
@@ -7289,20 +7301,82 @@
         xb.style.cssText = 'position:absolute;right:-2px;top:-17px;background:#e53935;color:#fff;font:11px sans-serif;padding:1px 6px;border-radius:3px;cursor:pointer;pointer-events:auto';
         xb.addEventListener('pointerdown', e => e.stopPropagation());
         xb.addEventListener('click', e => { e.stopPropagation(); removeT(t); });
-        b.append(lab, xb); lay.append(b); boxes[t.k] = b; labs[t.k] = [lab, t.name];
-        let d = null;
-        b.addEventListener('pointerdown', e => { if (e.button !== 0) return; const p = pos[t.k] || [0, 0, 100]; d = { x: e.clientX, y: e.clientY, ox: p[0] || 0, oy: p[1] || 0, id: e.pointerId }; try { b.setPointerCapture(e.pointerId); } catch (x) { /* */ } e.preventDefault(); e.stopPropagation(); });
+        const rh = document.createElement('div'); rh.title = 'Przeciągnij: rozciągnij (Shift = proporcjonalnie)';
+        rh.style.cssText = 'position:absolute;right:-6px;bottom:-6px;width:13px;height:13px;background:#00e5ff;border:1px solid #000;border-radius:2px;cursor:nwse-resize;pointer-events:auto;touch-action:none';
+        b.append(lab, xb, rh); lay.append(b); boxes[t.k] = b; labs[t.k] = [lab, t.name];
+        // przesuwanie (z magnesem do innych elementów)
+        let d = null, rs = null;
+        const others = () => { const xs = [0, innerWidth / 2, innerWidth], ys = [0, innerHeight / 2, innerHeight]; Object.keys(boxes).forEach(q => { if (q === t.k || boxes[q].style.display === 'none') return; const r = boxes[q].getBoundingClientRect(); xs.push(r.left, r.left + r.width / 2, r.right); ys.push(r.top, r.top + r.height / 2, r.bottom); }); return [xs, ys]; };
+        const best = (mine, list, thr) => { let bd = null; mine.forEach(m => list.forEach(v => { const df = v - m; if (Math.abs(df) <= thr && (bd === null || Math.abs(df) < Math.abs(bd.df))) bd = { df, v }; })); return bd; };
+        b.addEventListener('pointerdown', e => {
+          if (e.button !== 0) return; select(t.k); const g = gp(t.k), r = b.getBoundingClientRect(); const [xs, ys] = others();
+          d = { x: e.clientX, y: e.clientY, ox: g[0], oy: g[1], id: e.pointerId, r, xs, ys };
+          try { b.setPointerCapture(e.pointerId); } catch (x) { /* */ } e.preventDefault(); e.stopPropagation();
+        });
         b.addEventListener('pointermove', e => {
           if (!d || e.pointerId !== d.id) return;
-          let nx = d.ox + e.clientX - d.x, ny = d.oy + e.clientY - d.y; const g = Number(cfg.snap) || 0;
-          if (g) { nx = Math.round(nx / g) * g; ny = Math.round(ny / g) * g; }
-          pos[t.k] = [Math.round(nx), Math.round(ny), (pos[t.k] || [])[2] || 100]; st.textContent = css();
+          let dx = e.clientX - d.x, dy = e.clientY - d.y; gx.style.display = gy.style.display = 'none';
+          if (cfg.mag && !e.altKey) {
+            const thr = Number(cfg.magPx) || 8, r = d.r;
+            const bx = best([r.left + dx, r.left + r.width / 2 + dx, r.right + dx], d.xs, thr), by = best([r.top + dy, r.top + r.height / 2 + dy, r.bottom + dy], d.ys, thr);
+            if (bx) { dx += bx.df; gx.style.left = bx.v + 'px'; gx.style.display = 'block'; }
+            if (by) { dy += by.df; gy.style.top = by.v + 'px'; gy.style.display = 'block'; }
+            if (!bx && Number(cfg.snap)) dx = Math.round(dx / cfg.snap) * cfg.snap;
+            if (!by && Number(cfg.snap)) dy = Math.round(dy / cfg.snap) * cfg.snap;
+          } else if (Number(cfg.snap)) { dx = Math.round(dx / cfg.snap) * cfg.snap; dy = Math.round(dy / cfg.snap) * cfg.snap; }
+          const g = gp(t.k); setP(t.k, d.ox + dx, d.oy + dy, g[2], g[3]); st.textContent = css();
         });
-        const end = e => { if (d && e.pointerId === d.id) { d = null; savePos(); } };
+        const end = e => { if (d && e.pointerId === d.id) { d = null; gx.style.display = gy.style.display = 'none'; savePos(); } };
         b.addEventListener('pointerup', end); b.addEventListener('pointercancel', end);
         b.addEventListener('dblclick', () => { delete pos[t.k]; savePos(); });
-        b.addEventListener('wheel', e => { e.preventDefault(); const p = pos[t.k] || [0, 0, 100]; pos[t.k] = [p[0] || 0, p[1] || 0, Math.max(30, Math.min(300, (p[2] || 100) - Math.sign(e.deltaY) * 5))]; savePos(); }, { passive: false });
+        b.addEventListener('wheel', e => { e.preventDefault(); select(t.k); const g = gp(t.k), f = e.deltaY < 0 ? 1.05 : 1 / 1.05; setP(t.k, g[0], g[1], Math.max(20, Math.min(400, g[2] * f)), Math.max(20, Math.min(400, g[3] * f))); savePos(); }, { passive: false });
+        // zmiana rozmiaru za róg (skala X i Y osobno)
+        rh.addEventListener('pointerdown', e => {
+          if (e.button !== 0) return; select(t.k); const g = gp(t.k), r = b.getBoundingClientRect();
+          rs = { x: e.clientX, y: e.clientY, w: r.width, h: r.height, g, id: e.pointerId };
+          try { rh.setPointerCapture(e.pointerId); } catch (x) { /* */ } e.preventDefault(); e.stopPropagation();
+        });
+        rh.addEventListener('pointermove', e => {
+          if (!rs || e.pointerId !== rs.id) return;
+          let fx = Math.max(20, rs.w + e.clientX - rs.x) / rs.w, fy = Math.max(20, rs.h + e.clientY - rs.y) / rs.h;
+          if (e.shiftKey) fy = fx;
+          const sx = Math.max(20, Math.min(400, rs.g[2] * fx)), sy = Math.max(20, Math.min(400, rs.g[3] * fy));
+          const ax = sx / rs.g[2], ay = sy / rs.g[3];
+          // skala jest liczona od środka – korygujemy położenie, żeby lewy górny róg stał w miejscu
+          setP(t.k, rs.g[0] + rs.w * (ax - 1) / 2, rs.g[1] + rs.h * (ay - 1) / 2, sx, sy); st.textContent = css();
+        });
+        const rend = e => { if (rs && e.pointerId === rs.id) { rs = null; savePos(); } };
+        rh.addEventListener('pointerup', rend); rh.addEventListener('pointercancel', rend);
+        rh.addEventListener('dblclick', e => { e.stopPropagation(); const g = gp(t.k); setP(t.k, g[0], g[1], 100, 100); savePos(); });
       });
+      // inspektor wybranego elementu
+      insp = document.createElement('div');
+      insp.style.cssText = 'position:fixed;left:50%;bottom:8px;transform:translateX(-50%);background:rgba(20,24,32,.95);color:#eee;font:12px sans-serif;padding:6px 10px;border:1px solid #ffd54f;border-radius:6px;pointer-events:auto;display:flex;gap:6px;align-items:center;flex-wrap:wrap;max-width:94vw;z-index:5';
+      const nameEl = document.createElement('b'); nameEl.textContent = 'Kliknij element'; nameEl.style.cssText = 'min-width:120px;color:#ffd54f';
+      insp.append(nameEl);
+      const inputs = {};
+      const mk = (lbl, idx, min, max) => {
+        const i = document.createElement('input'); i.type = 'number'; i.min = min; i.max = max; i.style.cssText = 'width:62px;background:#111;color:#fff;border:1px solid #556;border-radius:3px;padding:2px';
+        i.addEventListener('change', () => { if (!selK) return; const g = gp(selK); g[idx] = Number(i.value) || 0; if (idx >= 2) g[idx] = Math.max(20, Math.min(400, g[idx] || 100)); setP(selK, g[0], g[1], g[2], g[3]); savePos(); });
+        const w = document.createElement('label'); w.textContent = lbl + ' '; w.append(i); insp.append(w); inputs[idx] = i;
+      };
+      mk('X', 0, -3000, 3000); mk('Y', 1, -3000, 3000); mk('Skala X %', 2, 20, 400); mk('Skala Y %', 3, 20, 400);
+      const mb = (txt, title, fn) => { const x = document.createElement('button'); x.textContent = txt; x.title = title; x.style.cssText = 'cursor:pointer;padding:2px 7px'; x.addEventListener('click', fn); insp.append(x); };
+      const centre = ax => { if (!selK || !boxes[selK]) return; const r = boxes[selK].getBoundingClientRect(), g = gp(selK); if (ax === 'x') setP(selK, g[0] + innerWidth / 2 - (r.left + r.width / 2), g[1], g[2], g[3]); else setP(selK, g[0], g[1] + innerHeight / 2 - (r.top + r.height / 2), g[2], g[3]); savePos(); };
+      mb('↔', 'Wyśrodkuj w poziomie na ekranie', () => centre('x')); mb('↕', 'Wyśrodkuj w pionie na ekranie', () => centre('y'));
+      mb('⟲', 'Reset tego elementu', () => { if (selK) { delete pos[selK]; savePos(); } });
+      mb('1:1', 'Skala X = Skala Y', () => { if (!selK) return; const g = gp(selK); setP(selK, g[0], g[1], g[2], g[2]); savePos(); });
+      const hintEl = document.createElement('span'); hintEl.textContent = 'Strzałki = 1 px (Shift 10) · Alt przy przeciąganiu = bez magnesu'; hintEl.style.cssText = 'color:#90a4ae;font-size:10px;flex-basis:100%';
+      insp.append(hintEl); lay.append(insp);
+      insp.addEventListener('pointerdown', e => e.stopPropagation());
+      onKey = e => {
+        if (picking || !selK || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
+        const tg = e.target; if (tg && (tg.tagName === 'INPUT' || tg.tagName === 'TEXTAREA' || tg.isContentEditable)) return;
+        e.preventDefault(); e.stopPropagation(); const s = e.shiftKey ? 10 : 1, g = gp(selK);
+        setP(selK, g[0] + (e.key === 'ArrowRight' ? s : e.key === 'ArrowLeft' ? -s : 0), g[1] + (e.key === 'ArrowDown' ? s : e.key === 'ArrowUp' ? -s : 0), g[2], g[3]); savePos();
+      };
+      addEventListener('keydown', onKey, true);
+      if (selK && boxes[selK]) select(selK);
       const tick = () => {
         if (!edit) return;
         all().forEach(t => {
@@ -7312,8 +7386,12 @@
           const r = n.getBoundingClientRect();
           if (r.width < 4 || r.height < 4) { b.style.display = 'none'; return; }
           b.style.display = 'block'; b.style.left = r.left + 'px'; b.style.top = r.top + 'px'; b.style.width = r.width + 'px'; b.style.height = r.height + 'px';
-          const s = (pos[t.k] || [])[2] || 100; labs[t.k][0].textContent = labs[t.k][1] + (s !== 100 ? ' · ' + s + '%' : '') + '  ·  kółko = skala, 2× klik = reset';
+          const g = gp(t.k); labs[t.k][0].textContent = labs[t.k][1] + (g[2] !== 100 || g[3] !== 100 ? ' · ' + g[2] + '×' + g[3] + '%' : '');
         });
+        if (selK) {
+          const nm = all().find(t => t.k === selK); nameEl.textContent = nm ? nm.name : 'Kliknij element';
+          const g = gp(selK); [0, 1, 2, 3].forEach(i => { if (document.activeElement !== inputs[i]) inputs[i].value = g[i]; });
+        }
         raf = requestAnimationFrame(tick);
       };
       tick();
@@ -7321,12 +7399,13 @@
     function removeT(t) {
       const i = custom.findIndex(c => c.k === t.k);
       if (i >= 0) { custom.splice(i, 1); delete pos[t.k]; writeLS('gi_layout_custom_v1', custom); } else { hid[t.k] = true; writeLS('gi_layout_hid_v1', hid); }
+      if (selK === t.k) selK = null;
       renderList(); savePos(); if (edit) startEdit();
     }
-    // wybór dowolnego elementu kliknięciem
+    // wybór dowolnego elementu kliknięciem (kółko / strzałki = większy lub mniejszy element)
     function pick() {
       if (!on()) return;
-      const wasEdit = edit; if (lay) lay.style.display = 'none';
+      const wasEdit = edit; if (lay) lay.style.display = 'none'; picking = true;
       const sh = document.createElement('div'); sh.style.cssText = 'position:fixed;inset:0;z-index:2147482500;cursor:crosshair;background:rgba(0,0,0,.12)';
       const hl = document.createElement('div'); hl.style.cssText = 'position:fixed;border:2px solid #00e5ff;background:rgba(0,229,255,.15);pointer-events:none;z-index:2147482501';
       const tip = document.createElement('div'); tip.textContent = 'Najedź na element · kółko myszy / strzałki ↑↓ = większy / mniejszy element · klik = wybierz · Esc = anuluj';
@@ -7346,7 +7425,7 @@
         tip.textContent = 'Poziom ' + lvl + ': ' + n.tagName.toLowerCase() + (typeof n.className === 'string' && n.className ? '.' + n.className.trim().split(/\s+/).slice(0, 2).join('.') : '') + ' (' + Math.round(r.width) + '×' + Math.round(r.height) + ')  ·  kółko/↑↓ = zmień rozmiar · klik = wybierz · Esc = anuluj';
       };
       const lvlMove = d => { const was = lvl; lvl = Math.max(0, Math.min(maxLvl(), lvl + d)); if (lvl !== was) show(); };
-      const done = () => { sh.remove(); hl.remove(); tip.remove(); removeEventListener('keydown', key, true); if (lay) lay.style.display = ''; if (!wasEdit) stopEdit(); };
+      const done = () => { picking = false; sh.remove(); hl.remove(); tip.remove(); removeEventListener('keydown', key, true); if (lay) lay.style.display = ''; if (!wasEdit) stopEdit(); };
       const key = e => { if (e.key === 'Escape') { e.preventDefault(); done(); } else if (e.key === 'ArrowUp') { e.preventDefault(); lvlMove(1); } else if (e.key === 'ArrowDown') { e.preventDefault(); lvlMove(-1); } };
       addEventListener('keydown', key, true);
       sh.addEventListener('wheel', e => { e.preventDefault(); lvlMove(e.deltaY < 0 ? 1 : -1); }, { passive: false });
@@ -7357,7 +7436,8 @@
         const n = cur(); done(); if (!n) return;
         const sel = layGetSel(n); if (!sel || all().some(t => t.sel === sel)) return;
         const nm = (n.className && typeof n.className === 'string' ? n.className.split(/\s+/)[0] : n.tagName.toLowerCase()) || n.tagName.toLowerCase();
-        custom.push({ k: 'c' + Date.now().toString(36), name: 'Własny: ' + nm, sel }); writeLS('gi_layout_custom_v1', custom);
+        const k = 'c' + Date.now().toString(36);
+        custom.push({ k, name: 'Własny: ' + nm, sel }); writeLS('gi_layout_custom_v1', custom); selK = k;
         renderList(); apply(); startEdit();
       });
     }
@@ -7367,7 +7447,7 @@
     add.onclick = () => { if (!edit) startEdit(); pick(); };
     const reset = el('button', { textContent: '↺ Przywróć domyślny układ', style: 'padding:5px 10px;cursor:pointer;width:100%;margin-top:6px' });
     reset.onclick = () => { Object.keys(pos).forEach(k => delete pos[k]); Object.keys(hid).forEach(k => delete hid[k]); writeLS('gi_layout_hid_v1', hid); renderList(); savePos(); if (edit) startEdit(); };
-    const hint = el('div', { style: 'color:#90a4ae;font-size:11px;margin-bottom:6px' }, 'W trybie edycji przeciągaj żółte ramki. Kółko myszy nad ramką zmienia rozmiar, czerwony ✖ ukrywa element (przywrócisz go na liście poniżej), podwójne kliknięcie przywraca domyślne miejsce. Przycisk „Dodaj” pozwala wybrać dowolny element interfejsu (kółko myszy wybiera większy lub mniejszy element, np. cały ekwipunek razem z siatką). Układ jest tylko wizualny.');
+    const hint = el('div', { style: 'color:#90a4ae;font-size:11px;margin-bottom:6px' }, 'Przeciągaj żółte ramki (przyciągają się do innych elementów). Niebieski róg rozciąga element w poziomie i pionie (Shift = proporcjonalnie), kółko myszy skaluje całość, czerwony ✖ ukrywa. Wybrany element ustawisz dokładnie w polach na dole ekranu lub strzałkami. „Dodaj” pozwala wskazać dowolny element (kółko = większy lub mniejszy, np. cały ekwipunek razem z siatką).');
     listBox = el('div', { style: 'margin-top:6px' });
     function renderList() {
       listBox.textContent = '';
@@ -7389,8 +7469,9 @@
       });
     }
     renderList();
+    const sv = () => writeLS('gi_layout_cfg_v1', cfg);
     const root = el('div');
-    root.settingsBox = el('div', {}, hint, btn, add, uiRng(cfg, 'snap', 'Przyciąganie do siatki (0 = brak)', 0, 40, 5, () => writeLS('gi_layout_cfg_v1', cfg), null, ' px'), listBox, reset);
+    root.settingsBox = el('div', {}, hint, btn, add, uiChk(cfg, 'mag', 'Przyciągaj do krawędzi i środków innych elementów', sv), uiRng(cfg, 'magPx', 'Siła przyciągania', 3, 24, 1, sv, null, ' px'), uiRng(cfg, 'snap', 'Siatka pomocnicza (0 = brak)', 0, 40, 5, sv, null, ' px'), listBox, reset);
     root.apply = apply; apply();
     return root;
   }
@@ -8975,7 +9056,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.205.2' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.206.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
