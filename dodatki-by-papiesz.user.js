@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.190.2
+// @version      2.190.3
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -6096,7 +6096,8 @@
       last = ts;
       try { draw(); } catch (e) { info = 'błąd: ' + e.message; }
     }
-    const RELC = new Map(), LBL = new Map();
+    const RELC = new Map(), LBL = new Map(), COVC = new Map();
+    const isCovered = (x, y) => { try { if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) return false; const l = document.elementsFromPoint(x, y); for (const n of l) { if (n === cv || n.id === 'gi-nk' || n.closest('#gi-btn')) continue; const t = n.tagName; if (t === 'HTML' || t === 'BODY' || t === 'CANVAS') return false; if (n.classList && (n.classList.contains('game-layer') || n.classList.contains('layer'))) { const q = n.getBoundingClientRect(); if (q.width * q.height > innerWidth * innerHeight * 0.4) return false; } if (n.closest && n.closest('.game-layer')) return false; const q = n.getBoundingClientRect(); if (q.width * q.height > innerWidth * innerHeight * 0.6) return false; return true; } } catch (e) { /* */ } return false; };
     function draw() {
       const nowT = performance.now(); if (!dom.t || nowT - dom.t > 400 || !dom.box || !dom.box.isConnected) { const lay = document.querySelector('.game-layer'), gc0 = document.querySelector('#GAME_CANVAS') || (lay && lay.querySelector('canvas')); dom.t = nowT; dom.gc = gc0; dom.box = gc0 || lay; dom.party = null; }
       const gc = dom.gc, box = dom.box; ensure();
@@ -6142,6 +6143,9 @@
           if (lv) { g.strokeText(lv, x0 + w1 + wp, oy); g.fillStyle = cfg.lvlCol; g.fillText(lv, x0 + w1 + wp, oy); }
           lb = { c, ox: ox + tw / 2, oy }; if (LBL.size > 500) LBL.clear(); LBL.set(lk, lb);
         }
+        // jeśli w miejscu etykiety jest jakiś element interfejsu (menu, okno, dymek), nicka nie rysuję – sprawdzam trafieniem myszy, co leży na wierzchu (co 0,25 s na gracza)
+        let cov = COVC.get(ck); if (!cov || nowT - cov.t > 250) { const hw = (lb.c.width - 16) / 2, yy = y - fs / 2; cov = { t: nowT, v: [px, px - hw + 4, px + hw - 4].some(xx => isCovered(xx, yy)) }; COVC.set(ck, cov); if (COVC.size > 400) COVC.clear(); }
+        if (cov.v) return;
         ctx.drawImage(lb.c, Math.round(px - lb.ox), Math.round(y - lb.oy));
         n++;
       });
@@ -8037,7 +8041,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.190.2' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.190.3' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
