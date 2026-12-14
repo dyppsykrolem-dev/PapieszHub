@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.196.0
+// @version      2.198.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -38,6 +38,13 @@
   // Postać bez własnych ustawień dziedziczy dotychczasowe (stare, wspólne) wartości, aż je zmieni.
   const GI_GLOBAL = new Set(['gi_init_v1', 'gi_drop_v1', 'gi_legtxt_v1', 'gi_lt_heroes_v2', 'gi_mw_wt_v1', 'gi_npcicon_v1', 'gi_up_icons_v1', 'gi_ks_img_v1', 'gi_ks_rank_v1', 'gi_resp_v1', 'gi_resp_learn_v1', 'gi_resp_dismissed_v1', 'gi_lt_seen_v1', 'gi_hit_off_v1']);
   const GI_GPFX = ['gi_drops_v2_', 'gi_ks_v1_', 'gi_kc_s_v1_'];
+  // Wspólne ustawienia wizualne: dla wybranych dodatków klucze zapisują się bez sufiksu postaci (te same na wszystkich postaciach).
+  const SHARE_KEY = 'gi_share_v1'; GI_GLOBAL.add(SHARE_KEY);
+  const SHARE_MAP = { flame: ['gi_flame_on_v1', 'gi_flame_cfg_v1'], haura: ['gi_haura_on_v1', 'gi_haura_cfg_v1'], legend: ['gi_lg_on_v1', 'gi_lg_cfg_v1'], nicks: ['gi_nk_on_v1', 'gi_nk_cfg_v1'], itemfr: ['gi_if_on_v1', 'gi_if_cfg_v1'], bg: ['gi_bg_on_v1', 'gi_bg_cfg_v1'], dmg: ['gi_dmg_on_v1', 'gi_dmg_cfg_v1'], aura: ['gi_aura_on_v1', 'gi_aura_cfg_v1'], gt: ['gi_gt_on_v1', 'gi_gt_cfg_v1'], e2border: ['gi_e2b_on_v1', 'gi_e2b_cfg_v1'], grouphl: ['gi_gh_on_v1', 'gi_gh_cfg_v1'], mapbright: ['gi_mb_on_v1', 'gi_mb_cfg_v1'] };
+  const SHARE_KEYS = {}; Object.keys(SHARE_MAP).forEach(id => SHARE_MAP[id].forEach(k => { SHARE_KEYS[k] = id; }));
+  let SHARE_CFG = null;
+  const shareCfg = () => { if (!SHARE_CFG) { try { SHARE_CFG = JSON.parse(window.localStorage.getItem(SHARE_KEY) || 'null') || {}; } catch (e) { SHARE_CFG = {}; } if (!SHARE_CFG.ids) SHARE_CFG.ids = {}; } return SHARE_CFG; };
+  const isShared = id => !!shareCfg().ids[id];
   let GI_CHAR = '';
   function giChar() {
     if (GI_CHAR) return GI_CHAR;
@@ -45,11 +52,20 @@
     try { const w = (typeof unsafeWindow !== 'undefined') ? unsafeWindow : window, id = w.Engine && w.Engine.hero && w.Engine.hero.d && w.Engine.hero.d.id; if (id) GI_CHAR = String(id); } catch (e) { /* */ }
     return GI_CHAR;
   }
-  function lsKey(k) { if (k.indexOf('gi_') !== 0 || GI_GLOBAL.has(k) || GI_GPFX.some(x => k.indexOf(x) === 0)) return k; const c = giChar(); return c ? k + '@' + c : k; }
+  function lsKey(k) { if (k.indexOf('gi_') !== 0 || GI_GLOBAL.has(k) || GI_GPFX.some(x => k.indexOf(x) === 0)) return k; if (SHARE_KEYS[k] && isShared(SHARE_KEYS[k])) return k; const c = giChar(); return c ? k + '@' + c : k; }
   const LSX = window.localStorage;
   const lsGet = k => { const sk = lsKey(k); let v = LSX['getItem'](sk); if (v === null && sk !== k) v = LSX['getItem'](k); return v; };
   const lsSet = (k, v) => LSX['setItem'](lsKey(k), v);
   const lsDel = k => LSX['removeItem'](lsKey(k));
+  // Włącza/wyłącza wspólne ustawienia dodatku. Włączenie: wartości tej postaci stają się wspólne. Wyłączenie: ta postać zachowuje obecny wygląd jako własny.
+  function setShare(id, on) {
+    const c = giChar(), cfg = shareCfg(); if (!SHARE_MAP[id] || !!cfg.ids[id] === !!on) return;
+    SHARE_MAP[id].forEach(k => { try {
+      if (on) { const v = c ? LSX.getItem(k + '@' + c) : null; if (v !== null) LSX.setItem(k, v); }
+      else { const v = LSX.getItem(k); if (c && v !== null) LSX.setItem(k + '@' + c, v); }
+    } catch (e) { /* */ } });
+    cfg.ids[id] = !!on; try { LSX.setItem(SHARE_KEY, JSON.stringify(cfg)); } catch (e) { /* */ }
+  }
 
   const RULES_KEY = 'gi_rules_v1';
   try {
@@ -2200,10 +2216,13 @@
       return { x: nx, y: ny };
     }
     const defPos = () => ({ x: Math.max(0, window.innerWidth - (st.w || W0) - 16), y: opts.top || 90 });
-    function setOpen(open) {
+    function setOpen(open, center) {
       box.style.display = open ? 'block' : 'none';
       st.open = open; save();
-      if (open) { const p = typeof st.x === 'number' ? { x: st.x, y: st.y } : defPos(); place(p.x, p.y); }
+      if (open) {
+        if (center) { const q = place(Math.round((window.innerWidth - (box.offsetWidth || W0)) / 2), Math.round((window.innerHeight - (box.offsetHeight || 300)) / 2)); st.x = q.x; st.y = q.y; save(); return; }
+        const p = typeof st.x === 'number' ? { x: st.x, y: st.y } : defPos(); place(p.x, p.y);
+      }
     }
     closeBtn.addEventListener('click', () => setOpen(false));
     minBtn.addEventListener('click', () => { st.min = box.classList.toggle('gi-min'); save(); });
@@ -2274,7 +2293,7 @@
     return {
       el: box, setOpen, reset,
       clearSize: () => { st.w = st.h = undefined; box.style.width = box.style.height = ''; save(); },
-      toggle: () => setOpen(box.style.display !== 'block'),
+      toggle: () => { const o = box.style.display !== 'block'; setOpen(o, o && !!opts.center); },
       restore: () => { if (st.open) setOpen(true); }
     };
   }
@@ -5516,11 +5535,15 @@
     (function fb() { giRaf(fb); if (painters.size && performance.now() - HERO_SEEN.t > 120) { try { paint(); } catch (e) { /* */ } } })();
     return { register: (id, fn, hp) => { painters.set(id, fn); if (hp) hookPreds.set(id, hp); else hookPreds.delete(id); }, unregister: id => { painters.delete(id); hookPreds.delete(id); if (!painters.size && cv) cv.style.display = 'none'; } };
   })();
+  const MO_ANIMS = [['none', 'brak'], ['pulse', 'pulsowanie'], ['breathe', 'oddychanie (grubość + poświata)'], ['march', 'maszerujące kreski'], ['chase', 'biegnące światło po ramce'], ['rainbow', 'tęcza'], ['neon', 'neon (migotanie)']];
+  const moAnimCol = (col, anim, T, q) => { if (anim !== 'rainbow') return col; const h = (T / 8) % 360; return 'hsl(' + (q ? Math.floor(h / 30) * 30 : Math.round(h)) + ' 90% 60%)'; };
   function moFrame(ctx, r, o) {
-    const p = o.pad || 0, x = r.x - p, y = r.y - p, w = r.w + 2 * p, h = r.h + 2 * p;
-    ctx.save(); ctx.globalAlpha = o.alpha; ctx.strokeStyle = o.color; ctx.fillStyle = o.color; ctx.lineWidth = o.width; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-    if (o.line === 'dash') ctx.setLineDash([Math.max(4, o.width * 3), Math.max(3, o.width * 2)]);
-    if (o.line === 'glow') { ctx.shadowColor = o.color; ctx.shadowBlur = 8 + o.width * 3; }
+    const p = o.pad || 0, x = r.x - p, y = r.y - p, w = r.w + 2 * p, h = r.h + 2 * p, T = o.now || performance.now(), an = o.anim || 'none';
+    let alpha = o.alpha, lw = o.width, col = moAnimCol(o.color, an, T, false), blur = 0;
+    if (an === 'pulse') alpha *= 0.62 + 0.38 * Math.sin(T / 260);
+    else if (an === 'breathe') { const k = 0.5 + 0.5 * Math.sin(T / 420); lw *= 0.8 + 0.5 * k; blur = 4 + 14 * k; }
+    else if (an === 'neon') alpha *= (Math.sin(T / 57) + Math.sin(T / 23) > 1.75) ? 0.3 : 1;
+    ctx.save(); ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
     const path = () => {
       ctx.beginPath();
       if (o.shape === 'ellipse') { ctx.ellipse(x + w / 2, y + h - 2, w * 0.62, Math.max(6, w * 0.2), 0, 0, Math.PI * 2); }
@@ -5528,8 +5551,30 @@
       else if (o.shape === 'corners') { const L = Math.max(6, Math.min(w, h) * 0.3); [[x, y, 1, 1], [x + w, y, -1, 1], [x, y + h, 1, -1], [x + w, y + h, -1, -1]].forEach(([cx, cy, sx, sy]) => { ctx.moveTo(cx + sx * L, cy); ctx.lineTo(cx, cy); ctx.lineTo(cx, cy + sy * L); }); }
       else ctx.rect(x, y, w, h);
     };
-    if (o.fill) { path(); ctx.globalAlpha = o.alpha * o.fill; ctx.fill(); ctx.globalAlpha = o.alpha; }
-    if (o.width > 0) { path(); ctx.stroke(); }
+    const per = o.shape === 'ellipse' ? 2 * Math.PI * Math.sqrt((Math.pow(w * 0.62, 2) + Math.pow(Math.max(6, w * 0.2), 2)) / 2) : 2 * (w + h);
+    if (o.fill) { path(); ctx.globalAlpha = alpha * o.fill; ctx.fill(); }
+    if (lw > 0) {
+      ctx.lineWidth = lw;
+      if (o.outline) { path(); ctx.globalAlpha = Math.min(1, alpha * 0.75); ctx.strokeStyle = 'rgba(0,0,0,.9)'; ctx.lineWidth = lw + 2.6; ctx.setLineDash([]); ctx.stroke(); ctx.strokeStyle = col; ctx.lineWidth = lw; }
+      const gl = o.line === 'glow' || blur; if (gl) { ctx.shadowColor = col; ctx.shadowBlur = blur || (8 + lw * 3); }
+      if (an === 'chase') {
+        path(); ctx.globalAlpha = alpha * 0.4; ctx.setLineDash([]); ctx.stroke();
+        const seg = Math.max(18, per * 0.2); path(); ctx.globalAlpha = alpha; ctx.setLineDash([seg, Math.max(1, per - seg)]); ctx.lineDashOffset = -(T / 14) % per; ctx.lineWidth = lw + 1; ctx.shadowColor = col; ctx.shadowBlur = 10 + lw * 2; ctx.stroke();
+      } else {
+        if (an === 'march') { ctx.setLineDash([Math.max(5, lw * 3), Math.max(4, lw * 2)]); ctx.lineDashOffset = -T / 35; }
+        else if (o.line === 'dash') ctx.setLineDash([Math.max(4, lw * 3), Math.max(3, lw * 2)]);
+        path(); ctx.globalAlpha = alpha; ctx.stroke();
+      }
+    }
+    ctx.restore();
+    if (o.dbl && !o.inner) moFrame(ctx, r, Object.assign({}, o, { pad: p + lw + 3, alpha: o.alpha * 0.55, width: Math.max(1, lw * 0.6), fill: 0, dbl: false, inner: true }));
+  }
+  // znaczek nad sylwetką: skacząca strzałka i/lub etykieta
+  function moBadge(ctx, r, col, text, arrow, T) {
+    const cx = r.x + r.w / 2; let y = r.y - 4;
+    ctx.save(); ctx.textAlign = 'center'; ctx.lineJoin = 'round';
+    if (text) { ctx.font = 'bold 12px Arial'; const tw = ctx.measureText(text).width + 10; ctx.globalAlpha = 0.92; ctx.fillStyle = 'rgba(0,0,0,.78)'; ctx.strokeStyle = col; ctx.lineWidth = 1.5; const bx = cx - tw / 2, by = y - 16; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(bx, by, tw, 16, 5) : ctx.rect(bx, by, tw, 16); ctx.fill(); ctx.stroke(); ctx.fillStyle = col; ctx.fillText(text, cx, y - 4); y -= 20; }
+    if (arrow) { const b = Math.abs(Math.sin(T / 300)) * 6; ctx.globalAlpha = 1; ctx.fillStyle = col; ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(cx - 7, y - 12 - b); ctx.lineTo(cx + 7, y - 12 - b); ctx.lineTo(cx, y - b); ctx.closePath(); ctx.stroke(); ctx.fill(); }
     ctx.restore();
   }
 
@@ -5554,15 +5599,17 @@
   const E2_ON_KEY = 'gi_e2b_on_v1', E2_CFG_KEY = 'gi_e2b_cfg_v1';
   let e2Enabled = (() => { try { return lsGet(E2_ON_KEY) === '1'; } catch (e) { return false; } })();
   function buildE2BorderView() {
-    const cfg = Object.assign({ shape: 'round', line: 'glow', colMode: 'e2', color: '#ff9800', width: 3, pad: 3, alpha: 0.95, pulse: true, group: true, gAlpha: 0.6, gShape: 'rect', gFill: 0.12, e3: false }, readLS(E2_CFG_KEY, {}));
+    const cfg = Object.assign({ shape: 'round', line: 'glow', colMode: 'e2', color: '#ff9800', width: 3, pad: 3, alpha: 0.95, pulse: true, group: true, gAlpha: 0.6, gShape: 'rect', gFill: 0.12, e3: false, anim: 'chase', outline: true, dbl: false, arrow: true, tag: true, gAnim: 'march' }, (() => { const v = readLS(E2_CFG_KEY, {}); if (v && v.anim === undefined && v.pulse !== undefined) v.anim = v.pulse ? 'pulse' : 'none'; return v; })());
     const save = () => writeLS(E2_CFG_KEY, cfg);
     const colorOf = () => cfg.colMode === 'theme' ? moThemeAcc() : cfg.colMode === 'custom' ? cfg.color : '#ff9800';
     function painter(ctx, g, list) {
       const bosses = list.filter(n => (n.wt >= 20 && n.wt < 30) || (cfg.e3 && n.wt >= 30 && n.wt < 80)); if (!bosses.length) return;
-      const col = colorOf(), pulse = cfg.pulse ? 0.7 + 0.3 * Math.sin(g.now / 280) : 1;
+      const col = colorOf(), pulse = 1;
       bosses.forEach(b => {
-        if (cfg.group && b.grp) list.forEach(m => { if (m !== b && m.grp === b.grp && !bosses.includes(m)) moFrame(ctx, g.tileRect(m), { shape: cfg.gShape, line: cfg.line === 'glow' ? 'solid' : cfg.line, color: col, width: Math.max(1, cfg.width - 1), pad: 1, alpha: cfg.gAlpha * pulse, fill: cfg.gFill }); });
-        moFrame(ctx, g.rectOf(b), { shape: cfg.shape, line: cfg.line, color: col, width: cfg.width, pad: cfg.pad, alpha: cfg.alpha * pulse });
+        if (cfg.group && b.grp) list.forEach(m => { if (m !== b && m.grp === b.grp && !bosses.includes(m)) moFrame(ctx, g.tileRect(m), { shape: cfg.gShape, line: cfg.line === 'glow' ? 'solid' : cfg.line, color: col, width: Math.max(1, cfg.width - 1), pad: 1, alpha: cfg.gAlpha, fill: cfg.gFill, anim: cfg.gAnim, outline: cfg.outline, now: g.now }); });
+        const rb = g.rectOf(b);
+        moFrame(ctx, rb, { shape: cfg.shape, line: cfg.line, color: col, width: cfg.width, pad: cfg.pad, alpha: cfg.alpha, anim: cfg.anim, outline: cfg.outline, dbl: cfg.dbl, now: g.now });
+        if (cfg.arrow || cfg.tag) moBadge(ctx, { x: rb.x, y: rb.y - cfg.pad - cfg.width, w: rb.w, h: rb.h }, moAnimCol(col, cfg.anim, g.now, false), cfg.tag ? (b.wt >= 30 ? 'E3' : 'E2') : '', cfg.arrow, g.now);
       });
     }
     const root = el('div');
@@ -5573,10 +5620,11 @@
       uiSel(cfg, 'colMode', 'Kolor', [['e2', 'pomarańczowy (E2)'], ['theme', 'z motywu'], ['custom', 'własny']], save),
       uiCol(cfg, 'color', 'Własny kolor', save),
       uiRng(cfg, 'width', 'Grubość', 1, 8, 1, save, null, ' px'), uiRng(cfg, 'pad', 'Odstęp od sylwetki', 0, 14, 1, save, null, ' px'), uiRng(cfg, 'alpha', 'Przezroczystość', 0.2, 1, 0.05, save),
-      uiChk(cfg, 'pulse', 'Delikatne pulsowanie', save), uiChk(cfg, 'e3', 'Ramka także dla elit III', save),
+      uiSel(cfg, 'anim', 'Animacja ramki', MO_ANIMS, save), uiChk(cfg, 'outline', 'Ciemny obrys pod linią (lepsza czytelność)', save), uiChk(cfg, 'dbl', 'Podwójna ramka', save),
+      uiChk(cfg, 'arrow', 'Skacząca strzałka nad elitą', save), uiChk(cfg, 'tag', 'Etykieta „E2” nad elitą', save), uiChk(cfg, 'e3', 'Ramka także dla elit III', save),
       uiChk(cfg, 'group', 'Pokaż też grupę E2', save),
       uiSel(cfg, 'gShape', 'Kształt ramki grupy', [['rect', 'prostokąt'], ['round', 'zaokrąglona'], ['corners', 'same narożniki'], ['ellipse', 'elipsa pod stopami']], save),
-      uiRng(cfg, 'gAlpha', 'Widoczność grupy', 0.1, 1, 0.05, save), uiRng(cfg, 'gFill', 'Wypełnienie grupy', 0, 0.5, 0.02, save));
+      uiSel(cfg, 'gAnim', 'Animacja ramek grupy', MO_ANIMS, save), uiRng(cfg, 'gAlpha', 'Widoczność grupy', 0.1, 1, 0.05, save), uiRng(cfg, 'gFill', 'Wypełnienie grupy', 0, 0.5, 0.02, save));
     return root;
   }
 
@@ -5584,7 +5632,7 @@
   const GH_ON_KEY = 'gi_gh_on_v1', GH_CFG_KEY = 'gi_gh_cfg_v1';
   let ghEnabled = (() => { try { return lsGet(GH_ON_KEY) === '1'; } catch (e) { return false; } })();
   function buildGroupHlView() {
-    const cfg = Object.assign({ pal: 'neon', color: '#ff5252', box: true, fill: true, ring: false, link: false, label: true, shape: 'round', width: 2, alpha: 0.9, fillA: 0.16, min: 2, bosses: false, glow: false, contour: true, cw: 2 }, readLS(GH_CFG_KEY, {}));
+    const cfg = Object.assign({ pal: 'neon', color: '#ff5252', box: true, fill: true, ring: false, link: false, label: true, shape: 'round', width: 2, alpha: 0.9, fillA: 0.16, min: 2, bosses: false, glow: false, contour: true, cw: 2, anim: 'march', outline: true, hull: false, hullAnim: 'chase', badge: true }, readLS(GH_CFG_KEY, {}));
     const save = () => writeLS(GH_CFG_KEY, cfg);
     const PAL = { neon: ['#ff4d6d', '#4dd2ff', '#7dff4d', '#ffd24d', '#c04dff', '#ff8a4d', '#4dffb8', '#ff4dd2'], soft: ['#f28b82', '#fbbc04', '#fff475', '#ccff90', '#a7ffeb', '#aecbfa', '#d7aefb', '#fdcfe8'], warm: ['#ff5252', '#ff7043', '#ffa726', '#ffca28', '#ec407a', '#d4e157'], cool: ['#40c4ff', '#18ffff', '#69f0ae', '#7c4dff', '#448aff', '#64ffda'] };
     function colorFor(grp, idx) {
@@ -5599,11 +5647,13 @@
         if (m.length < cfg.min) return; const col = colorFor(grp, idx++);
         const rs = m.map(n => g.tileRect(n));
         if (cfg.link && m.length > 1) { ctx.save(); ctx.globalAlpha = cfg.alpha * 0.7; ctx.strokeStyle = col; ctx.lineWidth = Math.max(1, cfg.width - 0.5); ctx.setLineDash([4, 4]); ctx.beginPath(); rs.forEach((r, i) => { const cx = r.x + r.w / 2, cy = r.y + r.h / 2; if (i) ctx.lineTo(cx, cy); else ctx.moveTo(cx, cy); }); ctx.stroke(); ctx.restore(); }
-        if (cfg.contour) m.forEach(n => { const sp = g.sprite(n); if (sp) { try { moContour(ctx, sp, col, cfg.cw, cfg.alpha, cfg.glow); } catch (e) { /* */ } } });
+        if (cfg.contour) m.forEach(n => { const sp = g.sprite(n); if (sp) { try { moContour(ctx, sp, moAnimCol(col, cfg.anim, g.now, true), cfg.cw, cfg.alpha * (cfg.anim === 'pulse' ? 0.65 + 0.35 * Math.sin(g.now / 260) : cfg.anim === 'neon' && Math.sin(g.now / 57) + Math.sin(g.now / 23) > 1.75 ? 0.35 : 1), cfg.glow || cfg.anim === 'breathe'); } catch (e) { /* */ } } });
         rs.forEach(r => {
-          if (cfg.ring) moFrame(ctx, r, { shape: 'ellipse', line: cfg.glow ? 'glow' : 'solid', color: col, width: cfg.width, pad: 0, alpha: cfg.alpha });
-          if (cfg.box || cfg.fill) moFrame(ctx, r, { shape: cfg.shape, line: cfg.glow ? 'glow' : 'solid', color: col, width: cfg.box ? cfg.width : 0, pad: 0, alpha: cfg.alpha, fill: cfg.fill ? cfg.fillA / Math.max(0.01, cfg.alpha) : 0 });
+          if (cfg.ring) moFrame(ctx, r, { shape: 'ellipse', line: cfg.glow ? 'glow' : 'solid', color: col, width: cfg.width, pad: 0, alpha: cfg.alpha, anim: cfg.anim, outline: cfg.outline, now: g.now });
+          if (cfg.box || cfg.fill) moFrame(ctx, r, { shape: cfg.shape, line: cfg.glow ? 'glow' : 'solid', color: col, width: cfg.box ? cfg.width : 0, pad: 0, alpha: cfg.alpha, fill: cfg.fill ? cfg.fillA / Math.max(0.01, cfg.alpha) : 0, anim: cfg.anim, outline: cfg.outline, now: g.now });
         });
+        if (cfg.hull && m.length > 1) { const x0 = Math.min(...rs.map(r => r.x)), y0 = Math.min(...rs.map(r => r.y)), x1 = Math.max(...rs.map(r => r.x + r.w)), y1 = Math.max(...rs.map(r => r.y + r.h)); moFrame(ctx, { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }, { shape: 'round', line: 'solid', color: col, width: 2, pad: 8, alpha: Math.min(1, cfg.alpha), anim: cfg.hullAnim, outline: cfg.outline, now: g.now });
+        }
         if (cfg.label) { const r0 = m.map(n => { const sp = g.sprite(n); const t = g.tileRect(n); return sp ? { x: sp.x + sp.w / 2 - t.w / 2, y: sp.y, w: t.w, h: t.h } : t; }).sort((a, b) => a.y - b.y)[0], r = r0; ctx.save(); ctx.font = 'bold 11px Arial'; ctx.textAlign = 'center'; ctx.fillStyle = col; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.lineWidth = 3; const t = '×' + m.length; ctx.strokeText(t, r.x + r.w / 2, r.y - 3); ctx.fillText(t, r.x + r.w / 2, r.y - 3); ctx.restore(); }
       });
     }
@@ -5613,6 +5663,7 @@
       uiSel(cfg, 'pal', 'Kolory', [['neon', 'neonowe'], ['soft', 'pastelowe'], ['warm', 'ciepłe'], ['cool', 'chłodne'], ['theme', 'z motywu'], ['single', 'jeden kolor']], save),
       uiCol(cfg, 'color', 'Kolor (tryb „jeden kolor”)', save),
       uiChk(cfg, 'contour', 'Obrys sylwetki potwora (dookoła kształtu)', save), uiRng(cfg, 'cw', 'Grubość obrysu sylwetki', 1, 5, 1, save, null, ' px'), uiChk(cfg, 'box', 'Obrys kafla (ramka kwadratowa)', save), uiChk(cfg, 'fill', 'Wypełnienie', save), uiChk(cfg, 'ring', 'Elipsa pod stopami', save), uiChk(cfg, 'link', 'Linie łączące grupę', save), uiChk(cfg, 'label', 'Licznik grupy (×N)', save), uiChk(cfg, 'glow', 'Poświata', save),
+      uiSel(cfg, 'anim', 'Animacja ramek', MO_ANIMS, save), uiChk(cfg, 'outline', 'Ciemny obrys pod linią (lepsza czytelność)', save), uiChk(cfg, 'hull', 'Wspólna ramka dookoła całej grupy', save), uiSel(cfg, 'hullAnim', 'Animacja wspólnej ramki', MO_ANIMS, save),
       uiSel(cfg, 'shape', 'Kształt obrysu', [['round', 'zaokrąglony'], ['rect', 'prostokąt'], ['corners', 'same narożniki']], save),
       uiRng(cfg, 'width', 'Grubość', 1, 6, 1, save, null, ' px'), uiRng(cfg, 'alpha', 'Przezroczystość', 0.2, 1, 0.05, save), uiRng(cfg, 'fillA', 'Siła wypełnienia', 0.04, 0.5, 0.02, save),
       uiRng(cfg, 'min', 'Minimalna liczebność grupy', 2, 8, 1, save), uiChk(cfg, 'bosses', 'Uwzględnij też grupy z elitami (E2+)', save));
@@ -7791,7 +7842,7 @@
     const mkSetWin = (id, title, key, box, top) => {
       try {
         box.style.display = 'block';
-        return makeFloatWindow({ id, title, key, content: box, width: 360, top });
+        return makeFloatWindow({ id, title, key, content: box, width: 360, top, center: true });
       } catch (err) { log('błąd okna ustawień', err); return { el: el('div'), toggle() {}, restore() {}, setOpen() {} }; }
     };
     const respSetWin = mkSetWin('gi-resp-set', 'Ustawienia – Minutnik', 'gi_win_respset_v1', respView.settingsBox || el('div'), 330);
@@ -8160,6 +8211,21 @@
       if (navigator.clipboard) navigator.clipboard.writeText(layerDbg.value).catch(() => {});
     });
     menuView.append(el('div', { className: 'gi-rset' }, el('div', { style: 'font-weight:bold;margin-bottom:2px' }, 'Warstwa okien'), layerSel, layerNote));
+    {
+      const ids = Object.keys(SHARE_MAP).filter(id => ADDONS.some(x => x.id === id));
+      const master = isolate(el('input', { type: 'checkbox' })), boxes = {};
+      const sync = () => { master.checked = ids.every(id => isShared(id)); master.indeterminate = !master.checked && ids.some(id => isShared(id)); };
+      const list = el('div', { style: 'display:none;margin-top:4px;max-height:170px;overflow-y:auto' });
+      ids.forEach(id => { const a = ADDONS.find(x => x.id === id), cb = isolate(el('input', { type: 'checkbox', checked: isShared(id) })); boxes[id] = cb;
+        cb.addEventListener('change', () => { setShare(id, cb.checked); sync(); });
+        list.append(el('label', { style: 'display:block;margin:2px 0;font-size:11px' }, cb, ' ' + a.icon + ' ' + a.title)); });
+      master.addEventListener('change', () => { ids.forEach(id => { setShare(id, master.checked); boxes[id].checked = master.checked; }); sync(); });
+      sync();
+      const more = el('button', { textContent: 'Wybierz osobno ▾', style: 'margin:4px 0 0;padding:2px 8px', onclick: () => { const o = list.style.display === 'none'; list.style.display = o ? 'block' : 'none'; more.textContent = o ? 'Wybierz osobno ▴' : 'Wybierz osobno ▾'; } });
+      menuView.append(el('div', { className: 'gi-rset' }, el('div', { style: 'font-weight:bold;margin-bottom:2px' }, 'Dodatki wizualne – wszystkie postacie'),
+        el('label', {}, master, ' Te same dodatki wizualne na wszystkich postaciach'),
+        el('div', { style: 'color:#90a4ae;font-size:11px;margin-top:2px' }, 'Aury, tło, ramki, nicki, podświetlenia i inne ozdoby. Włączenie kopiuje wygląd tej postaci jako wspólny; inne postacie wczytają go po odświeżeniu gry. Odznaczenie zostawia tej postaci jej obecny wygląd na własność.'), more, list));
+    }
     layerApply();
     setInterval(() => { try { layerApply(); } catch (err) {  } }, 1500);
 
@@ -8300,7 +8366,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.196.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.198.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
