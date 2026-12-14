@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.192.1
+// @version      2.192.3
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -5772,22 +5772,28 @@
     const ingPts = p => Math.floor(.1 * baseOf(p));
     const eligible = p => p.cl >= 1 && p.cl <= 14 && p.lvl >= (Number(cfg.minLvl) || 20) && p.up === 0;
     const allItems = () => { const it = safe(() => W.Engine.items, null); if (!it) return []; const src = it.items || it.allItems || it.itemsData || it.fetchedItems || safe(() => it.getAllItems && it.getAllItems(), null); if (!src) return []; return (Array.isArray(src) ? src : Object.values(src)).map(x => (x && x.d) ? x.d : x).filter(Boolean); };
+    const domItems = () => { const m = {}; document.querySelectorAll('[class*="item-id-"]').forEach(n => { if (n.closest('.gi-float,#gi-panel,.tip-layer,[class*="loot" i],[class*="trade" i],[class*="shop" i]')) return; const id = idOf(n); if (!id || m[id]) return; const d = itemData(id); if (d && String(d.loc) !== 'l' && String(d.loc) !== 's') m[id] = d; }); return m; };
+    const bagItems = () => { const m = domItems(); allItems().forEach(d => { if (d && String(d.loc) === 'g' && !m[d.id]) m[d.id] = d; }); return Object.values(m); };
     const blank = () => ({ target: null, t0: Date.now(), pausedMs: 0, pauseAt: 0, pts: 0, n: 0, drops: 0, by: {}, cnt: {}, used: 0 });
-    let hid = 0, S = blank(), known = new Set(), baseline = false, lastFight = 0, lastSave = 0, picking = false, hlN = null, status = '';
+    const miss = {}; let hid = 0, S = blank(), known = new Set(), baseline = false, lastFight = 0, lastSave = 0, picking = false, hlN = null, status = '';
     const keyFor = id => UF_S_KEY + '_' + id, load = id => { const v = readLS(keyFor(id), null); return v && typeof v === 'object' ? Object.assign(blank(), v) : blank(); }, save = () => { if (hid) writeLS(keyFor(hid), S); };
     const activeSec = () => ((S.pauseAt || Date.now()) - S.t0 - (S.pausedMs || 0)) / 1000;
     let wasB = false; setInterval(() => { try { const b = inBattle(); if (b || wasB) lastFight = Date.now(); wasB = b; } catch (e) { /* */ } }, 400);
     function scan() {
       const id = safe(() => W.Engine.hero.d.id, 0); if (!id) return;
       if (id !== hid) { if (hid) save(); hid = id; S = load(id); known = new Set(); baseline = false; }
-      const bag = allItems().filter(d => d && (d.loc === 'g')), now = Date.now(), fresh = [];
+      const bag = bagItems().filter(d => !S.target || String(d.id) !== String(S.target.id)), now = Date.now(), fresh = [];
       bag.forEach(d => { const k = String(d.id); if (!known.has(k)) { known.add(k); if (baseline) fresh.push(d); } });
       if (known.size > 4000) known = new Set(bag.map(d => String(d.id)));
       if (!baseline) { baseline = bag.length > 0 || now - S.t0 > 8000; return; }
-      if (baseline && bag.length) { const have = new Set(bag.map(d => String(d.id))); Object.keys(S.cnt).forEach(k => { if (!have.has(k)) { S.used += S.cnt[k]; delete S.cnt[k]; } }); }
+      if (baseline && bag.length) {
+        const have = new Set(bag.map(d => String(d.id)));
+        bag.forEach(d => { const p = parse(d); if (eligible(p)) S.cnt[String(d.id)] = ingPts(p); });
+        Object.keys(S.cnt).forEach(k => { if (have.has(k)) { miss[k] = 0; return; } miss[k] = (miss[k] || 0) + 1; if (miss[k] >= 2) { if (!S.pauseAt) S.used += S.cnt[k]; delete S.cnt[k]; delete miss[k]; } });
+      }
       if (S.pauseAt || !fresh.length) return;
       if (cfg.fightOnly && now - lastFight > 25000) return;
-      fresh.forEach(d => { const p = parse(d); if (p.cl < 1 || p.cl > 14) return; S.drops++; if (!eligible(p)) return; S.n++; S.pts += ingPts(p); S.cnt[String(d.id)] = ingPts(p); S.by[p.rar] = (S.by[p.rar] || 0) + 1; });
+      fresh.forEach(d => { const p = parse(d); if (p.cl < 1 || p.cl > 14) return; S.drops++; if (!eligible(p)) return; S.n++; S.pts += ingPts(p); S.by[p.rar] = (S.by[p.rar] || 0) + 1; });
       if (now - lastSave > 4000) { lastSave = now; save(); }
     }
     setInterval(() => { try { if (ufEnabled) scan(); } catch (e) { status = 'błąd: ' + e.message; } }, 1000);
@@ -5813,7 +5819,7 @@
       else if (!td) parts.push(el('div', { style: 'color:#ef9a9a;margin:6px 0' }, 'Nie widzę przedmiotu „' + S.target.name + '” (zniknął? wybierz ponownie).'));
       else {
         const tp = parse(td), base = baseOf(tp), st = i => base * MULT[i - 1], cumTo = k => { let c = 0; for (let i = 1; i <= k; i++) c += st(i); return c; };
-        const bagPts = allItems().filter(d => d && d.loc === 'g' && String(d.id) !== String(S.target.id)).map(parse).filter(eligible).reduce((a, p) => a + ingPts(p), 0);
+        const bagPts = bagItems().filter(d => String(d.id) !== String(S.target.id)).map(parse).filter(eligible).reduce((a, p) => a + ingPts(p), 0);
         const sec = Math.max(1, activeSec()), ph = S.pts / (sec / 3600), pips = [0, 1, 2, 3, 4].map(i => el('span', { style: 'display:inline-block;width:10px;height:10px;margin-left:3px;border-radius:50%;border:1px solid #999;background:' + (i < tp.up ? '#ffa726' : '#222') }));
         parts.push(el('div', { style: 'display:flex;justify-content:space-between;align-items:center;margin:6px 0 4px;color:#ffa726;font-weight:bold' }, el('span', { textContent: tp.name + ' (' + tp.lvl + ')' }), el('span', {}, ...pips)));
         if (tp.up >= 5) parts.push(el('div', { style: 'color:#81c784' }, 'Ten przedmiot ma już maksymalne ulepszenie (+5).'));
@@ -5842,7 +5848,7 @@
       el('div', { style: 'color:#aaa;margin-bottom:6px' }, 'Liczy przedmioty do ubrania (broń, zbroje, biżuteria…), które wpadają do torby po walkach, i przelicza je na punkty ulepszenia wybranego przedmiotu. Dane osobno dla każdej postaci.'),
       mkC('fightOnly', 'Licz tylko przedmioty, które pojawiły się w ciągu 25 s od walki'),
       el('div', { style: 'margin-top:4px' }, 'Najniższy poziom składnika: ', mnIn),
-      el('button', { textContent: '🔍 Diagnoza (wklej mi wynik)', style: 'margin-top:8px', onclick: () => { const bag = allItems().filter(d => d && d.loc === 'g'), t = S.target ? itemData(S.target.id) : null, locs = {}; allItems().forEach(d => { locs[d.loc] = (locs[d.loc] || 0) + 1; }); out.value = JSON.stringify({ przedmiotyWgLoc: locs, wTorbie: bag.length, przykladTorby: bag.slice(0, 3).map(d => ({ name: d.name, cl: d.cl, stat: String(d.stat || '').slice(0, 200) })), okna: [...document.querySelectorAll('.border-window,.c-window')].filter(w => /ulepsz|enhanc/i.test(w.innerText || '')).slice(0, 2).map(w => w.innerText.slice(0, 400) + ' || ' + w.className), cel: t ? { name: t.name, cl: t.cl, stat: String(t.stat || '') } : null, sesja: S }, null, 1); out.style.display = 'block'; out.select(); } }), out);
+      el('button', { textContent: '🔍 Diagnoza (wklej mi wynik)', style: 'margin-top:8px', onclick: () => { const bag = bagItems(), dom = Object.keys(domItems()).length, t = S.target ? itemData(S.target.id) : null, locs = {}; allItems().forEach(d => { locs[d.loc] = (locs[d.loc] || 0) + 1; }); out.value = JSON.stringify({ przedmiotyWgLoc: locs, wTorbie: bag.length, zDOM: dom, zEngine: allItems().length, enginePola: safe(() => Object.keys(W.Engine.items).slice(0, 30), null), przykladTorby: bag.slice(0, 3).map(d => ({ name: d.name, cl: d.cl, stat: String(d.stat || '').slice(0, 200) })), okna: [...document.querySelectorAll('.border-window,.c-window')].filter(w => /ulepsz|enhanc/i.test(w.innerText || '')).slice(0, 2).map(w => w.innerText.slice(0, 400) + ' || ' + w.className), cel: t ? { name: t.name, cl: t.cl, stat: String(t.stat || '') } : null, sesja: S }, null, 1); out.style.display = 'block'; out.select(); } }), out);
     root.apply = () => { if (ufEnabled) render(); };
     root.render = render; render();
     return root;
@@ -8162,7 +8168,7 @@
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.192.1' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.192.3' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
