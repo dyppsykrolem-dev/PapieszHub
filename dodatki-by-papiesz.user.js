@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.212.0
+// @version      2.213.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -39,7 +39,7 @@
   const GI_GLOBAL = new Set(['gi_init_v1', 'gi_drop_v1', 'gi_legtxt_v1', 'gi_lt_heroes_v2', 'gi_mw_wt_v1', 'gi_npcicon_v1', 'gi_up_icons_v1', 'gi_ks_img_v1', 'gi_ks_rank_v1', 'gi_resp_v1', 'gi_resp_learn_v1', 'gi_resp_dismissed_v1', 'gi_lt_seen_v1', 'gi_hit_off_v1']);
   const GI_GPFX = ['gi_drops_v2_', 'gi_ks_v1_', 'gi_kc_s_v1_'];
   // Wspólne ustawienia wizualne: dla wybranych dodatków klucze zapisują się bez sufiksu postaci (te same na wszystkich postaciach).
-  const SHARE_KEY = 'gi_share_v1'; GI_GLOBAL.add(SHARE_KEY); GI_GLOBAL.add('gi_prof_v1'); GI_GLOBAL.add('gi_layout_presets_v1'); GI_GLOBAL.add('gi_thsim_winpos_v1');
+  const SHARE_KEY = 'gi_share_v1'; GI_GLOBAL.add(SHARE_KEY); GI_GLOBAL.add('gi_prof_v1'); GI_GLOBAL.add('gi_layout_presets_v1'); GI_GLOBAL.add('gi_thsim_winpos_v1'); GI_GLOBAL.add('gi_thsim_scenes_v1');
   const SHARE_MAP = { flame: ['gi_flame_on_v1', 'gi_flame_cfg_v1'], haura: ['gi_haura_on_v1', 'gi_haura_cfg_v1'], legend: ['gi_lg_on_v1', 'gi_lg_cfg_v1'], gamefont: ['gi_gf_on_v1', 'gi_gf_cfg_v1'], cursor: ['gi_cursor_on_v1', 'gi_cursor_cfg_v1'], mapfx: ['gi_mapfx_on_v1', 'gi_mapfx_cfg_v1'], clock: ['gi_clock_on_v1', 'gi_clock_cfg_v1'], bars: ['gi_bars_on_v1', 'gi_bars_cfg_v1'], hudfx: ['gi_hudfx_on_v1', 'gi_hudfx_cfg_v1'], layout: ['gi_layout_on_v1', 'gi_layout_pos_v1', 'gi_layout_custom_v1', 'gi_layout_hid_v1', 'gi_layout_cfg_v1', 'gi_layout_img_v1'], thsim: ['gi_thsim_on_v1', 'gi_thsim_themes_v1', 'gi_thsim_cfg_v1'], nicks: ['gi_nk_on_v1', 'gi_nk_cfg_v1'], itemfr: ['gi_if_on_v1', 'gi_if_cfg_v1'], bg: ['gi_bg_on_v1', 'gi_bg_cfg_v1'], dmg: ['gi_dmg_on_v1', 'gi_dmg_cfg_v1'], aura: ['gi_aura_on_v1', 'gi_aura_cfg_v1'], gt: ['gi_gt_on_v1', 'gi_gt_cfg_v1'], e2border: ['gi_e2b_on_v1', 'gi_e2b_cfg_v1'], grouphl: ['gi_gh_on_v1', 'gi_gh_cfg_v1'], mapbright: ['gi_mb_on_v1', 'gi_mb_cfg_v1'] };
   const SHARE_KEYS = {}; Object.keys(SHARE_MAP).forEach(id => SHARE_MAP[id].forEach(k => { SHARE_KEYS[k] = id; }));
   let SHARE_CFG = null;
@@ -7721,13 +7721,19 @@
     const fmt = v => typeof v === 'number' ? v.toLocaleString('pl-PL') : String(v);
     s.opacity = (w.op === undefined || w.op === '' ? 100 : w.op) / 100;
     if (type === 'text') { s.background = 'none'; s.border = 'none'; s.boxShadow = 'none'; s.borderRadius = '0'; f.style.display = 'none'; }
+    else if (type === 'panel') { s.background = thC(w.cb, 'transparent'); s.border = (Number(w.bw) || 0) + 'px solid ' + thC(w.cbr, 'transparent'); s.borderRadius = (Number(w.rad) || 0) + 'px'; s.boxShadow = thC(w.glow, '') ? '0 0 10px ' + thC(w.glow, '') : 'none'; s.overflow = 'hidden'; f.style.display = 'none'; }
     else {
       s.background = thC(w.cb, 'transparent'); s.border = (Number(w.bw) || 0) + 'px solid ' + thC(w.cbr, 'transparent'); s.borderRadius = type === 'orb' ? '50%' : (Number(w.rad) || 0) + 'px';
       s.boxShadow = thC(w.glow, '') ? '0 0 10px ' + thC(w.glow, '') : 'none'; s.overflow = 'hidden';
       const c1 = thC(w.c1, '#e53935'), c2 = thC(w.c2, ''), fill = c2 ? 'linear-gradient(' + (vert ? 'to top' : 'to right') + ',' + c1 + ',' + c2 + ')' : c1;
       f.style.cssText = 'position:absolute;background:' + fill + ';transition:width .2s,height .2s;' + (vert ? 'left:0;right:0;bottom:0;height:' + p * 100 + '%;' : 'top:0;bottom:0;' + (w.rev ? 'right:0;' : 'left:0;') + 'width:' + p * 100 + '%;');
     }
+    if (type !== 'text' && w.bgi) {
+      const u = 'url("' + String(w.bgi).replace(/["\\\n\r]/g, '') + '")', fit = w.fit || 'stretch';
+      if (thOk(u)) { s.backgroundImage = u; s.backgroundRepeat = fit === 'tile' ? 'repeat' : 'no-repeat'; s.backgroundSize = fit === 'tile' ? 'auto' : fit === 'stretch' ? '100% 100%' : fit; s.backgroundPosition = 'center'; }
+    }
     t.style.cssText = 'position:absolute;left:0;top:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;white-space:nowrap;font:bold ' + (Number(w.fs) || 12) + 'px Arial,sans-serif;color:' + thC(w.tc, '#fff') + ';text-shadow:0 0 3px #000,0 1px 2px #000;';
+    if (type === 'panel') { t.textContent = ''; return; }
     const tm = w.tm || 'both', pc = d.dec ? (p * 100).toFixed(d.dec).replace('.', ',') + '%' : Math.round(p * 100) + '%';
     t.textContent = tm === 'none' ? '' : tm === 'pct' ? pc : tm === 'cur' ? fmt(d.cur == null ? '' : d.cur) : tm === 'curmax' ? (d.max != null ? fmt(d.cur) + ' / ' + fmt(d.max) : fmt(d.cur == null ? '' : d.cur)) : (d.max != null ? fmt(d.cur) + ' (' + pc + ')' : fmt(d.cur == null ? '' : d.cur));
   }
@@ -7743,6 +7749,9 @@
       if (inn && ov) { const a = inn.getBoundingClientRect().width, c = ov.getBoundingClientRect().width; if (c > 0) pc = Math.min(1, a / c); }
       return { pct: pc, cur: v, max: pc > 0.02 && v != null ? Math.round(v / pc) : null };
     }
+    if (src === 'nick') return { pct: 1, cur: String(hd.nick || '') };
+    if (src === 'nicklvl') return { pct: 1, cur: String(hd.nick || '') + (hd.lvl ? ' (' + hd.lvl + ')' : '') };
+    if (src === 'map') return { pct: 1, cur: String(((E && E.map && E.map.d) || {}).name || '') };
     const v = src === 'gold' ? hd.gold : src === 'credits' ? hd.credits : src === 'lvl' ? hd.lvl : src === 'runes' ? hd.runes : null;
     return { pct: 1, cur: num(v) != null ? num(v) : '' };
   }
@@ -7821,11 +7830,11 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
     };
     const FONTS = [['', 'z gry'], ['Arial, sans-serif', 'Arial'], ['Georgia, serif', 'Georgia'], ['"Courier New", monospace', 'Courier New'], ['"Trebuchet MS", sans-serif', 'Trebuchet MS'], ['Impact, sans-serif', 'Impact'], ['"Comic Sans MS", cursive', 'Comic Sans']];
     const ANCH = [['tl', 'lewy górny róg'], ['tc', 'góra, środek'], ['tr', 'prawy górny róg'], ['cl', 'lewa, środek'], ['cc', 'środek ekranu'], ['cr', 'prawa, środek'], ['bl', 'lewy dolny róg'], ['bc', 'dół, środek'], ['br', 'prawy dolny róg']];
-    const SRC = [['hp', 'życie'], ['exp', 'doświadczenie'], ['mana', 'mana (w walce)'], ['energy', 'energia (w walce)'], ['gold', 'złoto'], ['credits', 'kredyty'], ['lvl', 'poziom']];
+    const SRC = [['hp', 'życie'], ['exp', 'doświadczenie'], ['mana', 'mana (w walce)'], ['energy', 'energia (w walce)'], ['gold', 'złoto'], ['credits', 'kredyty'], ['lvl', 'poziom'], ['nick', 'nick postaci'], ['nicklvl', 'nick i poziom'], ['map', 'nazwa mapy'], ['none', '(brak – sam panel)']];
     let S = { rules: [], widgets: [], wins: [] }, cur = null, curW = null, curN = null, base = null, lvl = 0, stack = [], sidx = 0, lastPt = null;
     try { const r = JSON.parse(localStorage.getItem('sim_state_v1') || 'null'); if (r) S = Object.assign(S, r); else S.rules = JSON.parse(localStorage.getItem('sim_rules_v1') || '[]'); } catch (e) { /* */ }
     const uid = () => 'x' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36);
-    const fake = s => ({ hp: { pct: 0.82, cur: 4100, max: 5000 }, exp: { pct: 0.41, cur: '41,00%', dec: 2 }, mana: { pct: 0.6, cur: 600, max: 1000 }, energy: { pct: 0.5, cur: 50, max: 100 }, gold: { pct: 1, cur: 3118460 }, credits: { pct: 1, cur: 1250 }, lvl: { pct: 1, cur: 120 } }[s] || { pct: 1, cur: '' });
+    const fake = s => ({ hp: { pct: 0.82, cur: 4100, max: 5000 }, exp: { pct: 0.41, cur: '41,00%', dec: 2 }, mana: { pct: 0.6, cur: 600, max: 1000 }, energy: { pct: 0.5, cur: 50, max: 100 }, gold: { pct: 1, cur: 3118460 }, credits: { pct: 1, cur: 1250 }, lvl: { pct: 1, cur: 120 }, nick: { pct: 1, cur: 'Prawdomówca' }, nicklvl: { pct: 1, cur: 'Prawdomówca (423)' }, map: { pct: 1, cur: 'Altepetl Mahoptekan' } }[s] || { pct: 1, cur: '' });
     const st = document.createElement('style'); st.id = 'sim-theme'; document.head.append(st);
     const host = $('div', { id: 'sim-ui' }), sh = host.attachShadow({ mode: 'open' });
     const hl = $('div', { style: 'position:fixed;pointer-events:none;z-index:2147483646;border:2px dashed #ffd54f;background:rgba(255,213,79,.12);display:none' });
@@ -7910,12 +7919,14 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       S.widgets.forEach(w => { const e = thWdMake(w); wd.append(e); thWdRender(e, w, fake(w.src)); e.style.pointerEvents = 'auto'; e.style.cursor = 'move'; if (curW === w) e.style.outline = '2px dashed #00e5ff'; });
     }
     const wBox = $('div'), wList = $('div'), wSel = $('select'), wSrc = $('select');
-    [['bar', 'pasek'], ['orb', 'kula'], ['text', 'sam tekst']].forEach(o => wSel.append($('option', { value: o[0] }, o[1])));
+    const wFile = $('input', { type: 'file', accept: 'image/*', style: 'display:none' });
+    wFile.addEventListener('change', () => { if (wFile.files[0] && curW) blobToData(wFile.files[0], u => { curW.bgi = u; loadW(); afterW(); }); wFile.value = ''; });
+    [['bar', 'pasek'], ['orb', 'kula'], ['text', 'sam tekst'], ['panel', 'panel (samo tło)']].forEach(o => wSel.append($('option', { value: o[0] }, o[1])));
     SRC.forEach(o => wSrc.append($('option', { value: o[0] }, o[1])));
-    const COL = { hp: '#e53935', exp: '#d4a017', mana: '#2979ff', energy: '#43a047', gold: '#ffd54f', credits: '#26c6da', lvl: '#b554ff' };
+    const COL = { hp: '#e53935', exp: '#d4a017', mana: '#2979ff', energy: '#43a047', gold: '#ffd54f', credits: '#26c6da', lvl: '#b554ff', nick: '#ffffff', nicklvl: '#ffffff', map: '#ffffff' };
     const addW = () => {
-      const type = wSel.value, src = wSrc.value;
-      const w = { id: uid(), type, src, ax: 'bc', x: 0, y: 70, w: type === 'orb' ? 90 : type === 'text' ? 120 : 220, h: type === 'orb' ? 90 : type === 'text' ? 22 : 18, c1: COL[src] || '#e53935', cb: '#1b1b1b', cbr: '#c9a96a', bw: 2, rad: 6, tc: '#ffffff', fs: 12, tm: 'both' };
+      const type = wSel.value, src = type === 'panel' ? 'none' : wSrc.value;
+      const w = { id: uid(), type, src, ax: type === 'panel' ? 'tr' : 'bc', x: type === 'panel' ? 8 : 0, y: type === 'panel' ? 8 : 70, w: type === 'orb' ? 90 : type === 'text' ? 120 : type === 'panel' ? 220 : 220, h: type === 'orb' ? 90 : type === 'text' ? 22 : type === 'panel' ? 120 : 18, c1: COL[src] || '#e53935', cb: '#1b1b1b', cbr: '#c9a96a', bw: 2, rad: 6, tc: '#ffffff', fs: 12, tm: 'both' };
       S.widgets.push(w); curW = w; loadW(); afterW(); wBox.style.display = '';
     };
     function renderWList() {
@@ -7923,15 +7934,21 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       S.widgets.forEach((w, i) => {
         const sp = $('span', {}, (w === curW ? '▶ ' : '') + w.type + ' · ' + w.src); sp.onclick = () => { curW = w; loadW(); wBox.style.display = ''; renderW(); renderWList(); };
         const del = $('button', { onclick: () => { S.widgets.splice(i, 1); if (curW === w) curW = null; wBox.style.display = curW ? '' : 'none'; loadW(); afterW(); } }, '🗑');
-        wList.append($('div', { class: 'rl' }, sp, del));
+        const mv = d => $('button', { title: d < 0 ? 'Niżej (pod spód)' : 'Wyżej (na wierzch)', onclick: () => { const j = i + (d < 0 ? -1 : 1); if (j < 0 || j >= S.widgets.length) return; S.widgets.splice(i, 1); S.widgets.splice(j, 0, w); afterW(); } }, d < 0 ? '↓' : '↑');
+        wList.append($('div', { class: 'rl' }, sp, mv(-1), mv(1), del));
       });
     }
     const hideOrig = (sel, name) => { if (!document.querySelector(sel)) { alert('Nie znaleziono w eksporcie elementu: ' + name); return; } let r = S.rules.find(x => x.sel === sel); if (!r) { r = { sel, m: {}, on: true }; S.rules.push(r); } r.m.vis = 'all'; apply(); };
     wBox.append(
-      fldW('type', 'Rodzaj', 'sel', [['bar', 'pasek'], ['orb', 'kula'], ['text', 'sam tekst']]), fldW('src', 'Dane', 'sel', SRC), fldW('ax', 'Kotwica', 'sel', ANCH),
+      fldW('type', 'Rodzaj', 'sel', [['bar', 'pasek'], ['orb', 'kula'], ['text', 'sam tekst'], ['panel', 'panel (samo tło)']]), fldW('src', 'Dane', 'sel', SRC), fldW('ax', 'Kotwica', 'sel', ANCH),
       fldW('x', 'Przesunięcie X (px)', 'num', -2000, 2000), fldW('y', 'Przesunięcie Y (px)', 'num', -2000, 2000), fldW('w', 'Szerokość (px)', 'num', 10, 1500), fldW('h', 'Wysokość (px)', 'num', 6, 800),
       fldW('c1', 'Kolor wypełnienia', 'color'), fldW('c2', 'Drugi kolor (gradient)', 'color'), fldW('cb', 'Kolor tła', 'color'), fldW('cbr', 'Kolor ramki', 'color'), fldW('bw', 'Grubość ramki (px)', 'num', 0, 20), fldW('rad', 'Zaokrąglenie (px)', 'num', 0, 100), fldW('glow', 'Poświata (kolor)', 'color'),
       fldW('tc', 'Kolor tekstu', 'color'), fldW('fs', 'Rozmiar tekstu (px)', 'num', 6, 60), fldW('tm', 'Napis', 'sel', [['both', 'wartość i procent'], ['cur', 'wartość'], ['curmax', 'wartość / maksimum'], ['pct', 'procent'], ['none', 'brak']]),
+      $('div', { class: 'row', style: 'flex-wrap:wrap' }, $('span', { class: 'hint' }, 'Grafika tła widgetu:'),
+        $('button', { onclick: () => { if (!curW) return; wFile.click(); } }, '📁 Plik…'),
+        $('button', { onclick: () => { if (!curW) return; const u = (prompt('Adres grafiki (https://…):') || '').trim(); if (/^https:\/\//i.test(u)) { curW.bgi = u; loadW(); afterW(); } else if (u) alert('Adres musi zaczynać się od https://'); } }, '🔗 URL…'),
+        $('button', { onclick: () => { if (curW) { delete curW.bgi; loadW(); afterW(); } } }, '🗑 Usuń'), wFile),
+      fldW('fit', 'Dopasowanie grafiki', 'sel', [['stretch', 'rozciągnij'], ['contain', 'zmieść'], ['cover', 'wypełnij'], ['tile', 'kafelki']]),
       fldW('dir', 'Kierunek wypełniania', 'sel', [['h', 'poziomo'], ['v', 'pionowo']]), fldW('rev', 'Odwróć kierunek', 'sel', [['1', 'tak']]), fldW('op', 'Widoczność (%)', 'range', 0, 100));
     wBox.style.display = 'none';
     const wdSec = sec('📊 Widgety (paski, kule, napisy z danymi gry)', [
@@ -8019,7 +8036,21 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
     const prevCb = $('input', { type: 'checkbox', checked: true }); prevCb.onchange = () => { st.disabled = !prevCb.checked; wd.style.display = prevCb.checked ? '' : 'none'; };
     const hide = $('button', { onclick: () => { host.style.display = 'none'; hl.style.display = sl.style.display = 'none'; } }, '✖');
     const head = $('div', { id: 'hd' }, $('b', {}, '🧪 Symulator motywów'), $('label', { title: 'Pokaż lub ukryj efekt motywu' }, prevCb, ' podgląd'), hide);
-    P.append(head, $('div', { class: 'sec' }, selInfo, $('div', { class: 'hint', style: 'margin-top:4px' }, 'Kółko myszy = większy / mniejszy element · Shift+klik = element pod spodem · Esc = ukryj panel')),
+    // sceny: główny ekran oraz okna, dymki i panel walki zebrane w grze
+    let SC = []; try { SC = JSON.parse((document.getElementById('sim-scenes') || {}).textContent || '[]'); } catch (e) { SC = []; }
+    const scSel = $('select', { style: 'flex:1;min-width:0' }); scSel.append($('option', { value: 'main' }, 'Ekran główny'));
+    SC.forEach(x => scSel.append($('option', { value: x.id }, (x.kind === 'tip' ? '💬 ' : x.kind === 'battle' ? '⚔ ' : '🪟 ') + x.name)));
+    function switchScene(id) {
+      document.querySelectorAll('[data-sim-scene]:not([data-sim-scene="main"])').forEach(n => n.remove());
+      base = null; hl.style.display = sl.style.display = 'none';
+      if (id === 'main') { document.body.removeAttribute('data-scene'); return; }
+      const sc = SC.find(x => x.id === id); if (!sc) return;
+      const t = document.createElement('template'); t.innerHTML = sc.html; const n = t.content.firstElementChild; if (!n) return;
+      n.setAttribute('data-sim-scene', id); document.body.setAttribute('data-scene', id); document.body.insertBefore(n, wd);
+    }
+    scSel.addEventListener('change', () => switchScene(scSel.value));
+    const scRow = SC.length ? $('div', { class: 'row' }, $('label', { style: 'flex:0 0 auto' }, 'Scena'), scSel) : $('span');
+    P.append(head, $('div', { class: 'sec' }, scRow, selInfo, $('div', { class: 'hint', style: 'margin-top:4px' }, 'Kółko myszy = większy / mniejszy element · Shift+klik = element pod spodem · Esc = ukryj panel')),
       body, $('div', { class: 'sec' }, $('b', {}, 'Zmiany w motywie'), listBox), codeBox);
     sh.append($('style', {}, SIM_CSS), P);
     document.body.append(wd, host, hl, sl);
@@ -8069,6 +8100,34 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
   }
 
   // ===== Symulator motywów: eksport interfejsu gry do samodzielnego pliku HTML =====
+  // ===== Symulator motywów: pobieranie „zdjęć” elementów interfejsu (do eksportu i do zbierania scen) =====
+  function thsimOurs(n) { const id = n.id || '', c = typeof n.className === 'string' ? n.className : ''; return /^gi-/.test(id) || /(^|\s)gi-/.test(c) || id === 'gi-panel'; }
+  function thsimSnap(n, opts) {
+    opts = opts || {};
+    const cl = n.cloneNode(true), oc = n.querySelectorAll('canvas'), cc = cl.querySelectorAll('canvas');
+    oc.forEach((c, i) => {
+      const t = cc[i]; if (!t) return; let u = ''; try { u = c.toDataURL('image/jpeg', 0.7); } catch (e) { /* zanieczyszczone płótno – użyjemy szachownicy */ }
+      const r = c.getBoundingClientRect(), d = document.createElement('div');
+      if (c.id) d.id = c.id; d.className = c.className;
+      d.setAttribute('style', (c.getAttribute('style') || '') + ';width:' + Math.round(r.width) + 'px;height:' + Math.round(r.height) + 'px;' + (u ? 'background:url(' + u + ') center/100% 100%;' : 'background:repeating-conic-gradient(#556 0% 25%,#445 0% 50%) 0 0/24px 24px;'));
+      t.replaceWith(d);
+    });
+    const kill = []; cl.querySelectorAll('script,noscript,iframe').forEach(x => kill.push(x));
+    cl.querySelectorAll('*').forEach(x => { if (thsimOurs(x)) kill.push(x); });
+    if (opts.noChat) cl.querySelectorAll('[class*="new-chat-message"]').forEach(x => kill.push(x));
+    kill.forEach(x => { try { x.remove(); } catch (e) { /* */ } });
+    [cl].concat([...cl.querySelectorAll('*')]).forEach(x => { [...x.attributes].forEach(a => { if (/^on/i.test(a.name) || /^data-gi-/i.test(a.name)) x.removeAttribute(a.name); }); });
+    return cl;
+  }
+  // fragment (np. jedno okno lub dymek) razem z płytkimi kopiami przodków, żeby style zależne od położenia w drzewie działały
+  function thsimFragment(n, opts) {
+    let cur = thsimSnap(n, opts);
+    for (let p = n.parentElement; p && p !== document.body && p !== document.documentElement; p = p.parentElement) {
+      const w = p.cloneNode(false); [...w.attributes].forEach(a => { if (/^on/i.test(a.name) || /^data-gi-/i.test(a.name)) w.removeAttribute(a.name); });
+      w.append(cur); cur = w;
+    }
+    return cur.outerHTML;
+  }
   function thsimExport(opts) {
     opts = opts || {};
     if (document.querySelector('[data-thwin-in]')) throw new Error('jakiś panel jest teraz wszczepiony w okno motywu, więc nie trafiłby do eksportu. Wyłącz na chwilę motyw z oknem i spróbuj ponownie');
@@ -8081,29 +8140,16 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       if (o.tagName === 'LINK' && ss.href) heads.push('<link rel="stylesheet" href="' + esc(ss.href) + '">');
       else if (o.tagName === 'STYLE') { const t = o.textContent || ''; if (t && !/#gi-|\.gi-|\[data-gi-/.test(t)) heads.push('<style>' + t.replace(/<\/style/gi, '<\\/style') + '</style>'); }
     });
-    const kids = [...document.body.children].filter(n => !/^(SCRIPT|STYLE|LINK|NOSCRIPT|IFRAME|META)$/.test(n.tagName) && !ours(n)).map(n => {
-      const cl = n.cloneNode(true), oc = n.querySelectorAll('canvas'), cc = cl.querySelectorAll('canvas');
-      oc.forEach((c, i) => {
-        const t = cc[i]; if (!t) return; let u = ''; try { u = c.toDataURL('image/jpeg', 0.7); } catch (e) { /* zanieczyszczone płótno – użyjemy szachownicy */ }
-        const r = c.getBoundingClientRect(), d = document.createElement('div');
-        if (c.id) d.id = c.id; d.className = c.className;
-        d.setAttribute('style', (c.getAttribute('style') || '') + ';width:' + Math.round(r.width) + 'px;height:' + Math.round(r.height) + 'px;' + (u ? 'background:url(' + u + ') center/100% 100%;' : 'background:repeating-conic-gradient(#556 0% 25%,#445 0% 50%) 0 0/24px 24px;'));
-        t.replaceWith(d);
-      });
-      const kill = []; cl.querySelectorAll('script,noscript,iframe').forEach(x => kill.push(x));
-      cl.querySelectorAll('*').forEach(x => { if (ours(x)) kill.push(x); });
-      if (opts.noChat) cl.querySelectorAll('[class*="new-chat-message"]').forEach(x => kill.push(x));
-      kill.forEach(x => { try { x.remove(); } catch (e) { /* */ } });
-      [cl].concat([...cl.querySelectorAll('*')]).forEach(x => { [...x.attributes].forEach(a => { if (/^on/i.test(a.name) || /^data-gi-/i.test(a.name)) x.removeAttribute(a.name); }); });
-      return cl;
-    });
+    const kids = [...document.body.children].filter(n => !/^(SCRIPT|STYLE|LINK|NOSCRIPT|IFRAME|META)$/.test(n.tagName) && !ours(n)).map(n => { const cl = thsimSnap(n, opts); cl.setAttribute('data-sim-scene', 'main'); return cl; });
+    const scenes = (opts.scenes || []).map(x => ({ id: x.id, name: x.name, kind: x.kind, html: x.html }));
     const fns = [thOk, thParseCss, thBuild, thCss, layGetSel, thC, thWdPos, thWdMake, thWdRender, thWinMake, simMain].map(f => f.toString()).join('\n');
     return '<!DOCTYPE html><html ' + attrs(document.documentElement) + '><head><meta charset="utf-8"><title>Symulator motywów</title><base href="' + esc(document.baseURI) + '">\n' + heads.join('\n') +
-      '\n<style>body *{pointer-events:auto !important}</style></head><body ' + attrs(document.body) + '>\n' + kids.map(k => k.outerHTML).join('\n') +
+      '\n<style>body *{pointer-events:auto !important}body[data-scene]:not([data-scene="main"]) > [data-sim-scene="main"]{display:none !important}</style></head><body ' + attrs(document.body) + '>\n' + kids.map(k => k.outerHTML).join('\n') +
+      '\n<script type="application/json" id="sim-scenes">' + JSON.stringify(scenes).replace(/</g, '\\u003c') + '</scr' + 'ipt>' +
       '\n<script>const SIM_CSS = ' + JSON.stringify(SIM_CSS).replace(/</g, '\\u003c') + ';\n' + fns + '\nsimMain();</scr' + 'ipt></body></html>';
   }
   function buildThemeSimView(on) {
-    const cfg = Object.assign({ noChat: false }, readLS('gi_thsim_cfg_v1', {}));
+    const cfg = Object.assign({ noChat: false, collect: false, withScenes: true }, readLS('gi_thsim_cfg_v1', {}));
     const themes = readLS('gi_thsim_themes_v1', []);
     const st = document.createElement('style'); st.id = 'gi-thsim-css'; document.head.append(st);
     const wroot = document.createElement('div'); wroot.id = 'gi-thw'; wroot.style.cssText = 'position:fixed;left:0;top:0;right:0;bottom:0;pointer-events:none;z-index:41';
@@ -8141,13 +8187,64 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
         try { const d = thWdGame(v.w.src); if (d.hide) v.e.style.display = 'none'; else { v.e.style.display = ''; thWdRender(v.e, v.w, d); } } catch (e) { /* */ }
       });
     }, 200);
+    // ----- zbieracz scen: zapamiętuje wygląd okien, dymków i panelu walki, gdy pojawią się podczas zwykłej gry -----
+    const scenes = readLS('gi_thsim_scenes_v1', []);
+    const sceneBox = el('div', { style: 'margin-top:6px' }), sceneNote = el('div', { style: 'color:#90a4ae;font-size:11px;margin:4px 0;min-height:14px' });
+    const saveCfg = () => writeLS('gi_thsim_cfg_v1', cfg);
+    const saveScenes = () => { writeLS('gi_thsim_scenes_v1', scenes); return readLS('gi_thsim_scenes_v1', []).length === scenes.length; };
+    const tokOf = e => [...e.classList].filter(c => c.length < 40 && !/^(active|selected|open|show|hover|visible|focus|hidden|disabled|bad-target)$/i.test(c) && !/\d{3,}/.test(c)).sort().join('.');
+    const sigOf = n => tokOf(n) + '>' + [...n.children].slice(0, 3).map(tokOf).join(',');
+    const nameOf = (n, kind) => {
+      let t = ''; const h = n.querySelector('.header-label-positioner,.header,[class*="header"],[class*="title"],h1,h2'); if (h) t = (h.textContent || '').trim();
+      if (!t) t = (n.textContent || '').trim(); t = t.replace(/\s+/g, ' ').slice(0, 28);
+      return (kind === 'tip' ? 'Dymek: ' : kind === 'battle' ? 'Walka: ' : 'Okno: ') + (t || String(n.className).split(/\s+/)[0] || n.tagName.toLowerCase());
+    };
+    const seenOk = n => { if (!n.isConnected) return false; const r = n.getBoundingClientRect(); if (r.width < 24 || r.height < 24) return false; const c = getComputedStyle(n); return c.display !== 'none' && c.visibility !== 'hidden'; };
+    function renderScenes() {
+      sceneBox.textContent = '';
+      sceneNote.textContent = cfg.collect ? '● Zbieranie włączone – otwieraj okna i najeżdżaj na przedmioty, a zapiszą się same.' : 'Zbieranie wyłączone.';
+      if (!scenes.length) { sceneBox.append(el('div', { style: 'color:#90a4ae;font-size:11px' }, 'Brak zebranych scen.')); return; }
+      scenes.forEach((sc, i) => {
+        const dl = el('button', { textContent: '🗑', title: 'Usuń scenę', style: 'cursor:pointer;margin-left:4px' }); dl.onclick = () => { scenes.splice(i, 1); saveScenes(); renderScenes(); };
+        sceneBox.append(el('div', { style: 'display:flex;align-items:center;justify-content:space-between;font-size:12px;margin:2px 0' }, el('span', { style: 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, (sc.kind === 'tip' ? '💬 ' : sc.kind === 'battle' ? '⚔ ' : '🪟 ') + sc.name), dl));
+      });
+      const cl = el('button', { textContent: '🗑 Wyczyść wszystkie sceny', style: 'cursor:pointer;margin-top:4px' }); cl.onclick = () => { if (confirm('Usunąć wszystkie zebrane sceny?')) { scenes.length = 0; saveScenes(); renderScenes(); } };
+      sceneBox.append(cl);
+    }
+    function capture(n, kind) {
+      if (!cfg.collect || !on() || scenes.length >= 40 || !seenOk(n) || n.closest('[id^="gi-"],.gi-float')) return;
+      const sig = kind + '|' + sigOf(n); if (scenes.some(x => x.sig === sig)) return;
+      let html; try { html = thsimFragment(n, cfg); } catch (e) { return; }
+      if (html.length > 400000) return;
+      scenes.push({ id: 's' + Date.now().toString(36) + scenes.length, sig, kind, name: nameOf(n, kind), html });
+      if (!saveScenes()) { scenes.pop(); saveScenes(); cfg.collect = false; saveCfg(); sceneNote.textContent = 'Pamięć przeglądarki jest pełna – zbieranie wyłączone. Usuń część scen.'; }
+      renderScenes();
+    }
+    setInterval(() => {
+      if (!cfg.collect || !on()) return;
+      document.querySelectorAll('.border-window, .battle-window, .battle-controller').forEach(n => {
+        if (n.parentElement && n.parentElement.closest('.border-window')) return;
+        capture(n, /battle/.test(String(n.className)) ? 'battle' : 'window');
+      });
+    }, 1200);
+    let tipObs = null, tipNode = null;
+    setInterval(() => {
+      const t = document.querySelector('.tip-layer'); if (!t || t === tipNode) return;
+      tipNode = t; if (tipObs) tipObs.disconnect();
+      tipObs = new MutationObserver(ms => {
+        if (!cfg.collect || !on()) return; const add = new Set();
+        ms.forEach(m => m.addedNodes.forEach(a => { if (a.nodeType === 1) { let c = a; while (c.parentElement && c.parentElement !== t) c = c.parentElement; if (c.parentElement === t) add.add(c); } }));
+        add.forEach(c => setTimeout(() => capture(c, 'tip'), 150));
+      });
+      tipObs.observe(t, { childList: true, subtree: true });
+    }, 2000);
     const apply = () => { st.textContent = on() ? thCss([].concat(...themes.filter(t => t.on !== false).map(t => t.rules || []))) : ''; sync(); };
     const saveT = () => { writeLS('gi_thsim_themes_v1', themes); const back = readLS('gi_thsim_themes_v1', []); const ok = back.length === themes.length; apply(); renderList(); return ok; };
     const status = el('div', { style: 'color:#90a4ae;font-size:11px;margin:4px 0;min-height:14px' });
     const exp = el('button', { textContent: '📤 Eksportuj interfejs gry do symulatora', style: 'cursor:pointer;width:100%;padding:7px;font-weight:bold' });
     exp.onclick = () => {
       try {
-        const html = thsimExport(cfg), a = document.createElement('a');
+        const html = thsimExport(Object.assign({}, cfg, { scenes: cfg.withScenes !== false ? scenes : [] })), a = document.createElement('a');
         a.href = URL.createObjectURL(new Blob([html], { type: 'text/html' })); a.download = 'symulator-motywu.html'; document.body.append(a); a.click();
         setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
         status.textContent = '✔ Zapisano plik symulator-motywu.html (' + Math.round(html.length / 1024) + ' KB). Otwórz go w przeglądarce (najlepiej Chrome), połączony z internetem.';
@@ -8182,11 +8279,15 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
         listBox.append(el('div', { style: 'display:flex;align-items:center;justify-content:space-between;font-size:12px;margin:3px 0' }, el('label', { style: 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, cb, ' ' + t.name + ' (' + ((t.rules || []).length + (t.widgets || []).length + (t.wins || []).length) + ')'), el('span', { style: 'white-space:nowrap' }, cp, dl)));
       });
     }
-    renderList();
+    renderList(); renderScenes();
     const root = el('div');
     root.settingsBox = el('div', {},
       el('div', { style: 'color:#90a4ae;font-size:11px;margin-bottom:6px' }, '1) Wyeksportuj interfejs do pliku. 2) Otwórz plik w przeglądarce i edytuj elementy poza grą. 3) Skopiuj wygenerowany kod i wklej go tutaj. Dodatek zmienia tylko wygląd.'),
-      exp, noChat, status,
+      exp, noChat,
+      uiChk(cfg, 'withScenes', 'Dołącz zebrane sceny do eksportu', saveCfg), status,
+      el('div', { style: 'font-weight:bold;margin-top:8px' }, '🎞 Zbieranie scen'),
+      el('div', { style: 'color:#90a4ae;font-size:11px' }, 'Gdy włączone, dodatek sam zapisuje wygląd każdego nowego okna, dymka i panelu walki, który zobaczysz w grze. Eksport zawiera je jako zakładki w symulatorze. To tylko podgląd tego, co i tak widzisz, nic nie jest klikane.'),
+      uiChk(cfg, 'collect', 'Zbieraj sceny podczas gry', () => { saveCfg(); renderScenes(); }), sceneNote, sceneBox,
       el('div', { style: 'font-weight:bold;margin-top:6px' }, 'Wklej kod motywu'), nameIn, codeIn, add, listBox);
     root.apply = apply; apply();
     return root;
@@ -9773,7 +9874,7 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.212.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.213.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
