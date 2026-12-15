@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.214.1
+// @version      2.215.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -7664,6 +7664,13 @@
       add('background-image', bu); add('background-repeat', f === 'tile' ? 'repeat' : 'no-repeat');
       add('background-size', f === 'tile' ? 'auto' : f === 'stretch' ? '100% 100%' : f); add('background-position', 'center'); if (!n(m.bgc)) add('background-color', 'transparent');
     }
+    // ramka z grafiki dzielonej na 9 części, rysowana na zewnątrz elementu (nie przesuwa układu gry)
+    const bi = n(m.bim) ? 'url("' + String(m.bim).replace(/["\\\n\r]/g, '') + '")' : '';
+    if (bi && thOk(bi)) {
+      const sl = Math.max(1, Math.min(500, Number(m.bis) || 32)), bw2 = Math.max(1, Math.min(200, Number(m.biw) || sl)), ou = n(m.bio) ? Math.max(0, Math.min(200, Number(m.bio))) : bw2;
+      add('border-style', 'solid'); add('border-width', '0'); add('border-image-source', bi); add('border-image-slice', sl);
+      add('border-image-width', bw2 + 'px'); add('border-image-outset', ou + 'px'); add('border-image-repeat', /^(stretch|repeat|round|space)$/.test(m.bir || '') ? m.bir : 'stretch');
+    }
     if (n(m.bw) || n(m.bc)) add('border', (n(m.bw) ? m.bw : 1) + 'px ' + (m.bs || 'solid') + ' ' + (m.bc || '#ffffff'));
     if (n(m.rad)) add('border-radius', m.rad + 'px');
     if (n(m.glow)) add('box-shadow', '0 0 ' + (n(m.glowpx) ? m.glowpx : 10) + 'px ' + m.glow);
@@ -8002,8 +8009,19 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
     const nudge = (dx, dy) => { if (!needSel()) return; cur.m.tx = (Number(cur.m.tx) || 0) + dx; cur.m.ty = (Number(cur.m.ty) || 0) + dy; load(); commit(); };
     const setVis = v => { if (!needSel()) return; if (v) cur.m.vis = v; else delete cur.m.vis; load(); commit(); };
     const arrow = (t, dx, dy) => $('button', { title: 'Przesuń o 10 px', onclick: () => nudge(dx, dy) }, t);
+    const setFrame = u => {
+      if (!needSel()) return; const im = new Image();
+      im.onload = () => { const mn = Math.min(im.naturalWidth, im.naturalHeight); cur.m.bim = u; cur.m.bis = Math.max(2, Math.round(mn / 3)); cur.m.biw = Math.min(60, cur.m.bis); delete cur.m.bio; load(); commit(); };
+      im.onerror = () => alert('Nie udało się wczytać grafiki.'); im.src = u;
+    };
+    const frFile = $('input', { type: 'file', accept: 'image/*', style: 'display:none' });
+    frFile.addEventListener('change', () => { if (frFile.files[0]) blobToData(frFile.files[0], setFrame); frFile.value = ''; });
+    const frameRow = $('div', { class: 'row', style: 'flex-wrap:wrap' }, $('span', { class: 'hint' }, 'Ramka z grafiki (9 części):'),
+      $('button', { onclick: () => { if (needSel()) frFile.click(); } }, '🖼 Plik…'),
+      $('button', { onclick: () => { if (!needSel()) return; const u = (prompt('Adres grafiki ramki (https://…):') || '').trim(); if (/^https:\/\//i.test(u)) setFrame(u); else if (u) alert('Adres musi zaczynać się od https://'); } }, '🔗 URL…'),
+      $('button', { onclick: () => { if (cur) { ['bim', 'bis', 'biw', 'bio', 'bir'].forEach(k => delete cur.m[k]); load(); commit(); } } }, '🗑 Usuń'), frFile);
     const selBlock = $('div', { style: 'display:none' },
-      fld('bgc', 'Kolor tła', 'color'), imgRow, fld('rad', 'Zaokrąglenie (px)', 'num', 0, 80), fld('bc', 'Kolor ramki', 'color'), fld('fc', 'Kolor tekstu', 'color'), fld('op', 'Widoczność (%)', 'range', 0, 100), fld('sc', 'Rozmiar (%)', 'range', 20, 300),
+      fld('bgc', 'Kolor tła', 'color'), imgRow, frameRow, fld('biw', 'Grubość ramki z grafiki (px)', 'num', 1, 200), fld('rad', 'Zaokrąglenie (px)', 'num', 0, 80), fld('bc', 'Kolor ramki', 'color'), fld('fc', 'Kolor tekstu', 'color'), fld('op', 'Widoczność (%)', 'range', 0, 100), fld('sc', 'Rozmiar (%)', 'range', 20, 300),
       $('div', { class: 'row' }, $('label', {}, 'Przesuń'), arrow('⬅', -10, 0), arrow('⬆', 0, -10), arrow('⬇', 0, 10), arrow('➡', 10, 0)),
       $('div', { class: 'row', style: 'flex-wrap:wrap' }, $('button', { onclick: () => setVis('all') }, '🙈 Ukryj'), $('button', { title: 'Ukrywa tło i ramkę, zostawia zawartość', onclick: () => setVis('self') }, '🙈 Ukryj tylko tło'), $('button', { onclick: () => setVis('') }, '👁 Pokaż'), $('button', { onclick: () => { if (!needSel()) return; cur.m = {}; load(); commit(); } }, '↺ Cofnij zmiany')));
     const addPreset = (type, src) => { wSel.value = type; if (src) wSrc.value = src; addW(); };
@@ -8020,7 +8038,7 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       $('div', { class: 'row', style: 'flex-wrap:wrap' }, $('button', { onclick: () => copyTxt(genCode()) }, '📋 Kopiuj kod motywu'), $('button', { onclick: () => { const t = prompt('Wklej kod motywu:'); if (!t) return; try { const d = parseCode(t); S.rules = d.rules.map(r => ({ sel: r.sel, m: r.m || {}, on: r.on !== false })); S.widgets = d.widgets || []; S.wins = d.wins || []; nameIn.value = d.name || nameIn.value; refreshAll(); } catch (e) { alert('To nie wygląda na kod motywu.'); } } }, '📥 Wklej kod')));
     body.append(
       sec('🎨 Tło i grafika', [fld('fit', 'Dopasowanie grafiki', 'sel', [['stretch', 'rozciągnij'], ['contain', 'zmieść'], ['cover', 'wypełnij'], ['tile', 'kafelki']])], true),
-      sec('▭ Obramowanie i poświata', [fld('bw', 'Grubość ramki (px)', 'num', 0, 30), fld('bs', 'Styl ramki', 'sel', [['solid', 'ciągła'], ['dashed', 'kreskowana'], ['dotted', 'kropkowana'], ['double', 'podwójna']]), fld('glow', 'Poświata ramki (kolor)', 'color'), fld('glowpx', 'Siła poświaty (px)', 'num', 0, 60)], true),
+      sec('▭ Obramowanie i poświata', [fld('bis', 'Ramka z grafiki: rogi w grafice (px)', 'num', 1, 500), fld('bio', 'Ramka z grafiki: odsunięcie na zewnątrz (px)', 'num', 0, 200), fld('bir', 'Ramka z grafiki: boki', 'sel', [['stretch', 'rozciągnij'], ['repeat', 'powtarzaj'], ['round', 'powtarzaj (dopasuj)'], ['space', 'powtarzaj z odstępami']]), fld('bw', 'Grubość ramki (px)', 'num', 0, 30), fld('bs', 'Styl ramki', 'sel', [['solid', 'ciągła'], ['dashed', 'kreskowana'], ['dotted', 'kropkowana'], ['double', 'podwójna']]), fld('glow', 'Poświata ramki (kolor)', 'color'), fld('glowpx', 'Siła poświaty (px)', 'num', 0, 60)], true),
       sec('🔤 Tekst', [fld('fs', 'Rozmiar (px)', 'num', 6, 80), fld('fw', 'Pogrubienie', 'sel', [['normal', 'normalne'], ['bold', 'pogrubione']]), fld('ff', 'Czcionka', 'sel', FONTS), fld('tsc', 'Poświata tekstu (kolor)', 'color')]),
       sec('✨ Efekty', [fld('br', 'Jasność (%)', 'range', 0, 250), fld('ct', 'Kontrast (%)', 'range', 0, 250), fld('sat', 'Nasycenie (%)', 'range', 0, 300), fld('hue', 'Barwa (°)', 'range', 0, 360), fld('gs', 'Szarość (%)', 'range', 0, 100), fld('bl', 'Rozmycie (px)', 'range', 0, 20), fld('dsc', 'Poświata obiektu (kolor)', 'color'), fld('dspx', 'Siła poświaty obiektu (px)', 'num', 0, 40)]),
       sec('📐 Układ', [fld('tx', 'Przesuń w poziomie (px)', 'num', -3000, 3000), fld('ty', 'Przesuń w pionie (px)', 'num', -3000, 3000), fld('w', 'Szerokość (px)', 'num', 0, 4000), fld('h', 'Wysokość (px)', 'num', 0, 4000)]),
@@ -9898,7 +9916,7 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.214.1' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.215.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
