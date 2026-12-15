@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.220.0
+// @version      2.221.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -7746,10 +7746,11 @@
       const u = 'url("' + String(w.bgi).replace(/["\\\n\r]/g, '') + '")', fit = w.fit || 'stretch';
       if (thOk(u)) { s.backgroundImage = u; s.backgroundRepeat = fit === 'tile' ? 'repeat' : 'no-repeat'; s.backgroundSize = fit === 'tile' ? 'auto' : fit === 'stretch' ? '100% 100%' : fit; s.backgroundPosition = 'center'; }
     }
-    t.style.cssText = 'position:absolute;left:0;top:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;white-space:nowrap;font:bold ' + (Number(w.fs) || 12) + 'px Arial,sans-serif;color:' + thC(w.tc, '#fff') + ';text-shadow:0 0 3px #000,0 1px 2px #000;';
+    t.style.cssText = 'position:absolute;left:0;top:0;right:0;bottom:0;display:flex;align-items:center;justify-content:' + (w.al === 'l' ? 'flex-start' : w.al === 'r' ? 'flex-end' : 'center') + ';white-space:nowrap;font:bold ' + (Number(w.fs) || 12) + 'px Arial,sans-serif;color:' + thC(w.tc, '#fff') + ';text-shadow:0 0 3px #000,0 1px 2px #000;';
     if (type === 'panel') { t.textContent = ''; return; }
     const tm = w.tm || 'both', pc = d.dec ? (p * 100).toFixed(d.dec).replace('.', ',') + '%' : Math.round(p * 100) + '%';
-    t.textContent = tm === 'none' ? '' : tm === 'pct' ? pc : tm === 'cur' ? fmt(d.cur == null ? '' : d.cur) : tm === 'curmax' ? (d.max != null ? fmt(d.cur) + ' / ' + fmt(d.max) : fmt(d.cur == null ? '' : d.cur)) : (d.max != null ? fmt(d.cur) + ' (' + pc + ')' : fmt(d.cur == null ? '' : d.cur));
+    const pre = typeof w.pre === 'string' ? w.pre.slice(0, 30) : '', suf = typeof w.suf === 'string' ? w.suf.slice(0, 30) : '';
+    t.textContent = tm === 'none' ? '' : pre + (tm === 'pct' ? pc : tm === 'cur' ? fmt(d.cur == null ? '' : d.cur) : tm === 'curmax' ? (d.max != null ? fmt(d.cur) + ' / ' + fmt(d.max) : fmt(d.cur == null ? '' : d.cur)) : (d.max != null ? fmt(d.cur) + ' (' + pc + ')' : fmt(d.cur == null ? '' : d.cur))) + suf;
   }
   // dane z gry dla widgetów (tylko w grze; symulator używa danych przykładowych)
   function thWdGame(src) {
@@ -7765,6 +7766,7 @@
     }
     if (src === 'nick') return { pct: 1, cur: String(hd.nick || '') };
     if (src === 'nicklvl') return { pct: 1, cur: String(hd.nick || '') + (hd.lvl ? ' (' + hd.lvl + ')' : '') };
+    if (src === 'world') { const n = document.querySelector('.world-wrapper-light-mode, .hud-container .world-name'); return { pct: 1, cur: n ? String(n.textContent).trim() : '' }; }
     if (src === 'map') return { pct: 1, cur: String(((E && E.map && E.map.d) || {}).name || '') };
     const v = src === 'gold' ? hd.gold : src === 'credits' ? hd.credits : src === 'lvl' ? hd.lvl : src === 'runes' ? hd.runes : null;
     return { pct: 1, cur: num(v) != null ? num(v) : '' };
@@ -7844,11 +7846,11 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
     };
     const FONTS = [['', 'z gry'], ['Arial, sans-serif', 'Arial'], ['Georgia, serif', 'Georgia'], ['"Courier New", monospace', 'Courier New'], ['"Trebuchet MS", sans-serif', 'Trebuchet MS'], ['Impact, sans-serif', 'Impact'], ['"Comic Sans MS", cursive', 'Comic Sans']];
     const ANCH = [['tl', 'lewy górny róg'], ['tc', 'góra, środek'], ['tr', 'prawy górny róg'], ['cl', 'lewa, środek'], ['cc', 'środek ekranu'], ['cr', 'prawa, środek'], ['bl', 'lewy dolny róg'], ['bc', 'dół, środek'], ['br', 'prawy dolny róg']];
-    const SRC = [['hp', 'życie'], ['exp', 'doświadczenie'], ['mana', 'mana (w walce)'], ['energy', 'energia (w walce)'], ['gold', 'złoto'], ['credits', 'kredyty'], ['lvl', 'poziom'], ['nick', 'nick postaci'], ['nicklvl', 'nick i poziom'], ['map', 'nazwa mapy'], ['none', '(brak – sam panel)']];
+    const SRC = [['hp', 'życie'], ['exp', 'doświadczenie'], ['mana', 'mana (w walce)'], ['energy', 'energia (w walce)'], ['gold', 'złoto'], ['credits', 'kredyty'], ['lvl', 'poziom'], ['nick', 'nick postaci'], ['nicklvl', 'nick i poziom'], ['map', 'nazwa mapy'], ['world', 'nazwa świata'], ['none', '(brak – sam panel)']];
     let S = { rules: [], widgets: [], wins: [] }, cur = null, curW = null, curN = null, base = null, lvl = 0, stack = [], sidx = 0, lastPt = null;
     try { const r = JSON.parse(localStorage.getItem('sim_state_v1') || 'null'); if (r) S = Object.assign(S, r); else S.rules = JSON.parse(localStorage.getItem('sim_rules_v1') || '[]'); } catch (e) { /* */ }
     const uid = () => 'x' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36);
-    const fake = s => ({ hp: { pct: 0.82, cur: 4100, max: 5000 }, exp: { pct: 0.41, cur: '41,00%', dec: 2 }, mana: { pct: 0.6, cur: 600, max: 1000 }, energy: { pct: 0.5, cur: 50, max: 100 }, gold: { pct: 1, cur: 3118460 }, credits: { pct: 1, cur: 1250 }, lvl: { pct: 1, cur: 120 }, nick: { pct: 1, cur: 'Prawdomówca' }, nicklvl: { pct: 1, cur: 'Prawdomówca (423)' }, map: { pct: 1, cur: 'Altepetl Mahoptekan' } }[s] || { pct: 1, cur: '' });
+    const fake = s => ({ hp: { pct: 0.82, cur: 4100, max: 5000 }, exp: { pct: 0.41, cur: '41,00%', dec: 2 }, mana: { pct: 0.6, cur: 600, max: 1000 }, energy: { pct: 0.5, cur: 50, max: 100 }, gold: { pct: 1, cur: 3118460 }, credits: { pct: 1, cur: 1250 }, lvl: { pct: 1, cur: 120 }, nick: { pct: 1, cur: 'Prawdomówca' }, nicklvl: { pct: 1, cur: 'Prawdomówca (423)' }, map: { pct: 1, cur: 'Altepetl Mahoptekan' }, world: { pct: 1, cur: 'Arkantes' } }[s] || { pct: 1, cur: '' });
     const st = document.createElement('style'); st.id = 'sim-theme'; document.head.append(st);
     const host = $('div', { id: 'sim-ui' }), sh = host.attachShadow({ mode: 'open' });
     const hl = $('div', { style: 'position:fixed;pointer-events:none;z-index:2147483646;border:2px dashed #ffd54f;background:rgba(255,213,79,.12);display:none' });
@@ -7971,7 +7973,7 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
         $('button', { onclick: () => { if (!curW) return; const u = (prompt('Adres grafiki (https://…):') || '').trim(); if (/^https:\/\//i.test(u)) { curW.bgi = u; loadW(); afterW(); } else if (u) alert('Adres musi zaczynać się od https://'); } }, '🔗 URL…'),
         $('button', { onclick: () => { if (curW) { delete curW.bgi; loadW(); afterW(); } } }, '🗑 Usuń'), wFile),
       fldW('fit', 'Dopasowanie grafiki', 'sel', [['stretch', 'rozciągnij'], ['contain', 'zmieść'], ['cover', 'wypełnij'], ['tile', 'kafelki']]),
-      fldW('full', 'Rozmiar', 'sel', [['1', 'na cały ekran gry']]),
+      fldW('al', 'Wyrównanie napisu', 'sel', [['c', 'do środka'], ['l', 'do lewej'], ['r', 'do prawej']]), fldW('pre', 'Tekst przed wartością', 'text'), fldW('suf', 'Tekst po wartości', 'text'), fldW('full', 'Rozmiar', 'sel', [['1', 'na cały ekran gry']]),
       $('div', { class: 'row', style: 'flex-wrap:wrap' }, $('span', { class: 'hint' }, 'Ramka z grafiki (9 części):'),
         $('button', { onclick: () => { if (curW) wFrFile.click(); } }, '🖼 Plik…'),
         $('button', { onclick: () => { if (curW) { ['bim', 'bis', 'biw', 'bir'].forEach(k => delete curW[k]); loadW(); afterW(); } } }, '🗑 Usuń'), wFrFile),
@@ -9981,7 +9983,7 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.220.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.221.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
