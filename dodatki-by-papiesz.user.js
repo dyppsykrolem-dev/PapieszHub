@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.217.0
+// @version      2.218.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -8295,6 +8295,31 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       });
       tipObs.observe(t, { childList: true, subtree: true });
     }, 2000);
+    // ----- inspektor: pokazuje elementy pod kursorem po jednym kliknięciu (zamiennik F12) -----
+    function thInspect() {
+      const note = el('div', { style: 'position:fixed;left:50%;top:10px;transform:translateX(-50%);background:#0d1117;color:#ffd54f;border:1px solid #ffd54f;border-radius:6px;padding:6px 12px;font:13px Arial;z-index:2147483647' }, '🔎 Kliknij element w grze (Esc = anuluj)');
+      document.body.append(note);
+      const done = () => { document.removeEventListener('click', onClick, true); document.removeEventListener('keydown', onKey, true); note.remove(); };
+      const onKey = e => { if (e.key === 'Escape') done(); };
+      function onClick(e) {
+        if (note.contains(e.target)) return; e.preventDefault(); e.stopPropagation(); done();
+        const rows = document.elementsFromPoint(e.clientX, e.clientY).filter(n => n !== document.documentElement && !n.closest('[id^="gi-"],.gi-float,.gi-thw,#gi-thw')).slice(0, 14).map(n => {
+          const c = getComputedStyle(n), r = n.getBoundingClientRect();
+          return { sel: layGetSel(n), size: Math.round(r.width) + '×' + Math.round(r.height), bg: c.backgroundColor, img: c.backgroundImage === 'none' ? '' : c.backgroundImage.slice(0, 50), bi: c.borderImageSource === 'none' ? '' : 'ramka z grafiki' };
+        });
+        const box = el('div', { style: 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(900px,92vw);max-height:80vh;overflow:auto;background:#0d1117;color:#e6edf3;border:1px solid #ffd54f;border-radius:8px;padding:8px;font:12px Arial;z-index:2147483647' });
+        box.append(el('div', { style: 'display:flex;justify-content:space-between;margin-bottom:6px' }, el('b', { style: 'color:#ffd54f' }, '🔎 Elementy pod kursorem (od góry). Kliknij wiersz, aby skopiować selektor.'), el('button', { textContent: '✖', style: 'cursor:pointer', onclick: () => box.remove() })));
+        const all = rows.map(r => r.sel + '  [' + r.size + ']  tło: ' + r.bg + (r.img ? '  grafika: ' + r.img : '') + (r.bi ? '  ' + r.bi : '')).join('\n');
+        box.append(el('button', { textContent: '📋 Kopiuj całą listę', style: 'cursor:pointer;margin-bottom:6px', onclick: () => { try { navigator.clipboard.writeText(all); } catch (x) { /* */ } } }));
+        rows.forEach(r => {
+          const t = el('div', { style: 'padding:3px 4px;border-top:1px solid #2d3744;cursor:pointer;word-break:break-all' }, el('span', { style: 'color:#ffd54f;font-family:monospace' }, r.sel), el('span', { style: 'color:#8b949e' }, '  [' + r.size + ']  tło: '), el('span', { style: 'color:' + (/0, 0, 0, 0\)$/.test(r.bg) ? '#6e7681' : '#7ee787') }, r.bg), r.img ? el('span', { style: 'color:#79c0ff' }, '  grafika: ' + r.img) : '', r.bi ? el('span', { style: 'color:#d2a8ff' }, '  ' + r.bi) : '');
+          t.onclick = () => { try { navigator.clipboard.writeText(r.sel); t.style.background = '#1f6feb55'; } catch (x) { /* */ } };
+          box.append(t);
+        });
+        document.body.append(box);
+      }
+      document.addEventListener('click', onClick, true); document.addEventListener('keydown', onKey, true);
+    }
     const apply = () => { st.textContent = on() ? thCss([].concat(...themes.filter(t => t.on !== false).map(t => t.rules || []))) : ''; sync(); };
     const saveT = () => { writeLS('gi_thsim_themes_v1', themes); const back = readLS('gi_thsim_themes_v1', []); const ok = back.length === themes.length; apply(); renderList(); return ok; };
     const status = el('div', { style: 'color:#90a4ae;font-size:11px;margin:4px 0;min-height:14px' });
@@ -8341,7 +8366,8 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
     root.settingsBox = el('div', {},
       el('div', { style: 'color:#90a4ae;font-size:11px;margin-bottom:6px' }, '1) Wyeksportuj interfejs do pliku. 2) Otwórz plik w przeglądarce i edytuj elementy poza grą. 3) Skopiuj wygenerowany kod i wklej go tutaj. Dodatek zmienia tylko wygląd.'),
       exp, noChat,
-      uiChk(cfg, 'withScenes', 'Dołącz zebrane sceny do eksportu', saveCfg), status,
+      uiChk(cfg, 'withScenes', 'Dołącz zebrane sceny do eksportu', saveCfg),
+      el('button', { textContent: '🔎 Inspektor elementów (zamiast F12)', style: 'cursor:pointer;margin:6px 0', title: 'Kliknij element w grze, a pokażę, które elementy leżą pod kursorem i jakie mają tło', onclick: () => thInspect() }), status,
       el('div', { style: 'font-weight:bold;margin-top:8px' }, '🎞 Zbieranie scen'),
       el('div', { style: 'color:#90a4ae;font-size:11px' }, 'Gdy włączone, dodatek sam zapisuje wygląd każdego nowego okna, dymka i panelu walki, który zobaczysz w grze. Eksport zawiera je jako zakładki w symulatorze. To tylko podgląd tego, co i tak widzisz, nic nie jest klikane.'),
       uiChk(cfg, 'collect', 'Zbieraj sceny podczas gry', () => { saveCfg(); renderScenes(); }), sceneNote, sceneBox,
@@ -9931,7 +9957,7 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.217.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.218.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
