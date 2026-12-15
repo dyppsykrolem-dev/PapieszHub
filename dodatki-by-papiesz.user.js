@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.222.0
+// @version      2.223.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -12,6 +12,8 @@
 // @run-at       document-idle
 // @grant        GM_xmlhttpRequest
 // @grant        unsafeWindow
+// @connect      raw.githubusercontent.com
+// @connect      gist.githubusercontent.com
 // @connect      margolab.pl
 // @connect      margonem.pl
 // @connect      www.margonem.pl
@@ -8368,6 +8370,40 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
     const noChat = uiChk(cfg, 'noChat', 'Nie dołączaj wiadomości z czatu do pliku', () => writeLS('gi_thsim_cfg_v1', cfg));
     const nameIn = el('input', { type: 'text', placeholder: 'Nazwa motywu (opcjonalnie)', style: 'width:100%;margin-bottom:4px;padding:3px 6px' });
     const codeIn = el('textarea', { rows: 3, placeholder: 'Wklej tutaj kod motywu z symulatora…', style: 'width:100%;font:11px monospace' });
+    // sprawdza kod motywu i zwraca oczyszczony obiekt (rzuca wyjątek przy złym formacie)
+    const parseTheme = text => {
+      const d = JSON.parse(text); if (!d || d.v !== 1 || !Array.isArray(d.rules)) throw new Error('x');
+      const rules = d.rules.filter(r => r && typeof r.sel === 'string' && r.m && typeof r.m === 'object').map(r => ({ sel: r.sel, m: r.m, on: r.on !== false }));
+      const okO = x => x && typeof x === 'object' && typeof x.id === 'string';
+      const widgets = (Array.isArray(d.widgets) ? d.widgets : []).filter(okO), wins = (Array.isArray(d.wins) ? d.wins : []).filter(okO);
+      if (!rules.length && !widgets.length && !wins.length) throw new Error('x');
+      return { name: typeof d.name === 'string' ? d.name.slice(0, 60) : 'Motyw', rules, widgets, wins };
+    };
+    // pobiera motyw z adresu (tylko GitHub) i podmienia poprzednią wersję tego samego motywu
+    const pullTheme = (url, silent) => {
+      const msg = t => { if (!silent || /Błąd|nie/.test(t)) status.textContent = t; };
+      if (!/^https:\/\/(raw|gist)\.githubusercontent\.com\//.test(url)) { msg('Adres musi zaczynać się od https://raw.githubusercontent.com/ lub https://gist.githubusercontent.com/'); return; }
+      if (typeof GM_xmlhttpRequest !== 'function') { msg('Błąd: brak GM_xmlhttpRequest.'); return; }
+      msg('Pobieram motyw…');
+      GM_xmlhttpRequest({
+        method: 'GET', url: url + (url.indexOf('?') < 0 ? '?' : '&') + '_=' + Date.now(), timeout: 20000,
+        onload: r => {
+          try {
+            if (r.status !== 200) throw new Error('HTTP ' + r.status);
+            const d = parseTheme(r.responseText), old = themes.find(t => t.src === url), nt = { id: old ? old.id : 't' + Date.now().toString(36), name: d.name, on: old ? old.on !== false : true, src: url, rules: d.rules, widgets: d.widgets, wins: d.wins };
+            const snap = themes.slice();
+            if (cfg.syncReplace) { for (let i = themes.length - 1; i >= 0; i--) if (themes[i].src !== url) themes.splice(i, 1); }
+            const i = themes.findIndex(t => t.src === url); if (i >= 0) themes[i] = nt; else themes.push(nt);
+            if (!saveT()) { themes.length = 0; snap.forEach(t => themes.push(t)); saveT(); msg('Błąd: motyw jest za duży, żeby go zapisać w przeglądarce.'); return; }
+            msg('✔ Motyw „' + d.name + '” zaktualizowany (' + new Date().toLocaleTimeString('pl-PL') + ').');
+          } catch (e) { msg('Błąd: nie udało się wczytać motywu (' + e.message + ').'); }
+        },
+        onerror: () => msg('Błąd: nie udało się połączyć z adresem.'), ontimeout: () => msg('Błąd: przekroczono czas oczekiwania.')
+      });
+    };
+    const urlIn = el('input', { type: 'text', value: cfg.syncUrl || '', placeholder: 'https://raw.githubusercontent.com/…/motyw.json', style: 'width:100%;padding:3px 6px;margin:4px 0' });
+    urlIn.addEventListener('change', () => { cfg.syncUrl = urlIn.value.trim(); writeLS('gi_thsim_cfg_v1', cfg); });
+    const pullBtn = el('button', { textContent: '⬇ Pobierz / odśwież motyw z adresu', style: 'cursor:pointer;width:100%;padding:5px', onclick: () => { cfg.syncUrl = urlIn.value.trim(); writeLS('gi_thsim_cfg_v1', cfg); pullTheme(cfg.syncUrl, false); } });
     const add = el('button', { textContent: '➕ Dodaj motyw', style: 'cursor:pointer;width:100%;padding:5px;margin-top:4px' });
     add.onclick = () => {
       try {
@@ -8395,6 +8431,7 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       });
     }
     renderList(); renderScenes();
+    if (cfg.syncAuto && cfg.syncUrl) setTimeout(() => pullTheme(cfg.syncUrl, true), 2500);
     const root = el('div');
     root.settingsBox = el('div', {},
       el('div', { style: 'color:#90a4ae;font-size:11px;margin-bottom:6px' }, '1) Wyeksportuj interfejs do pliku. 2) Otwórz plik w przeglądarce i edytuj elementy poza grą. 3) Skopiuj wygenerowany kod i wklej go tutaj. Dodatek zmienia tylko wygląd.'),
@@ -8404,6 +8441,11 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       el('div', { style: 'font-weight:bold;margin-top:8px' }, '🎞 Zbieranie scen'),
       el('div', { style: 'color:#90a4ae;font-size:11px' }, 'Gdy włączone, dodatek sam zapisuje wygląd każdego nowego okna, dymka i panelu walki, który zobaczysz w grze. Eksport zawiera je jako zakładki w symulatorze. To tylko podgląd tego, co i tak widzisz, nic nie jest klikane.'),
       uiChk(cfg, 'collect', 'Zbieraj sceny podczas gry', () => { saveCfg(); renderScenes(); }), sceneNote, sceneBox,
+      el('div', { style: 'font-weight:bold;margin-top:8px' }, '🔄 Motyw z adresu (automatyczna aktualizacja)'),
+      el('div', { style: 'color:#90a4ae;font-size:11px' }, 'Podaj adres pliku motywu z GitHuba. Dodatek pobierze go i podmieni poprzednią wersję tego motywu, bez ręcznego wklejania.'),
+      urlIn, pullBtn,
+      uiChk(cfg, 'syncAuto', 'Odświeżaj motyw przy każdym uruchomieniu gry', saveCfg),
+      uiChk(cfg, 'syncReplace', 'Po pobraniu usuń pozostałe motywy (stare)', saveCfg),
       el('div', { style: 'font-weight:bold;margin-top:6px' }, 'Wklej kod motywu'), nameIn, codeIn, add, listBox);
     root.apply = apply; apply();
     return root;
@@ -9990,7 +10032,7 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.222.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.223.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
