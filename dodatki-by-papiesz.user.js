@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.214.0
+// @version      2.214.1
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -7841,7 +7841,9 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
     const sl = $('div', { style: 'position:fixed;pointer-events:none;z-index:2147483646;border:2px solid #00e5ff;background:rgba(0,229,255,.10);display:none' });
     const wd = $('div', { id: 'sim-wd', style: 'position:fixed;left:0;top:0;right:0;bottom:0;pointer-events:none;z-index:2147482000' });
     const inUi = e => e.composedPath && e.composedPath().includes(host);
-    const topEl = (x, y) => document.elementsFromPoint(x, y).filter(n => n !== host && n !== hl && n !== sl && n !== wd && n !== document.documentElement && n !== document.body && !(n.closest && (n.closest('#sim-ui') || n.closest('[data-thw]'))));
+    // przezroczyste warstwy na cały ekran (np. nakładki innych dodatków) nie powinny przechwytywać kliknięć
+    const ghost = n => { try { const r = n.getBoundingClientRect(); if (r.width < innerWidth * .95 || r.height < innerHeight * .95) return false; const c = getComputedStyle(n); return c.backgroundImage === 'none' && (c.backgroundColor === 'transparent' || /,\s*0\)$/.test(c.backgroundColor)); } catch (e) { return false; } };
+    const topEl = (x, y) => document.elementsFromPoint(x, y).filter(n => n !== host && n !== hl && n !== sl && n !== wd && n !== document.documentElement && n !== document.body && !(n.closest && (n.closest('#sim-ui') || n.closest('[data-thw]'))) && !ghost(n));
     const boxOf = (d, n) => { if (!n || !n.isConnected) { d.style.display = 'none'; return; } const r = n.getBoundingClientRect(); Object.assign(d.style, { display: 'block', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' }); };
     const maxLvl = () => { let t = base, c = 0; while (t && t.parentElement && t.parentElement !== document.body) { t = t.parentElement; c++; } return c; };
     const selEl = () => { let n = base; for (let i = 0; i < lvl && n && n.parentElement && n.parentElement !== document.body; i++) n = n.parentElement; return n; };
@@ -8133,7 +8135,8 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       d.setAttribute('style', (c.getAttribute('style') || '') + ';width:' + Math.round(r.width) + 'px;height:' + Math.round(r.height) + 'px;' + (u ? 'background:url(' + u + ') center/100% 100%;' : 'background:repeating-conic-gradient(#556 0% 25%,#445 0% 50%) 0 0/24px 24px;'));
       t.replaceWith(d);
     });
-    const kill = []; cl.querySelectorAll('script,noscript,iframe').forEach(x => kill.push(x));
+    const kill = []; cl.querySelectorAll('script,noscript,iframe,#lootlog-root,.gargonem-jsx-root').forEach(x => kill.push(x));
+    if (cl.matches && cl.matches('#lootlog-root,.gargonem-jsx-root')) return document.createElement('div');
     cl.querySelectorAll('*').forEach(x => { if (thsimOurs(x)) kill.push(x); });
     if (opts.noChat) cl.querySelectorAll('[class*="new-chat-message"]').forEach(x => kill.push(x));
     kill.forEach(x => { try { x.remove(); } catch (e) { /* */ } });
@@ -9895,7 +9898,7 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.214.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.214.1' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
