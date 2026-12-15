@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.218.0
+// @version      2.219.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -7702,10 +7702,12 @@
   function thCss(rules) {
     const o = [], ok = s => typeof s === 'string' && s && s.length < 600 && !/[{};@<]/.test(s);
     const B = (rules || []).filter(r => r && r.on !== false && ok(r.sel) && r.m).map(r => ({ sel: r.sel, b: thBuild(r.m) }));
-    B.forEach(x => { if (x.b.vis === 'self') o.push('html ' + x.sel + '{visibility:hidden !important}html ' + x.sel + ' *{visibility:visible !important}'); });
-    B.forEach(x => { if (x.b.p.length) o.push('html ' + x.sel + '{' + x.b.p.map(q => q[0] + ':' + q[1].replace(/\s*!important\s*$/i, '') + ' !important').join(';') + '}'); });
-    B.forEach(x => { if (x.b.kid) o.push('html ' + x.sel + ' > *{' + x.b.kid + '}'); });
-    B.forEach(x => { if (x.b.vis === 'all') o.push('html ' + x.sel + '{display:none !important}'); });
+    // :not(#gi-th) zwiększa specyficzność selektora (jak identyfikator), dzięki czemu reguły wygrywają ze stylami gry oznaczonymi !important
+    const SL = (sel, suf) => sel.split(',').map(a => a.trim()).filter(Boolean).map(a => 'html ' + a + (/::|:(before|after)$/.test(a) ? '' : ':not(#gi-th)') + (suf || '')).join(',');
+    B.forEach(x => { if (x.b.vis === 'self') o.push(SL(x.sel) + '{visibility:hidden !important}' + SL(x.sel, ' *') + '{visibility:visible !important}'); });
+    B.forEach(x => { if (x.b.p.length) o.push(SL(x.sel) + '{' + x.b.p.map(q => q[0] + ':' + q[1].replace(/\s*!important\s*$/i, '') + ' !important').join(';') + '}'); });
+    B.forEach(x => { if (x.b.kid) o.push(SL(x.sel, ' > *') + '{' + x.b.kid + '}'); });
+    B.forEach(x => { if (x.b.vis === 'all') o.push(SL(x.sel) + '{display:none !important}'); });
     return o.join('\n');
   }
 
@@ -9957,7 +9959,7 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.218.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.219.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
