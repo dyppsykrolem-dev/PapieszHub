@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.216.0
+// @version      2.217.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -7668,7 +7668,7 @@
     const bi = n(m.bim) ? 'url("' + String(m.bim).replace(/["\\\n\r]/g, '') + '")' : '';
     if (bi && thOk(bi)) {
       const sl = Math.max(1, Math.min(500, Number(m.bis) || 32)), bw2 = Math.max(1, Math.min(200, Number(m.biw) || sl)), ou = n(m.bio) ? Math.max(0, Math.min(200, Number(m.bio))) : bw2;
-      add('border-style', 'solid'); add('border-width', '0'); add('border-image-source', bi); add('border-image-slice', sl);
+      if (!n(m.bkeep)) { add('border-style', 'solid'); add('border-width', '0'); } add('border-image-source', bi); add('border-image-slice', sl);
       add('border-image-width', bw2 + 'px'); add('border-image-outset', ou + 'px'); add('border-image-repeat', /^(stretch|repeat|round|space)$/.test(m.bir || '') ? m.bir : 'stretch');
     }
     if (n(m.bw) || n(m.bc)) add('border', (n(m.bw) ? m.bw : 1) + 'px ' + (m.bs || 'solid') + ' ' + (m.bc || '#ffffff'));
@@ -8053,7 +8053,7 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       $('div', { class: 'row', style: 'flex-wrap:wrap' }, $('button', { onclick: () => copyTxt(genCode()) }, '📋 Kopiuj kod motywu'), $('button', { onclick: () => { const t = prompt('Wklej kod motywu:'); if (!t) return; try { const d = parseCode(t); S.rules = d.rules.map(r => ({ sel: r.sel, m: r.m || {}, on: r.on !== false })); S.widgets = d.widgets || []; S.wins = d.wins || []; nameIn.value = d.name || nameIn.value; refreshAll(); } catch (e) { alert('To nie wygląda na kod motywu.'); } } }, '📥 Wklej kod')));
     body.append(
       sec('🎨 Tło i grafika', [fld('fit', 'Dopasowanie grafiki', 'sel', [['stretch', 'rozciągnij'], ['contain', 'zmieść'], ['cover', 'wypełnij'], ['tile', 'kafelki']])], true),
-      sec('▭ Obramowanie i poświata', [fld('bis', 'Ramka z grafiki: rogi w grafice (px)', 'num', 1, 500), fld('bio', 'Ramka z grafiki: odsunięcie na zewnątrz (px)', 'num', 0, 200), fld('bir', 'Ramka z grafiki: boki', 'sel', [['stretch', 'rozciągnij'], ['repeat', 'powtarzaj'], ['round', 'powtarzaj (dopasuj)'], ['space', 'powtarzaj z odstępami']]), fld('bw', 'Grubość ramki (px)', 'num', 0, 30), fld('bs', 'Styl ramki', 'sel', [['solid', 'ciągła'], ['dashed', 'kreskowana'], ['dotted', 'kropkowana'], ['double', 'podwójna']]), fld('glow', 'Poświata ramki (kolor)', 'color'), fld('glowpx', 'Siła poświaty (px)', 'num', 0, 60)], true),
+      sec('▭ Obramowanie i poświata', [fld('bis', 'Ramka z grafiki: rogi w grafice (px)', 'num', 1, 500), fld('bio', 'Ramka z grafiki: odsunięcie na zewnątrz (px)', 'num', 0, 200), fld('bkeep', 'Ramka z grafiki: zostaw obramowanie elementu', 'sel', [['1', 'tak (nie zmieniaj układu)']]), fld('bir', 'Ramka z grafiki: boki', 'sel', [['stretch', 'rozciągnij'], ['repeat', 'powtarzaj'], ['round', 'powtarzaj (dopasuj)'], ['space', 'powtarzaj z odstępami']]), fld('bw', 'Grubość ramki (px)', 'num', 0, 30), fld('bs', 'Styl ramki', 'sel', [['solid', 'ciągła'], ['dashed', 'kreskowana'], ['dotted', 'kropkowana'], ['double', 'podwójna']]), fld('glow', 'Poświata ramki (kolor)', 'color'), fld('glowpx', 'Siła poświaty (px)', 'num', 0, 60)], true),
       sec('🔤 Tekst', [fld('fs', 'Rozmiar (px)', 'num', 6, 80), fld('fw', 'Pogrubienie', 'sel', [['normal', 'normalne'], ['bold', 'pogrubione']]), fld('ff', 'Czcionka', 'sel', FONTS), fld('tsc', 'Poświata tekstu (kolor)', 'color')]),
       sec('✨ Efekty', [fld('br', 'Jasność (%)', 'range', 0, 250), fld('ct', 'Kontrast (%)', 'range', 0, 250), fld('sat', 'Nasycenie (%)', 'range', 0, 300), fld('hue', 'Barwa (°)', 'range', 0, 360), fld('gs', 'Szarość (%)', 'range', 0, 100), fld('bl', 'Rozmycie (px)', 'range', 0, 20), fld('dsc', 'Poświata obiektu (kolor)', 'color'), fld('dspx', 'Siła poświaty obiektu (px)', 'num', 0, 40)]),
       sec('📐 Układ', [fld('tx', 'Przesuń w poziomie (px)', 'num', -3000, 3000), fld('ty', 'Przesuń w pionie (px)', 'num', -3000, 3000), fld('w', 'Szerokość (px)', 'num', 0, 4000), fld('h', 'Wysokość (px)', 'num', 0, 4000)]),
@@ -9931,7 +9931,7 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.216.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.217.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
