@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.213.0
+// @version      2.214.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -7937,12 +7937,13 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
         const mv = d => $('button', { title: d < 0 ? 'Niżej (pod spód)' : 'Wyżej (na wierzch)', onclick: () => { const j = i + (d < 0 ? -1 : 1); if (j < 0 || j >= S.widgets.length) return; S.widgets.splice(i, 1); S.widgets.splice(j, 0, w); afterW(); } }, d < 0 ? '↓' : '↑');
         wList.append($('div', { class: 'rl' }, sp, mv(-1), mv(1), del));
       });
+      syncSimple();
     }
     const hideOrig = (sel, name) => { if (!document.querySelector(sel)) { alert('Nie znaleziono w eksporcie elementu: ' + name); return; } let r = S.rules.find(x => x.sel === sel); if (!r) { r = { sel, m: {}, on: true }; S.rules.push(r); } r.m.vis = 'all'; apply(); };
     wBox.append(
       fldW('type', 'Rodzaj', 'sel', [['bar', 'pasek'], ['orb', 'kula'], ['text', 'sam tekst'], ['panel', 'panel (samo tło)']]), fldW('src', 'Dane', 'sel', SRC), fldW('ax', 'Kotwica', 'sel', ANCH),
       fldW('x', 'Przesunięcie X (px)', 'num', -2000, 2000), fldW('y', 'Przesunięcie Y (px)', 'num', -2000, 2000), fldW('w', 'Szerokość (px)', 'num', 10, 1500), fldW('h', 'Wysokość (px)', 'num', 6, 800),
-      fldW('c1', 'Kolor wypełnienia', 'color'), fldW('c2', 'Drugi kolor (gradient)', 'color'), fldW('cb', 'Kolor tła', 'color'), fldW('cbr', 'Kolor ramki', 'color'), fldW('bw', 'Grubość ramki (px)', 'num', 0, 20), fldW('rad', 'Zaokrąglenie (px)', 'num', 0, 100), fldW('glow', 'Poświata (kolor)', 'color'),
+      fldW('c2', 'Drugi kolor (gradient)', 'color'), fldW('cbr', 'Kolor ramki', 'color'), fldW('bw', 'Grubość ramki (px)', 'num', 0, 20), fldW('rad', 'Zaokrąglenie (px)', 'num', 0, 100), fldW('glow', 'Poświata (kolor)', 'color'),
       fldW('tc', 'Kolor tekstu', 'color'), fldW('fs', 'Rozmiar tekstu (px)', 'num', 6, 60), fldW('tm', 'Napis', 'sel', [['both', 'wartość i procent'], ['cur', 'wartość'], ['curmax', 'wartość / maksimum'], ['pct', 'procent'], ['none', 'brak']]),
       $('div', { class: 'row', style: 'flex-wrap:wrap' }, $('span', { class: 'hint' }, 'Grafika tła widgetu:'),
         $('button', { onclick: () => { if (!curW) return; wFile.click(); } }, '📁 Plik…'),
@@ -7994,14 +7995,34 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
     // ---- panel ----
     const P = $('div', { id: 'p' }), body = $('div');
     const selInfo = $('div', { class: 'sel' }, 'Kliknij dowolny element na stronie, aby go edytować.');
+    // ---- tryb prosty: tylko to, co najczęściej potrzebne ----
+    const needSel = () => { if (!cur) { alert('Najpierw kliknij element na ekranie.'); return false; } return true; };
+    const nudge = (dx, dy) => { if (!needSel()) return; cur.m.tx = (Number(cur.m.tx) || 0) + dx; cur.m.ty = (Number(cur.m.ty) || 0) + dy; load(); commit(); };
+    const setVis = v => { if (!needSel()) return; if (v) cur.m.vis = v; else delete cur.m.vis; load(); commit(); };
+    const arrow = (t, dx, dy) => $('button', { title: 'Przesuń o 10 px', onclick: () => nudge(dx, dy) }, t);
+    const selBlock = $('div', { style: 'display:none' },
+      fld('bgc', 'Kolor tła', 'color'), imgRow, fld('rad', 'Zaokrąglenie (px)', 'num', 0, 80), fld('bc', 'Kolor ramki', 'color'), fld('fc', 'Kolor tekstu', 'color'), fld('op', 'Widoczność (%)', 'range', 0, 100), fld('sc', 'Rozmiar (%)', 'range', 20, 300),
+      $('div', { class: 'row' }, $('label', {}, 'Przesuń'), arrow('⬅', -10, 0), arrow('⬆', 0, -10), arrow('⬇', 0, 10), arrow('➡', 10, 0)),
+      $('div', { class: 'row', style: 'flex-wrap:wrap' }, $('button', { onclick: () => setVis('all') }, '🙈 Ukryj'), $('button', { title: 'Ukrywa tło i ramkę, zostawia zawartość', onclick: () => setVis('self') }, '🙈 Ukryj tylko tło'), $('button', { onclick: () => setVis('') }, '👁 Pokaż'), $('button', { onclick: () => { if (!needSel()) return; cur.m = {}; load(); commit(); } }, '↺ Cofnij zmiany')));
+    const addPreset = (type, src) => { wSel.value = type; if (src) wSrc.value = src; addW(); };
+    const wBlock = $('div', { style: 'display:none' }, fldW('c1', 'Kolor wypełnienia', 'color'), fldW('cb', 'Kolor tła', 'color'), fldW('w', 'Szerokość (px)', 'num', 10, 1500), fldW('h', 'Wysokość (px)', 'num', 6, 800),
+      $('div', { class: 'hint' }, 'Przeciągnij widget myszą, aby go przesunąć.'), $('div', { class: 'row' }, $('button', { onclick: () => { const i = S.widgets.indexOf(curW); if (i < 0) return; S.widgets.splice(i, 1); curW = null; loadW(); afterW(); } }, '🗑 Usuń ten widget')));
+    function syncSimple() { selBlock.style.display = cur ? '' : 'none'; wBlock.style.display = curW ? '' : 'none'; }
+    const copyTxt = t => { const fb = () => { prompt('Skopiuj kod (Ctrl+C):', t); }; try { navigator.clipboard.writeText(t).then(() => alert('Kod skopiowany. Wklej go w grze: Dodatki → Symulator motywów.'), fb); } catch (e) { fb(); } };
+    const simpleBox = $('div', { class: 'sec' },
+      $('b', {}, '1. Kliknij element na ekranie'), selBlock,
+      $('div', { style: 'margin-top:8px' }, $('b', {}, '2. Dodaj pasek lub napis')),
+      $('div', { class: 'row', style: 'flex-wrap:wrap' }, $('button', { onclick: () => addPreset('bar', 'hp') }, '❤ Pasek życia'), $('button', { onclick: () => addPreset('bar', 'exp') }, '⭐ Pasek expa'), $('button', { onclick: () => addPreset('text', 'nicklvl') }, '🏷 Nick'), $('button', { onclick: () => addPreset('panel', 'none') }, '▭ Panel')),
+      $('div', { class: 'row', style: 'flex-wrap:wrap' }, $('button', { onclick: () => hideOrig('.hp-indicator-wrapper', 'glob życia') }, '🙈 Ukryj kulę życia'), $('button', { onclick: () => hideOrig('.exp-progress', 'pasek expa') }, '🙈 Ukryj pasek expa')), wBlock,
+      $('div', { style: 'margin-top:8px' }, $('b', {}, '3. Zapisz motyw')),
+      $('div', { class: 'row', style: 'flex-wrap:wrap' }, $('button', { onclick: () => copyTxt(genCode()) }, '📋 Kopiuj kod motywu'), $('button', { onclick: () => { const t = prompt('Wklej kod motywu:'); if (!t) return; try { const d = parseCode(t); S.rules = d.rules.map(r => ({ sel: r.sel, m: r.m || {}, on: r.on !== false })); S.widgets = d.widgets || []; S.wins = d.wins || []; nameIn.value = d.name || nameIn.value; refreshAll(); } catch (e) { alert('To nie wygląda na kod motywu.'); } } }, '📥 Wklej kod')));
     body.append(
-      sec('🎨 Tło i grafika', [fld('bgc', 'Kolor tła', 'color'), imgRow, fld('fit', 'Dopasowanie grafiki', 'sel', [['stretch', 'rozciągnij'], ['contain', 'zmieść'], ['cover', 'wypełnij'], ['tile', 'kafelki']])], true),
-      sec('▭ Obramowanie i poświata', [fld('bc', 'Kolor ramki', 'color'), fld('bw', 'Grubość ramki (px)', 'num', 0, 30), fld('bs', 'Styl ramki', 'sel', [['solid', 'ciągła'], ['dashed', 'kreskowana'], ['dotted', 'kropkowana'], ['double', 'podwójna']]), fld('rad', 'Zaokrąglenie (px)', 'num', 0, 80), fld('glow', 'Poświata ramki (kolor)', 'color'), fld('glowpx', 'Siła poświaty (px)', 'num', 0, 60)], true),
-      sec('🔤 Tekst', [fld('fc', 'Kolor tekstu', 'color'), fld('fs', 'Rozmiar (px)', 'num', 6, 80), fld('fw', 'Pogrubienie', 'sel', [['normal', 'normalne'], ['bold', 'pogrubione']]), fld('ff', 'Czcionka', 'sel', FONTS), fld('tsc', 'Poświata tekstu (kolor)', 'color')]),
-      sec('✨ Efekty', [fld('op', 'Widoczność (%)', 'range', 0, 100), fld('br', 'Jasność (%)', 'range', 0, 250), fld('ct', 'Kontrast (%)', 'range', 0, 250), fld('sat', 'Nasycenie (%)', 'range', 0, 300), fld('hue', 'Barwa (°)', 'range', 0, 360), fld('gs', 'Szarość (%)', 'range', 0, 100), fld('bl', 'Rozmycie (px)', 'range', 0, 20), fld('dsc', 'Poświata obiektu (kolor)', 'color'), fld('dspx', 'Siła poświaty obiektu (px)', 'num', 0, 40)]),
-      sec('📐 Układ', [fld('tx', 'Przesuń w poziomie (px)', 'num', -3000, 3000), fld('ty', 'Przesuń w pionie (px)', 'num', -3000, 3000), fld('sc', 'Skala (%)', 'range', 20, 300), fld('w', 'Szerokość (px)', 'num', 0, 4000), fld('h', 'Wysokość (px)', 'num', 0, 4000)]),
+      sec('🎨 Tło i grafika', [fld('fit', 'Dopasowanie grafiki', 'sel', [['stretch', 'rozciągnij'], ['contain', 'zmieść'], ['cover', 'wypełnij'], ['tile', 'kafelki']])], true),
+      sec('▭ Obramowanie i poświata', [fld('bw', 'Grubość ramki (px)', 'num', 0, 30), fld('bs', 'Styl ramki', 'sel', [['solid', 'ciągła'], ['dashed', 'kreskowana'], ['dotted', 'kropkowana'], ['double', 'podwójna']]), fld('glow', 'Poświata ramki (kolor)', 'color'), fld('glowpx', 'Siła poświaty (px)', 'num', 0, 60)], true),
+      sec('🔤 Tekst', [fld('fs', 'Rozmiar (px)', 'num', 6, 80), fld('fw', 'Pogrubienie', 'sel', [['normal', 'normalne'], ['bold', 'pogrubione']]), fld('ff', 'Czcionka', 'sel', FONTS), fld('tsc', 'Poświata tekstu (kolor)', 'color')]),
+      sec('✨ Efekty', [fld('br', 'Jasność (%)', 'range', 0, 250), fld('ct', 'Kontrast (%)', 'range', 0, 250), fld('sat', 'Nasycenie (%)', 'range', 0, 300), fld('hue', 'Barwa (°)', 'range', 0, 360), fld('gs', 'Szarość (%)', 'range', 0, 100), fld('bl', 'Rozmycie (px)', 'range', 0, 20), fld('dsc', 'Poświata obiektu (kolor)', 'color'), fld('dspx', 'Siła poświaty obiektu (px)', 'num', 0, 40)]),
+      sec('📐 Układ', [fld('tx', 'Przesuń w poziomie (px)', 'num', -3000, 3000), fld('ty', 'Przesuń w pionie (px)', 'num', -3000, 3000), fld('w', 'Szerokość (px)', 'num', 0, 4000), fld('h', 'Wysokość (px)', 'num', 0, 4000)]),
       sec('▦ Siatka (układ elementów w środku)', [$('div', { class: 'hint' }, 'Układa elementy znajdujące się w zaznaczonym elemencie (np. przyciski dolnej belki) w siatkę.'), fld('gc', 'Liczba kolumn', 'num', 1, 20), fld('gw', 'Szerokość komórki (px)', 'num', 16, 300), fld('gh', 'Wysokość komórki (px)', 'num', 16, 300), fld('gg', 'Odstęp (px)', 'num', 0, 60), fld('gj', 'Wyrównanie', 'sel', [['start', 'do lewej'], ['center', 'do środka'], ['end', 'do prawej']]), fld('gf', 'Rozmiar elementów', 'sel', [['1', 'dopasuj do komórek']])]),
-      sec('👁 Widoczność', [fld('vis', 'Widoczność', 'sel', [['all', 'ukryj całość (z zawartością)'], ['self', 'ukryj tylko ten element (zostaw zawartość)']])], true),
       sec('⌨ Własny CSS (zaawansowane)', [fld('x', '', 'area')]),
       wdSec, nSec
     );
@@ -8022,7 +8043,7 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
     const genCode = () => { const c = JSON.stringify({ v: 1, name: nameIn.value.trim() || 'Motyw', rules: S.rules.map(r => ({ sel: r.sel, m: r.m, on: r.on !== false })), widgets: S.widgets, wins: S.wins }); codeOut.value = c; return c; };
     const parseCode = t => { const d = JSON.parse(t); if (!d || d.v !== 1 || !Array.isArray(d.rules)) throw new Error('x'); return d; };
     const copy = t => { try { navigator.clipboard.writeText(t).then(() => { }, () => { codeOut.select(); document.execCommand('copy'); }); } catch (e) { codeOut.select(); document.execCommand('copy'); } };
-    const refreshAll = () => { cur = curW = curN = null; wBox.style.display = nBox.style.display = 'none'; load(); loadW(); loadN(); apply(); renderW(); renderN(); renderWList(); renderNList(); };
+    const refreshAll = () => { cur = curW = curN = null; wBox.style.display = nBox.style.display = 'none'; load(); loadW(); loadN(); apply(); renderW(); renderN(); renderWList(); renderNList(); syncSimple(); };
     const codeBox = $('div', { class: 'sec' },
       $('div', { class: 'row' }, $('label', { style: 'flex:0 0 auto' }, 'Nazwa'), nameIn),
       $('div', { class: 'row', style: 'flex-wrap:wrap' },
@@ -8050,8 +8071,8 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
     }
     scSel.addEventListener('change', () => switchScene(scSel.value));
     const scRow = SC.length ? $('div', { class: 'row' }, $('label', { style: 'flex:0 0 auto' }, 'Scena'), scSel) : $('span');
-    P.append(head, $('div', { class: 'sec' }, scRow, selInfo, $('div', { class: 'hint', style: 'margin-top:4px' }, 'Kółko myszy = większy / mniejszy element · Shift+klik = element pod spodem · Esc = ukryj panel')),
-      body, $('div', { class: 'sec' }, $('b', {}, 'Zmiany w motywie'), listBox), codeBox);
+    const adv = $('details', { style: 'border-top:1px solid #2d3744' }, $('summary', { style: 'padding:6px 8px' }, '⚙ Zaawansowane (wszystkie opcje)'), body, $('div', { class: 'sec' }, $('b', {}, 'Zmiany w motywie'), listBox), codeBox);
+    P.append(head, $('div', { class: 'sec' }, scRow, selInfo, $('div', { class: 'hint', style: 'margin-top:4px' }, 'Kółko myszy = większy / mniejszy element · Esc = ukryj panel')), simpleBox, adv);
     sh.append($('style', {}, SIM_CSS), P);
     document.body.append(wd, host, hl, sl);
     let dg = null;
@@ -8065,7 +8086,7 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       cur = ex || { sel, m: {}, on: true, draft: true };
       const r = el.getBoundingClientRect();
       selInfo.textContent = sel + '  (' + Math.round(r.width) + '×' + Math.round(r.height) + ', poziom ' + lvl + ')';
-      load(); boxOf(sl, el);
+      load(); boxOf(sl, el); syncSimple();
     }
     // przeciąganie widgetów i zaznaczanie okien
     let wdrag = null;
@@ -9874,7 +9895,7 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.213.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.214.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
