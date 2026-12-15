@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.221.0
+// @version      2.222.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -7685,7 +7685,14 @@
     if (n(m.hue)) f.push('hue-rotate(' + m.hue + 'deg)'); if (n(m.gs)) f.push('grayscale(' + m.gs + '%)'); if (n(m.bl)) f.push('blur(' + m.bl + 'px)');
     if (n(m.dsc)) f.push('drop-shadow(0 0 ' + (n(m.dspx) ? m.dspx : 6) + 'px ' + m.dsc + ')');
     if (f.length) add('filter', f.join(' '));
-    if (n(m.tx) || n(m.ty)) add('translate', (m.tx || 0) + 'px ' + (m.ty || 0) + 'px');
+    // przypięcie elementu do punktu ekranu (jak widgety): kotwica 2 litery (t/c/b + l/c/r) i odsunięcie px/py
+    if (n(m.pax) && /^[tcb][lcr]$/.test(String(m.pax))) {
+      const ax = String(m.pax), X = Number(m.px) || 0, Y = Number(m.py) || 0, v = ax[0], h = ax[1];
+      add('position', 'fixed'); add('margin', '0'); add('transform', 'none');
+      add('left', h === 'l' ? X + 'px' : h === 'c' ? 'calc(50% + ' + X + 'px)' : 'auto'); add('right', h === 'r' ? X + 'px' : 'auto');
+      add('top', v === 't' ? Y + 'px' : v === 'c' ? 'calc(50% + ' + Y + 'px)' : 'auto'); add('bottom', v === 'b' ? Y + 'px' : 'auto');
+      add('translate', (h === 'c' ? '-50%' : '0') + ' ' + (v === 'c' ? '-50%' : '0'));
+    } else if (n(m.tx) || n(m.ty)) add('translate', (m.tx || 0) + 'px ' + (m.ty || 0) + 'px');
     if (n(m.sc)) add('scale', m.sc / 100);
     if (n(m.w)) add('width', m.w + 'px'); if (n(m.h)) add('height', m.h + 'px');
     if (n(m.x)) thParseCss(m.x).forEach(q => p.push(q));
@@ -9983,7 +9990,7 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.221.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.222.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
