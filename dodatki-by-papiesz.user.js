@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.219.0
+// @version      2.220.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -8046,8 +8046,17 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       $('div', { class: 'hint' }, 'Przeciągnij widget myszą, aby go przesunąć.'), $('div', { class: 'row' }, $('button', { onclick: () => { const i = S.widgets.indexOf(curW); if (i < 0) return; S.widgets.splice(i, 1); curW = null; loadW(); afterW(); } }, '🗑 Usuń ten widget')));
     function syncSimple() { selBlock.style.display = cur ? '' : 'none'; wBlock.style.display = curW ? '' : 'none'; }
     const copyTxt = t => { const fb = () => { prompt('Skopiuj kod (Ctrl+C):', t); }; try { navigator.clipboard.writeText(t).then(() => alert('Kod skopiowany. Wklej go w grze: Dodatki → Symulator motywów.'), fb); } catch (e) { fb(); } };
+    const QP = [['Nick i poziom (panel postaci)', '.hero-name-light-mode'], ['Nick i poziom (u góry)', '.hud-container .hero-data'], ['Nazwa mapy (panel postaci)', '.location-wrapper-light-mode'], ['Mapa i współrzędne (u góry)', '.hud-container .map-data'], ['Współrzędne (panel postaci)', '.location-cords-light-mode'], ['Nazwa świata', '.world-wrapper-light-mode'], ['Paski HP i EXP (panel)', '.progress-bars-light-mode'], ['Pasek HP (panel)', '.hero-hp-progress-bar'], ['Pasek EXP (panel)', '.hero-exp-progress-bar'], ['Glob życia (dół)', '.hp-indicator-wrapper'], ['Pasek expa (dół)', '.exp-progress'], ['Statystyki', '.stats-light-mode'], ['Ekwipunek', '.inventory_wrapper'], ['Cały panel postaci', '.character_wrapper'], ['Dolna belka ze slotami', '.bottom-panel-of-bottom-positioner'], ['Prawa kolumna', '.right-column.main-column'], ['Lewa kolumna (czat)', '.left-column.main-column']];
+    const qpSel = $('select', { style: 'width:100%;margin:4px 0' }, $('option', { value: '' }, '⚡ Szybki wybór elementu gry…'));
+    QP.forEach((o, i) => qpSel.append($('option', { value: String(i) }, o[0])));
+    qpSel.addEventListener('change', () => {
+      const o = QP[Number(qpSel.value)]; qpSel.value = ''; if (!o) return;
+      let n = null; try { n = document.querySelector(o[1]); } catch (e) { /* */ }
+      if (!n) { alert('Nie znaleziono w eksporcie elementu: ' + o[0] + '. Użyj kliknięcia na ekranie.'); return; }
+      base = n; lvl = 0; pick();
+    });
     const simpleBox = $('div', { class: 'sec' },
-      $('b', {}, '1. Kliknij element na ekranie'), selBlock,
+      $('b', {}, '1. Wybierz element'), qpSel, $('div', { class: 'hint', style: 'margin-bottom:4px' }, 'albo kliknij go na ekranie. Zaznaczony element możesz przeciągnąć myszą.'), selBlock,
       $('div', { style: 'margin-top:8px' }, $('b', {}, '2. Dodaj pasek lub napis')),
       $('div', { class: 'row', style: 'flex-wrap:wrap' }, $('button', { onclick: () => addPreset('bar', 'hp') }, '❤ Pasek życia'), $('button', { onclick: () => addPreset('bar', 'exp') }, '⭐ Pasek expa'), $('button', { onclick: () => addPreset('text', 'nicklvl') }, '🏷 Nick'), $('button', { onclick: () => addPreset('panel', 'none') }, '▭ Panel')),
       $('div', { class: 'row', style: 'flex-wrap:wrap' }, $('button', { onclick: () => hideOrig('.hp-indicator-wrapper', 'glob życia') }, '🙈 Ukryj kulę życia'), $('button', { onclick: () => hideOrig('.exp-progress', 'pasek expa') }, '🙈 Ukryj pasek expa')), wBlock,
@@ -8142,9 +8151,22 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       const h = e.target.closest && e.target.closest('.gi-tw > :first-child'); if (!h) return;
       const w = S.wins.find(x => x.id === h.parentElement.dataset.thwin); if (w && w !== curN) { curN = w; loadN(); nBox.style.display = ''; renderNList(); wins.forEach(i => { i.el.style.outline = ''; }); const i = wins.get(w.id); if (i) i.el.style.outline = '2px dashed #00e5ff'; }
     }, true);
+    let edrag = null, noClick = 0;
+    document.addEventListener('pointerdown', e => {
+      if (inUi(e) || wdrag || e.button !== 0 || !cur) return; const n = selEl(), t0 = topEl(e.clientX, e.clientY)[0]; if (!n || !t0 || !(n === t0 || n.contains(t0))) return;
+      edrag = { x: e.clientX, y: e.clientY, tx: Number(cur.m.tx) || 0, ty: Number(cur.m.ty) || 0, moved: false };
+    }, true);
+    document.addEventListener('pointermove', e => {
+      if (!edrag) return; const dx = e.clientX - edrag.x, dy = e.clientY - edrag.y;
+      if (!edrag.moved && Math.hypot(dx, dy) < 5) return; edrag.moved = true; e.preventDefault();
+      cur.m.tx = Math.round(edrag.tx + dx); cur.m.ty = Math.round(edrag.ty + dy); load(); commit(); boxOf(sl, selEl()); hl.style.display = 'none';
+    }, true);
+    document.addEventListener('pointerup', () => { if (edrag && edrag.moved) noClick = Date.now(); edrag = null; }, true);
+    document.addEventListener('selectstart', e => { if (edrag && edrag.moved) e.preventDefault(); }, true);
     document.addEventListener('mousemove', e => { if (inUi(e) || wdrag) { hl.style.display = 'none'; return; } boxOf(hl, topEl(e.clientX, e.clientY)[0]); }, true);
     document.addEventListener('click', e => {
       if (inUi(e)) return;
+      if (Date.now() - noClick < 300) { e.preventDefault(); e.stopPropagation(); return; }
       if (e.target.closest && (e.target.closest('[data-thw]') || e.target.closest('.gi-tw > :first-child'))) { e.preventDefault(); e.stopPropagation(); return; }
       e.preventDefault(); e.stopPropagation();
       const s = topEl(e.clientX, e.clientY); if (!s.length) return;
@@ -9959,7 +9981,7 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.219.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.220.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
