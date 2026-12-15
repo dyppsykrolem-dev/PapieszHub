@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.215.0
+// @version      2.216.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -7714,6 +7714,7 @@
   function thWdPos(e, w) {
     const s = e.style, W = Number(w.w) || 100, H = Number(w.h) || 20, x = Number(w.x) || 0, y = Number(w.y) || 0, ax = String(w.ax || 'tl');
     s.position = 'fixed'; s.width = W + 'px'; s.height = H + 'px'; s.left = s.right = s.top = s.bottom = 'auto';
+    if (w.full) { s.left = s.top = s.right = s.bottom = '0'; s.width = s.height = 'auto'; return; }
     const v = ax[0] || 't', h = ax[1] || 'l';
     if (h === 'l') s.left = x + 'px'; else if (h === 'r') s.right = x + 'px'; else s.left = 'calc(50% + ' + (x - W / 2) + 'px)';
     if (v === 't') s.top = y + 'px'; else if (v === 'b') s.bottom = y + 'px'; else s.top = 'calc(50% + ' + (y - H / 2) + 'px)';
@@ -7734,6 +7735,10 @@
       s.boxShadow = thC(w.glow, '') ? '0 0 10px ' + thC(w.glow, '') : 'none'; s.overflow = 'hidden';
       const c1 = thC(w.c1, '#e53935'), c2 = thC(w.c2, ''), fill = c2 ? 'linear-gradient(' + (vert ? 'to top' : 'to right') + ',' + c1 + ',' + c2 + ')' : c1;
       f.style.cssText = 'position:absolute;background:' + fill + ';transition:width .2s,height .2s;' + (vert ? 'left:0;right:0;bottom:0;height:' + p * 100 + '%;' : 'top:0;bottom:0;' + (w.rev ? 'right:0;' : 'left:0;') + 'width:' + p * 100 + '%;');
+    }
+    if (type === 'panel' && w.bim) {
+      const u = 'url("' + String(w.bim).replace(/["\\\n\r]/g, '') + '")';
+      if (thOk(u)) { const sl = Math.max(1, Math.min(500, Number(w.bis) || 32)), bw2 = Math.max(1, Math.min(300, Number(w.biw) || sl)); s.border = bw2 + 'px solid transparent'; s.borderImage = u + ' ' + sl + ' / ' + bw2 + 'px / 0 ' + (/^(stretch|repeat|round|space)$/.test(w.bir || '') ? w.bir : 'stretch'); s.borderRadius = '0'; }
     }
     if (type !== 'text' && w.bgi) {
       const u = 'url("' + String(w.bgi).replace(/["\\\n\r]/g, '') + '")', fit = w.fit || 'stretch';
@@ -7928,6 +7933,11 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       S.widgets.forEach(w => { const e = thWdMake(w); wd.append(e); thWdRender(e, w, fake(w.src)); e.style.pointerEvents = 'auto'; e.style.cursor = 'move'; if (curW === w) e.style.outline = '2px dashed #00e5ff'; });
     }
     const wBox = $('div'), wList = $('div'), wSel = $('select'), wSrc = $('select');
+    const wFrFile = $('input', { type: 'file', accept: 'image/*', style: 'display:none' });
+    wFrFile.addEventListener('change', () => {
+      const f0 = wFrFile.files[0]; wFrFile.value = ''; if (!f0 || !curW) return;
+      blobToData(f0, u => { const im = new Image(); im.onload = () => { const mn = Math.min(im.naturalWidth, im.naturalHeight); curW.bim = u; curW.bis = Math.max(2, Math.round(mn / 4)); curW.biw = Math.min(80, curW.bis); curW.bir = 'round'; loadW(); afterW(); }; im.src = u; });
+    });
     const wFile = $('input', { type: 'file', accept: 'image/*', style: 'display:none' });
     wFile.addEventListener('change', () => { if (wFile.files[0] && curW) blobToData(wFile.files[0], u => { curW.bgi = u; loadW(); afterW(); }); wFile.value = ''; });
     [['bar', 'pasek'], ['orb', 'kula'], ['text', 'sam tekst'], ['panel', 'panel (samo tło)']].forEach(o => wSel.append($('option', { value: o[0] }, o[1])));
@@ -7959,6 +7969,11 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
         $('button', { onclick: () => { if (!curW) return; const u = (prompt('Adres grafiki (https://…):') || '').trim(); if (/^https:\/\//i.test(u)) { curW.bgi = u; loadW(); afterW(); } else if (u) alert('Adres musi zaczynać się od https://'); } }, '🔗 URL…'),
         $('button', { onclick: () => { if (curW) { delete curW.bgi; loadW(); afterW(); } } }, '🗑 Usuń'), wFile),
       fldW('fit', 'Dopasowanie grafiki', 'sel', [['stretch', 'rozciągnij'], ['contain', 'zmieść'], ['cover', 'wypełnij'], ['tile', 'kafelki']]),
+      fldW('full', 'Rozmiar', 'sel', [['1', 'na cały ekran gry']]),
+      $('div', { class: 'row', style: 'flex-wrap:wrap' }, $('span', { class: 'hint' }, 'Ramka z grafiki (9 części):'),
+        $('button', { onclick: () => { if (curW) wFrFile.click(); } }, '🖼 Plik…'),
+        $('button', { onclick: () => { if (curW) { ['bim', 'bis', 'biw', 'bir'].forEach(k => delete curW[k]); loadW(); afterW(); } } }, '🗑 Usuń'), wFrFile),
+      fldW('bis', 'Ramka: rogi w grafice (px)', 'num', 1, 500), fldW('biw', 'Ramka: grubość na ekranie (px)', 'num', 1, 300), fldW('bir', 'Ramka: boki', 'sel', [['stretch', 'rozciągnij'], ['round', 'powtarzaj (dopasuj)'], ['repeat', 'powtarzaj']]),
       fldW('dir', 'Kierunek wypełniania', 'sel', [['h', 'poziomo'], ['v', 'pionowo']]), fldW('rev', 'Odwróć kierunek', 'sel', [['1', 'tak']]), fldW('op', 'Widoczność (%)', 'range', 0, 100));
     wBox.style.display = 'none';
     const wdSec = sec('📊 Widgety (paski, kule, napisy z danymi gry)', [
@@ -9916,7 +9931,7 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.215.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.216.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
