@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.225.0
+// @version      2.226.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -8488,6 +8488,29 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
         listBox.append(el('div', { style: 'display:flex;align-items:center;justify-content:space-between;font-size:12px;margin:3px 0' }, el('label', { style: 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, cb, ' ' + t.name + ' (' + ((t.rules || []).length + (t.widgets || []).length + (t.wins || []).length) + ')'), el('span', { style: 'white-space:nowrap' }, cp, dl)));
       });
     }
+    renderList(); renderScenes();
+    if (cfg.syncAuto && cfg.syncUrl) setTimeout(() => pullTheme(cfg.syncUrl, true), 2500);
+    const root = el('div');
+    root.settingsBox = el('div', {},
+      el('div', { style: 'color:#90a4ae;font-size:11px;margin-bottom:6px' }, '1) Wyeksportuj interfejs do pliku. 2) Otwórz plik w przeglądarce i edytuj elementy poza grą. 3) Skopiuj wygenerowany kod i wklej go tutaj. Dodatek zmienia tylko wygląd.'),
+      exp, noChat,
+      uiChk(cfg, 'withScenes', 'Dołącz zebrane sceny do eksportu', saveCfg),
+      el('button', { textContent: '🔎 Inspektor elementów (zamiast F12)', style: 'cursor:pointer;margin:6px 0', title: 'Kliknij element w grze, a pokażę, które elementy leżą pod kursorem i jakie mają tło', onclick: () => thInspect() }), status,
+      el('div', { style: 'font-weight:bold;margin-top:8px' }, '🎞 Zbieranie scen'),
+      el('div', { style: 'color:#90a4ae;font-size:11px' }, 'Gdy włączone, dodatek sam zapisuje wygląd każdego nowego okna, dymka i panelu walki, który zobaczysz w grze. Eksport zawiera je jako zakładki w symulatorze. To tylko podgląd tego, co i tak widzisz, nic nie jest klikane.'),
+      uiChk(cfg, 'collect', 'Zbieraj sceny podczas gry', () => { saveCfg(); renderScenes(); }), sceneNote, sceneBox,
+      el('div', { style: 'font-weight:bold;margin-top:8px' }, '🔄 Motyw z adresu (automatyczna aktualizacja)'),
+      el('div', { style: 'color:#90a4ae;font-size:11px' }, 'Podaj adres pliku motywu z GitHuba. Dodatek pobierze go i podmieni poprzednią wersję tego motywu, bez ręcznego wklejania.'),
+      urlIn, pullBtn,
+      uiChk(cfg, 'syncAuto', 'Odświeżaj motyw przy każdym uruchomieniu gry', saveCfg),
+      uiChk(cfg, 'syncReplace', 'Po pobraniu usuń pozostałe motywy (stare)', saveCfg),
+      el('div', { style: 'font-weight:bold;margin-top:6px' }, 'Wklej kod motywu'), nameIn, codeIn, add, listBox);
+    root.apply = apply; apply();
+    return root;
+  }
+
+  // ===== Presety okien (czat, prawe banery, ekwipunek) =====
+  function buildWinPresetView(on) {
     // ===== Presety okien (czat, prawe banery, ekwipunek, okna gry) =====
     const WP = {
       'Szkło ciemne': { bg: '#0b1018', al: 78, bc: '#2b6c8a', bw: 1, rad: 6, fc: '#e6f1f7', fs: 0, gl: 0 },
@@ -8496,8 +8519,8 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       'Neon': { bg: '#06060f', al: 82, bc: '#00e5ff', bw: 1, rad: 8, fc: '#d9faff', fs: 0, gl: 1 },
       'Kompaktowy': { bg: '#14181f', al: 90, bc: '#3a4655', bw: 1, rad: 3, fc: '#dde6ee', fs: 11, gl: 0 }
     };
-    const wcfg = Object.assign({ pre: '', bg: '#0b1018', al: 78, bc: '#2b6c8a', bw: 1, rad: 6, fc: '#e6f1f7', fs: 0, gl: 0, chat: true, right: true, eq: true, win: false, cx: 0, cy: 0, rx: 0, ry: 0, mine: {} }, readLS('gi_thsim_win_v1', {}));
-    const wSave = () => writeLS('gi_thsim_win_v1', wcfg);
+    const wcfg = Object.assign({ pre: '', bg: '#0b1018', al: 78, bc: '#2b6c8a', bw: 1, rad: 6, fc: '#e6f1f7', fs: 0, gl: 0, chat: false, right: false, eq: false, win: false, cx: 0, cy: 0, rx: 0, ry: 0, mine: {} }, readLS('gi_winpre_cfg_v1', {}));
+    const wSave = () => writeLS('gi_winpre_cfg_v1', wcfg);
     const hexA = (h, a) => { const m = /^#?([0-9a-f]{6})$/i.exec(h || ''); if (!m) return h; const n = parseInt(m[1], 16); return 'rgba(' + (n >> 16) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + (Math.max(0, Math.min(100, a)) / 100).toFixed(2) + ')'; };
     function wRules() {
       const base = { bgc: hexA(wcfg.bg, wcfg.al), bw: wcfg.bw, bc: wcfg.bc, rad: wcfg.rad, fc: wcfg.fc };
@@ -8510,17 +8533,13 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       if (wcfg.win) add('.border-window .content', { bgc: base.bgc, fc: base.fc });
       return R;
     }
-    function wApply() {
-      const i = themes.findIndex(t => t.id === 'winpreset');
-      const rules = wRules(), nt = { id: 'winpreset', name: '🪟 Presety okien' + (wcfg.pre ? ': ' + wcfg.pre : ''), on: true, rules, widgets: [], wins: [] };
-      if (!rules.length) { if (i >= 0) themes.splice(i, 1); } else if (i >= 0) themes[i] = nt; else themes.push(nt);
-      saveT(); wSave();
-    }
+    const st = document.createElement('style'); st.id = 'gi-winpre-css'; document.head.append(st);
+    function wApply() { st.textContent = on() ? thCss(wRules()) : ''; wSave(); }
     const wBox = el('div', { style: 'margin-top:4px' });
     function renderW() {
       wBox.textContent = '';
       const sel = isolate(el('select', { style: 'width:100%;margin:3px 0' }, el('option', { value: '', textContent: '— wybierz preset —' }), ...Object.keys(WP).map(k => el('option', { value: 'b:' + k, textContent: k, selected: wcfg.pre === k })), ...Object.keys(wcfg.mine).map(k => el('option', { value: 'm:' + k, textContent: '⭐ ' + k, selected: wcfg.pre === k }))));
-      sel.addEventListener('change', () => { const v = sel.value; if (!v) return; const nm = v.slice(2), d = v[0] === 'b' ? WP[nm] : wcfg.mine[nm]; if (!d) return; Object.assign(wcfg, d, { pre: nm }); wApply(); renderW(); });
+      sel.addEventListener('change', () => { const v = sel.value; if (!v) return; const nm = v.slice(2), d = v[0] === 'b' ? WP[nm] : wcfg.mine[nm]; if (!d) return; Object.assign(wcfg, { chat: true, right: true, eq: true }, d, { pre: nm }); wApply(); renderW(); });
       const upd = () => { wcfg.pre = ''; wApply(); };
       const PK = ['bg', 'al', 'bc', 'bw', 'rad', 'fc', 'fs', 'gl'];
       const nm = el('input', { type: 'text', placeholder: 'Nazwa własnego presetu…', style: 'flex:1;min-width:0;padding:3px 6px' });
@@ -8534,29 +8553,13 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
         uiRng(wcfg, 'cx', 'Czat: przesuń w poziomie', -400, 400, 5, upd, null, ' px'), uiRng(wcfg, 'cy', 'Czat: przesuń w pionie', -400, 400, 5, upd, null, ' px'),
         uiRng(wcfg, 'rx', 'Banery: przesuń w poziomie', -400, 400, 5, upd, null, ' px'), uiRng(wcfg, 'ry', 'Banery: przesuń w pionie', -400, 400, 5, upd, null, ' px'),
         el('div', { style: 'display:flex;margin:6px 0' }, nm, sv), ...mine,
-        el('button', { textContent: '↩ Wyłącz preset okien', style: 'cursor:pointer;width:100%;margin-top:6px;padding:4px', onclick: () => { const i = themes.findIndex(t => t.id === 'winpreset'); if (i >= 0) { themes.splice(i, 1); saveT(); } wcfg.pre = ''; wSave(); renderW(); } }));
+        el('button', { textContent: '↩ Przywróć domyślny wygląd (wyzeruj)', style: 'cursor:pointer;width:100%;margin-top:6px;padding:4px', onclick: () => { Object.assign(wcfg, { pre: '', cx: 0, cy: 0, rx: 0, ry: 0, chat: false, right: false, eq: false, win: false }); wApply(); renderW(); } }));
     }
     renderW();
-    renderList(); renderScenes();
-    if (cfg.syncAuto && cfg.syncUrl) setTimeout(() => pullTheme(cfg.syncUrl, true), 2500);
+    wApply();
     const root = el('div');
-    root.settingsBox = el('div', {},
-      el('div', { style: 'color:#90a4ae;font-size:11px;margin-bottom:6px' }, '1) Wyeksportuj interfejs do pliku. 2) Otwórz plik w przeglądarce i edytuj elementy poza grą. 3) Skopiuj wygenerowany kod i wklej go tutaj. Dodatek zmienia tylko wygląd.'),
-      exp, noChat,
-      uiChk(cfg, 'withScenes', 'Dołącz zebrane sceny do eksportu', saveCfg),
-      el('button', { textContent: '🔎 Inspektor elementów (zamiast F12)', style: 'cursor:pointer;margin:6px 0', title: 'Kliknij element w grze, a pokażę, które elementy leżą pod kursorem i jakie mają tło', onclick: () => thInspect() }), status,
-      el('div', { style: 'font-weight:bold;margin-top:8px' }, '🪟 Presety okien (czat i banery po prawej)'),
-      el('div', { style: 'color:#90a4ae;font-size:11px' }, 'Wybierz gotowy zestaw i popraw suwakami. Zmienia wygląd i położenie czatu, prawych banerów i ekwipunku. Własne ustawienia zapiszesz pod nazwą (⭐).'), wBox,
-      el('div', { style: 'font-weight:bold;margin-top:8px' }, '🎞 Zbieranie scen'),
-      el('div', { style: 'color:#90a4ae;font-size:11px' }, 'Gdy włączone, dodatek sam zapisuje wygląd każdego nowego okna, dymka i panelu walki, który zobaczysz w grze. Eksport zawiera je jako zakładki w symulatorze. To tylko podgląd tego, co i tak widzisz, nic nie jest klikane.'),
-      uiChk(cfg, 'collect', 'Zbieraj sceny podczas gry', () => { saveCfg(); renderScenes(); }), sceneNote, sceneBox,
-      el('div', { style: 'font-weight:bold;margin-top:8px' }, '🔄 Motyw z adresu (automatyczna aktualizacja)'),
-      el('div', { style: 'color:#90a4ae;font-size:11px' }, 'Podaj adres pliku motywu z GitHuba. Dodatek pobierze go i podmieni poprzednią wersję tego motywu, bez ręcznego wklejania.'),
-      urlIn, pullBtn,
-      uiChk(cfg, 'syncAuto', 'Odświeżaj motyw przy każdym uruchomieniu gry', saveCfg),
-      uiChk(cfg, 'syncReplace', 'Po pobraniu usuń pozostałe motywy (stare)', saveCfg),
-      el('div', { style: 'font-weight:bold;margin-top:6px' }, 'Wklej kod motywu'), nameIn, codeIn, add, listBox);
-    root.apply = apply; apply();
+    root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' }, el('div', { style: 'color:#90a4ae;font-size:11px;margin-bottom:4px' }, 'Wybierz gotowy zestaw i popraw suwakami. Zmienia wygląd i położenie czatu, prawych banerów (nick, mapa) i ekwipunku. Własne ustawienia zapiszesz pod nazwą (⭐). To tylko wygląd.'), wBox);
+    root.apply = wApply;
     return root;
   }
 
@@ -9611,7 +9614,8 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       simple('hudfx', '🎛️', 'Wygląd HUD i walki', 'Zmienia wygląd dolnego paska (glob życia, exp, sloty) i panelu walki (dziennik, kolejka tur, umiejętności, zaznaczony cel). Rozmiary, kolory, przezroczystość i podświetlenia. Tylko kosmetyka.', buildHudFxView),
       simple('bars', '❤️', 'Paski życia i many', 'Własne paski życia i many: pasek, segmenty, cienki pasek lub kule. Biały ślad po utracie życia, pulsowanie i czerwone brzegi ekranu przy niskim życiu.', buildBarsView),
       simple('layout', '🧩', 'Edytor układu', 'Przesuwaj i skaluj myszą dowolne elementy interfejsu gry (dolny pasek, glob, sloty, przyciski, złoto, czat, statystyki, panel walki, kolejka tur) albo wskaż własny element kliknięciem. Działa też poza oknem gry. Tylko wygląd.', buildLayoutView),
-      simple('thsim', '🧪', 'Symulator motywów', 'Eksportuje interfejs gry do pliku HTML, w którym możesz edytować wygląd elementów poza grą (kolory, ramki, grafiki, filtry, układ). Wygenerowany kod wklejasz tutaj i motyw działa w grze. Tylko wygląd.', buildThemeSimView)
+      simple('thsim', '🧪', 'Symulator motywów', 'Eksportuje interfejs gry do pliku HTML, w którym możesz edytować wygląd elementów poza grą (kolory, ramki, grafiki, filtry, układ). Wygenerowany kod wklejasz tutaj i motyw działa w grze. Tylko wygląd.', buildThemeSimView),
+      simple('winpre', '🪟', 'Presety okien', 'Gotowe zestawy wyglądu i położenia czatu, prawych banerów (nick, mapa) i ekwipunku: kolory, przezroczystość, ramki, przesunięcie. Własne ustawienia możesz zapisać pod nazwą. Działa bez symulatora.', buildWinPresetView)
     ];
     NEWA.forEach(n => document.body.append(n.setWin.el));
     const chSetWin = mkSetWin('gi-ch-set', 'Ustawienia – Zmieniacz czatu', 'gi_win_chset_v1', chView.settingsBox || el('div'), 340);
@@ -9854,7 +9858,7 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       const FK = 'gi_menu_f_v1', fcfg = Object.assign({ mode: 'all', q: '' }, readLS(FK, {}));
       const norm = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l');
       const CATS = [['all', 'Wszystkie'], ['look', '🎨 Wygląd'], ['info', '📊 Informacje'], ['tools', '🧰 Narzędzia']];
-      const LOOK = 'grafiki gamefont cursor mapfx clock bars hudfx layout thsim flame haura chat legend nicks itemfr bg aura gt e2border grouphl mapbright dmg'.split(' '), TOOLS = 'look booster shortcuts quickparty relog search pmap herohunt radar'.split(' ');
+      const LOOK = 'grafiki gamefont cursor mapfx clock bars hudfx layout thsim winpre flame haura chat legend nicks itemfr bg aura gt e2border grouphl mapbright dmg'.split(' '), TOOLS = 'look booster shortcuts quickparty relog search pmap herohunt radar'.split(' ');
       const catOf = id => LOOK.includes(id) ? 'look' : TOOLS.includes(id) ? 'tools' : 'info';
       const chips = el('div', { style: 'display:flex;gap:4px;flex-wrap:wrap;width:100%' });
       const qIn = isolate(el('input', { type: 'text', placeholder: '🔍 Szukaj dodatku…', value: fcfg.q, style: 'flex:1;min-width:120px;padding:4px 6px;box-sizing:border-box' }));
@@ -10141,7 +10145,7 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.225.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.226.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
