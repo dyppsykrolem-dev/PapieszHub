@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.226.0
+// @version      2.227.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -8505,61 +8505,82 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       uiChk(cfg, 'syncAuto', 'Odświeżaj motyw przy każdym uruchomieniu gry', saveCfg),
       uiChk(cfg, 'syncReplace', 'Po pobraniu usuń pozostałe motywy (stare)', saveCfg),
       el('div', { style: 'font-weight:bold;margin-top:6px' }, 'Wklej kod motywu'), nameIn, codeIn, add, listBox);
+    thsimApi = { reload: () => { const t = readLS('gi_thsim_themes_v1', []); themes.length = 0; t.forEach(x => themes.push(x)); apply(); renderList(); } };
     root.apply = apply; apply();
     return root;
   }
 
-  // ===== Presety okien (czat, prawe banery, ekwipunek) =====
-  function buildWinPresetView(on) {
-    // ===== Presety okien (czat, prawe banery, ekwipunek, okna gry) =====
-    const WP = {
-      'Szkło ciemne': { bg: '#0b1018', al: 78, bc: '#2b6c8a', bw: 1, rad: 6, fc: '#e6f1f7', fs: 0, gl: 0 },
-      'Minimalny': { bg: '#000000', al: 35, bc: '#ffffff', bw: 0, rad: 0, fc: '#ffffff', fs: 0, gl: 0 },
-      'Złoty': { bg: '#1c1508', al: 88, bc: '#d9b13a', bw: 2, rad: 4, fc: '#ffe9a8', fs: 0, gl: 1 },
-      'Neon': { bg: '#06060f', al: 82, bc: '#00e5ff', bw: 1, rad: 8, fc: '#d9faff', fs: 0, gl: 1 },
-      'Kompaktowy': { bg: '#14181f', al: 90, bc: '#3a4655', bw: 1, rad: 3, fc: '#dde6ee', fs: 11, gl: 0 }
-    };
-    const wcfg = Object.assign({ pre: '', bg: '#0b1018', al: 78, bc: '#2b6c8a', bw: 1, rad: 6, fc: '#e6f1f7', fs: 0, gl: 0, chat: false, right: false, eq: false, win: false, cx: 0, cy: 0, rx: 0, ry: 0, mine: {} }, readLS('gi_winpre_cfg_v1', {}));
-    const wSave = () => writeLS('gi_winpre_cfg_v1', wcfg);
-    const hexA = (h, a) => { const m = /^#?([0-9a-f]{6})$/i.exec(h || ''); if (!m) return h; const n = parseInt(m[1], 16); return 'rgba(' + (n >> 16) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + (Math.max(0, Math.min(100, a)) / 100).toFixed(2) + ')'; };
-    function wRules() {
-      const base = { bgc: hexA(wcfg.bg, wcfg.al), bw: wcfg.bw, bc: wcfg.bc, rad: wcfg.rad, fc: wcfg.fc };
-      if (wcfg.fs) base.fs = wcfg.fs; if (wcfg.gl) { base.glow = wcfg.bc; base.glowpx = 10; }
-      const R = [], add = (sel, m) => R.push({ sel, m, on: true });
-      const mv = (x, y) => (x || y) ? { tx: x, ty: y } : {};
-      if (wcfg.chat) { add('.new-chat-window', Object.assign({}, base, mv(wcfg.cx, wcfg.cy))); add('.left-column.main-column', { bgc: base.bgc, fc: base.fc }); }
-      if (wcfg.right) { add('.right-column.main-column', { bgc: base.bgc, x: 'background-image:none' }); add('.character_wrapper', Object.assign({}, base, mv(wcfg.rx, wcfg.ry))); }
-      if (wcfg.eq) add('.inventory_wrapper', { bgc: base.bgc, bc: base.bc, bw: base.bw, rad: base.rad });
-      if (wcfg.win) add('.border-window .content', { bgc: base.bgc, fc: base.fc });
-      return R;
+  // ===== Rozmieszczenie okien (gotowe układy: nick/lvl/mapa, czat, ekwipunek) =====
+  let thsimApi = null, GI_NEWA = null;
+  const WL_HIDE = ['.hud-container .hero-data', '.hud-container .map-data', '.hud-container .herogold', '.hud-container .herocredits', '.hud-container .world-name', '.hud-container .gold-tip', '.hud-container .hero-gold', '.hud-container .hero-credits', '.hud-container::before', '.hud-container::after'];
+  const WL_BOX = { bgc: 'rgba(8,12,18,0.80)', bc: '#2b6c8a', bw: 1, rad: 6 };
+  const WL_LAYOUTS = [
+    { id: 'klasyk', n: 'Klasyczny', d: 'Nick, poziom i mapa w lewym górnym rogu. Czat w lewym dolnym rogu. Ekwipunek po prawej.', info: { s: 'l', x: 12, y: 12 }, chat: { ax: 'bl', x: 8, y: 8, w: 320, h: 230 }, eq: { ax: 'tr', x: 8, y: 12 } },
+    { id: 'lustro', n: 'Lustrzany', d: 'Nick, poziom i mapa w prawym górnym rogu. Czat w prawym dolnym rogu. Ekwipunek po lewej.', info: { s: 'r', x: 12, y: 12 }, chat: { ax: 'br', x: 8, y: 8, w: 320, h: 230 }, eq: { ax: 'tl', x: 8, y: 12 } },
+    { id: 'lewy', n: 'Wszystko po lewej', d: 'Nick, poziom i mapa u góry po lewej, pod nimi czat. Ekwipunek w prawym dolnym rogu.', info: { s: 'l', x: 12, y: 12 }, chat: { ax: 'tl', x: 8, y: 135, w: 300, h: 260 }, eq: { ax: 'br', x: 8, y: 8 } },
+    { id: 'dol', n: 'Czat i ekwipunek na dole', d: 'Nick, poziom i mapa w prawym górnym rogu. Czat i ekwipunek obok siebie na dole po lewej.', info: { s: 'r', x: 12, y: 12 }, chat: { ax: 'bl', x: 8, y: 8, w: 300, h: 200 }, eq: { ax: 'bl', x: 320, y: 8 } }
+  ];
+  function wlBuild(L) {
+    const I = L.info, R = I.s === 'r', ax = R ? 'tr' : 'tl', x0 = I.x, y0 = I.y, tx = R ? x0 + 50 : x0 + 50, al = R ? 'r' : 'l';
+    const T = (id, src, dy, c, fs, pre, h) => ({ id, type: 'text', src, ax, x: tx, y: y0 + dy, w: 220, h: h || 18, tc: c, fs, tm: 'cur', al, pre });
+    const widgets = [
+      { id: 'lv', type: 'orb', src: 'lvl', ax, x: x0, y: y0, w: 46, h: 46, c1: '#b554ff', cb: '#1b1030', cbr: '#d4b3ff', bw: 2, glow: '#b554ff', tc: '#ffffff', fs: 16, tm: 'cur' },
+      Object.assign(T('nk', 'nick', 2, '#ffffff', 16, '', 22)),
+      T('mp', 'map', 26, '#c9d1d9', 12, ''), T('wd', 'world', 44, '#c9d1d9', 12, 'Świat: '), T('gd', 'gold', 64, '#ffd54f', 12, 'Złoto: '), T('cr', 'credits', 86, '#26c6da', 12, 'Smocze łuski: ')
+    ];
+    const rules = [];
+    WL_HIDE.forEach(sel => rules.push({ sel, m: { vis: 'all' }, on: true }));
+    rules.push({ sel: '.hud-container', m: { x: 'background:none;border-image:none;box-shadow:none;border:0' }, on: true });
+    rules.push({ sel: '.hud-container .map_ball', m: { pax: ax, px: x0 + 17, py: y0 + 43 }, on: true });
+    rules.push({ sel: '.hud-container .gold-btn', m: { pax: ax, px: x0 + 153, py: y0 + 63 }, on: true });
+    rules.push({ sel: '.hud-container .credits-btn', m: { pax: ax, px: x0 + 153, py: y0 + 85 }, on: true });
+    rules.push({ sel: '.left-column.main-column', m: { x: 'background:none;background-image:none;border-image:none' }, on: true });
+    rules.push({ sel: '.right-column.main-column', m: { x: 'background:none;background-image:none;border-image:none' }, on: true });
+    if (L.chat) rules.push({ sel: '.new-chat-window', m: Object.assign({ pax: L.chat.ax, px: L.chat.x, py: L.chat.y, w: L.chat.w, h: L.chat.h }, WL_BOX), on: true });
+    if (L.eq) rules.push({ sel: '.inventory_wrapper', m: Object.assign({ pax: L.eq.ax, px: L.eq.x, py: L.eq.y }, WL_BOX), on: true });
+    return { rules, widgets };
+  }
+  function wlPreview(L) {
+    const k = 100 / 1280, box = el('div', { style: 'position:relative;width:100px;height:56px;background:#1c2a1c;border:1px solid #456;border-radius:3px;flex:0 0 auto;overflow:hidden' });
+    const rect = (ax, x, y, w, h, c) => { const v = ax[0], hh = ax[1], st = 'position:absolute;border-radius:1px;background:' + c + ';width:' + Math.max(3, w * k) + 'px;height:' + Math.max(3, h * k) + 'px;'; box.append(el('div', { style: st + (hh === 'l' ? 'left:' : 'right:') + x * k + 'px;' + (v === 't' ? 'top:' : 'bottom:') + y * k + 'px' })); };
+    const ia = L.info.s === 'r' ? 'tr' : 'tl';
+    rect(ia, L.info.x, L.info.y, 270, 104, '#b554ff'); if (L.chat) rect(L.chat.ax, L.chat.x, L.chat.y, L.chat.w, L.chat.h, '#4fc3f7'); if (L.eq) rect(L.eq.ax, L.eq.x, L.eq.y, 240, 330, '#ffd54f');
+    return box;
+  }
+  function buildWinLayoutView(on) {
+    const KEY = 'gi_winlay_cfg_v1', cfg = Object.assign({ cur: '' }, readLS(KEY, {}));
+    const TID = 'winlayout';
+    function wlApply() {
+      const list = readLS('gi_thsim_themes_v1', []), i = list.findIndex(t => t && t.id === TID), L = WL_LAYOUTS.find(x => x.id === cfg.cur);
+      let changed = false;
+      if (!on() || !L) { if (i >= 0) { list.splice(i, 1); changed = true; } }
+      else {
+        const b = wlBuild(L), nt = { id: TID, name: '🪟 Rozmieszczenie: ' + L.n, on: true, rules: b.rules, widgets: b.widgets, wins: [] };
+        if (i < 0) { list.push(nt); changed = true; } else if (JSON.stringify(list[i]) !== JSON.stringify(nt)) { list[i] = nt; changed = true; }
+        if (changed) {
+          try { const th = GI_NEWA && GI_NEWA.find(n => n.entry.id === 'thsim'); if (th && !th.entry.isOn()) th.entry.setOn(true); } catch (e) { /* */ }
+        }
+      }
+      if (changed) { writeLS('gi_thsim_themes_v1', list); if (thsimApi) thsimApi.reload(); }
     }
-    const st = document.createElement('style'); st.id = 'gi-winpre-css'; document.head.append(st);
-    function wApply() { st.textContent = on() ? thCss(wRules()) : ''; wSave(); }
-    const wBox = el('div', { style: 'margin-top:4px' });
-    function renderW() {
-      wBox.textContent = '';
-      const sel = isolate(el('select', { style: 'width:100%;margin:3px 0' }, el('option', { value: '', textContent: '— wybierz preset —' }), ...Object.keys(WP).map(k => el('option', { value: 'b:' + k, textContent: k, selected: wcfg.pre === k })), ...Object.keys(wcfg.mine).map(k => el('option', { value: 'm:' + k, textContent: '⭐ ' + k, selected: wcfg.pre === k }))));
-      sel.addEventListener('change', () => { const v = sel.value; if (!v) return; const nm = v.slice(2), d = v[0] === 'b' ? WP[nm] : wcfg.mine[nm]; if (!d) return; Object.assign(wcfg, { chat: true, right: true, eq: true }, d, { pre: nm }); wApply(); renderW(); });
-      const upd = () => { wcfg.pre = ''; wApply(); };
-      const PK = ['bg', 'al', 'bc', 'bw', 'rad', 'fc', 'fs', 'gl'];
-      const nm = el('input', { type: 'text', placeholder: 'Nazwa własnego presetu…', style: 'flex:1;min-width:0;padding:3px 6px' });
-      const sv = el('button', { textContent: '⭐ Zapisz', style: 'cursor:pointer;margin-left:4px', onclick: () => { const n = nm.value.trim().slice(0, 30); if (!n) { nm.focus(); return; } const d = {}; PK.concat(['chat', 'right', 'eq', 'win', 'cx', 'cy', 'rx', 'ry']).forEach(k => { d[k] = wcfg[k]; }); wcfg.mine[n] = d; wcfg.pre = n; wSave(); wApply(); renderW(); } });
-      const mine = Object.keys(wcfg.mine).map(k => el('button', { textContent: '🗑 ' + k, title: 'Usuń własny preset', style: 'cursor:pointer;margin:2px 4px 2px 0;font-size:11px', onclick: () => { delete wcfg.mine[k]; if (wcfg.pre === k) wcfg.pre = ''; wSave(); renderW(); } }));
-      wBox.append(sel,
-        uiChk(wcfg, 'chat', 'Czat', upd, renderW), uiChk(wcfg, 'right', 'Prawe banery (nick, mapa, statystyki)', upd), uiChk(wcfg, 'eq', 'Ekwipunek', upd), uiChk(wcfg, 'win', 'Okna gry (zawartość)', upd),
-        uiCol(wcfg, 'bg', 'Kolor tła', upd), uiRng(wcfg, 'al', 'Przezroczystość tła (większa = bardziej kryje)', 0, 100, 1, upd, null, '%'),
-        uiCol(wcfg, 'bc', 'Kolor ramki', upd), uiRng(wcfg, 'bw', 'Grubość ramki', 0, 6, 1, upd, null, ' px'), uiRng(wcfg, 'rad', 'Zaokrąglenie', 0, 24, 1, upd, null, ' px'),
-        uiChk(wcfg, 'gl', 'Poświata ramki', upd), uiCol(wcfg, 'fc', 'Kolor tekstu', upd), uiRng(wcfg, 'fs', 'Rozmiar tekstu (0 = bez zmian)', 0, 20, 1, upd, null, ' px'),
-        uiRng(wcfg, 'cx', 'Czat: przesuń w poziomie', -400, 400, 5, upd, null, ' px'), uiRng(wcfg, 'cy', 'Czat: przesuń w pionie', -400, 400, 5, upd, null, ' px'),
-        uiRng(wcfg, 'rx', 'Banery: przesuń w poziomie', -400, 400, 5, upd, null, ' px'), uiRng(wcfg, 'ry', 'Banery: przesuń w pionie', -400, 400, 5, upd, null, ' px'),
-        el('div', { style: 'display:flex;margin:6px 0' }, nm, sv), ...mine,
-        el('button', { textContent: '↩ Przywróć domyślny wygląd (wyzeruj)', style: 'cursor:pointer;width:100%;margin-top:6px;padding:4px', onclick: () => { Object.assign(wcfg, { pre: '', cx: 0, cy: 0, rx: 0, ry: 0, chat: false, right: false, eq: false, win: false }); wApply(); renderW(); } }));
+    const box = el('div', { style: 'padding:6px;font-size:12px' });
+    function render() {
+      box.textContent = '';
+      box.append(el('div', { style: 'color:#90a4ae;font-size:11px;margin-bottom:6px' }, 'Wybierz gotowe rozmieszczenie: gdzie ma być nick z poziomem i mapą, czat i ekwipunek. Zmienia tylko wygląd i położenie. Do działania używa silnika „Symulatora motywów”, więc włączy go automatycznie.'));
+      const card = (id, n, d, pv) => {
+        const c = el('div', { style: 'display:flex;gap:8px;align-items:center;padding:6px;margin:4px 0;border-radius:6px;cursor:pointer;border:2px solid ' + (cfg.cur === id ? '#ffd54f' : '#2d3744') + ';background:' + (cfg.cur === id ? '#2a2616' : '#10161d') });
+        c.append(pv, el('div', {}, el('b', {}, n), el('div', { style: 'color:#90a4ae;font-size:11px' }, d)));
+        c.onclick = () => { cfg.cur = id; writeLS(KEY, cfg); wlApply(); render(); };
+        return c;
+      };
+      box.append(card('', 'Domyślny układ gry', 'Bez zmian – wyłącza rozmieszczenie.', el('div', { style: 'width:100px;height:56px;border:1px dashed #456;border-radius:3px;display:flex;align-items:center;justify-content:center;color:#678;flex:0 0 auto' }, '—')));
+      WL_LAYOUTS.forEach(L => box.append(card(L.id, L.n, L.d, wlPreview(L))));
+      box.append(el('div', { style: 'color:#90a4ae;font-size:11px;margin-top:6px' }, '🟪 nick, poziom, mapa · 🟦 czat · 🟨 ekwipunek'));
     }
-    renderW();
-    wApply();
+    render(); wlApply();
     const root = el('div');
-    root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' }, el('div', { style: 'color:#90a4ae;font-size:11px;margin-bottom:4px' }, 'Wybierz gotowy zestaw i popraw suwakami. Zmienia wygląd i położenie czatu, prawych banerów (nick, mapa) i ekwipunku. Własne ustawienia zapiszesz pod nazwą (⭐). To tylko wygląd.'), wBox);
-    root.apply = wApply;
+    root.settingsBox = box;
+    root.apply = wlApply;
     return root;
   }
 
@@ -9615,9 +9636,9 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       simple('bars', '❤️', 'Paski życia i many', 'Własne paski życia i many: pasek, segmenty, cienki pasek lub kule. Biały ślad po utracie życia, pulsowanie i czerwone brzegi ekranu przy niskim życiu.', buildBarsView),
       simple('layout', '🧩', 'Edytor układu', 'Przesuwaj i skaluj myszą dowolne elementy interfejsu gry (dolny pasek, glob, sloty, przyciski, złoto, czat, statystyki, panel walki, kolejka tur) albo wskaż własny element kliknięciem. Działa też poza oknem gry. Tylko wygląd.', buildLayoutView),
       simple('thsim', '🧪', 'Symulator motywów', 'Eksportuje interfejs gry do pliku HTML, w którym możesz edytować wygląd elementów poza grą (kolory, ramki, grafiki, filtry, układ). Wygenerowany kod wklejasz tutaj i motyw działa w grze. Tylko wygląd.', buildThemeSimView),
-      simple('winpre', '🪟', 'Presety okien', 'Gotowe zestawy wyglądu i położenia czatu, prawych banerów (nick, mapa) i ekwipunku: kolory, przezroczystość, ramki, przesunięcie. Własne ustawienia możesz zapisać pod nazwą. Działa bez symulatora.', buildWinPresetView)
+      simple('winlay', '🪟', 'Rozmieszczenie okien', 'Gotowe układy interfejsu do wyboru jednym kliknięciem: gdzie ma być nick z poziomem i mapą, czat i ekwipunek. Bez suwaków i bez symulatora.', buildWinLayoutView)
     ];
-    NEWA.forEach(n => document.body.append(n.setWin.el));
+    GI_NEWA = NEWA; NEWA.forEach(n => document.body.append(n.setWin.el));
     const chSetWin = mkSetWin('gi-ch-set', 'Ustawienia – Zmieniacz czatu', 'gi_win_chset_v1', chView.settingsBox || el('div'), 340);
     const pcView = safeView('Postacie gracza', buildPlayerCharsView);
     const pcSetWin = mkSetWin('gi-pc-set', 'Ustawienia – Postacie gracza', 'gi_win_pcset_v1', pcView.settingsBox || el('div'), 330);
@@ -9858,7 +9879,7 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       const FK = 'gi_menu_f_v1', fcfg = Object.assign({ mode: 'all', q: '' }, readLS(FK, {}));
       const norm = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l');
       const CATS = [['all', 'Wszystkie'], ['look', '🎨 Wygląd'], ['info', '📊 Informacje'], ['tools', '🧰 Narzędzia']];
-      const LOOK = 'grafiki gamefont cursor mapfx clock bars hudfx layout thsim winpre flame haura chat legend nicks itemfr bg aura gt e2border grouphl mapbright dmg'.split(' '), TOOLS = 'look booster shortcuts quickparty relog search pmap herohunt radar'.split(' ');
+      const LOOK = 'grafiki gamefont cursor mapfx clock bars hudfx layout thsim winlay flame haura chat legend nicks itemfr bg aura gt e2border grouphl mapbright dmg'.split(' '), TOOLS = 'look booster shortcuts quickparty relog search pmap herohunt radar'.split(' ');
       const catOf = id => LOOK.includes(id) ? 'look' : TOOLS.includes(id) ? 'tools' : 'info';
       const chips = el('div', { style: 'display:flex;gap:4px;flex-wrap:wrap;width:100%' });
       const qIn = isolate(el('input', { type: 'text', placeholder: '🔍 Szukaj dodatku…', value: fcfg.q, style: 'flex:1;min-width:120px;padding:4px 6px;box-sizing:border-box' }));
@@ -10145,7 +10166,7 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.226.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.227.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
