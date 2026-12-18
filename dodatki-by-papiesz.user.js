@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.227.0
+// @version      2.228.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -9632,11 +9632,7 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       simple('mapfx', '🌀', 'Przejścia między mapami', 'Krótka animacja (ściemnienie, irys, zasłona, rozmycie) i nazwa mapy po wejściu na nową mapę.', buildMapFxView),
       simple('clock', '🕒', 'Zegar', 'Mały, przesuwalny zegar z twoją godziną: sekundy, data, kolor, czcionka i przezroczystość tła.', buildClockView),
       simple('look', '🎭', 'Profile wyglądu', 'Zapisuje cały wygląd dodatków wizualnych jako profil i przełącza je jednym kliknięciem. Profile można eksportować i importować jako kod.', buildProfilesView),
-      simple('hudfx', '🎛️', 'Wygląd HUD i walki', 'Zmienia wygląd dolnego paska (glob życia, exp, sloty) i panelu walki (dziennik, kolejka tur, umiejętności, zaznaczony cel). Rozmiary, kolory, przezroczystość i podświetlenia. Tylko kosmetyka.', buildHudFxView),
       simple('bars', '❤️', 'Paski życia i many', 'Własne paski życia i many: pasek, segmenty, cienki pasek lub kule. Biały ślad po utracie życia, pulsowanie i czerwone brzegi ekranu przy niskim życiu.', buildBarsView),
-      simple('layout', '🧩', 'Edytor układu', 'Przesuwaj i skaluj myszą dowolne elementy interfejsu gry (dolny pasek, glob, sloty, przyciski, złoto, czat, statystyki, panel walki, kolejka tur) albo wskaż własny element kliknięciem. Działa też poza oknem gry. Tylko wygląd.', buildLayoutView),
-      simple('thsim', '🧪', 'Symulator motywów', 'Eksportuje interfejs gry do pliku HTML, w którym możesz edytować wygląd elementów poza grą (kolory, ramki, grafiki, filtry, układ). Wygenerowany kod wklejasz tutaj i motyw działa w grze. Tylko wygląd.', buildThemeSimView),
-      simple('winlay', '🪟', 'Rozmieszczenie okien', 'Gotowe układy interfejsu do wyboru jednym kliknięciem: gdzie ma być nick z poziomem i mapą, czat i ekwipunek. Bez suwaków i bez symulatora.', buildWinLayoutView)
     ];
     GI_NEWA = NEWA; NEWA.forEach(n => document.body.append(n.setWin.el));
     const chSetWin = mkSetWin('gi-ch-set', 'Ustawienia – Zmieniacz czatu', 'gi_win_chset_v1', chView.settingsBox || el('div'), 340);
@@ -10166,7 +10162,7 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.227.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.228.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
