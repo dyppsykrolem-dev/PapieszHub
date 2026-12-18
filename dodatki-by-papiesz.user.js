@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.229.0
+// @version      2.230.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -8625,7 +8625,7 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
   // ===== Przejścia między mapami =====
   const MF_STYLES = [['fade', 'ściemnienie'], ['flash', 'błysk'], ['iris', 'irys – otwieranie'], ['irisc', 'irys – zamknięcie i otwarcie'], ['wipe', 'zasłona w bok'], ['wipev', 'zasłona w dół'], ['diag', 'zasłona po przekątnej'], ['doors', 'rozsuwane drzwi'], ['bars', 'pionowe paski'], ['barsh', 'poziome paski'], ['dots', 'dziurki'], ['ripple', 'fale'], ['portal', 'portal (wir)'], ['tunnel', 'tunel'], ['vignette', 'winieta'], ['glitch', 'zakłócenia'], ['blur', 'rozmycie']];
   function buildMapFxView(on) {
-    const cfg = Object.assign({ style: 'fade', dur: 700, color: '#000000', name: true, nameSize: 30, nameFx: 'rise', nameColor: '#ffffff', line: true, rand: false, sub: '' }, readLS('gi_mapfx_cfg_v1', {}));
+    const cfg = Object.assign({ style: 'fade', dur: 700, color: '#000000', name: true, nameSize: 30, nameFx: 'rise', nameColor: '#ffffff', line: true, rand: false, sub: '', boss: true, bH: true, bT: true, bE3: false, bE2: false, bStyle: 'vignette', bColor: '#8b0000', bNc: '#ffd54f', bDur: 1600 }, readLS('gi_mapfx_cfg_v1', {}));
     const save = () => writeLS('gi_mapfx_cfg_v1', cfg);
     document.head.append(el('style', { textContent: `
       @property --gi-mr{syntax:'<percentage>';inherits:false;initial-value:0%}
@@ -8662,8 +8662,11 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
     document.body.append(ov, nm, ln, sb);
     let t = 0;
     const NFX = { rise: 'gi-mf-name', zoom: 'gi-mf-nzoom', space: 'gi-mf-nspace', glow: 'gi-mf-nglow', slide: 'gi-mf-nslide' };
-    function play(name, forced) {
-      const d = Math.max(200, Number(cfg.dur) || 700), c = cfg.color;
+    let busyUntil = 0;
+    function play(name, forced, o) {
+      o = o || {};
+      const d = o.dur || Math.max(200, Number(cfg.dur) || 700), c = o.color || cfg.color, ncol = o.nc || cfg.nameColor, subTxt = o.sub != null ? o.sub : cfg.sub;
+      busyUntil = Date.now() + d + 400;
       let st = forced || cfg.style;
       if (!forced && cfg.rand) st = MF_STYLES[Math.floor(Math.random() * MF_STYLES.length)][0];
       ov.style.cssText = ''; ov.style.display = 'block'; ov.style.animation = 'none'; void ov.offsetWidth;
@@ -8686,15 +8689,35 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       ov.style.background = bg;
       ov.style.animation = `${A[st] || A.fade} ${d}ms ${tim} forwards`;
       if (cfg.name && name) {
-        nm.textContent = name; nm.style.fontSize = cfg.nameSize + 'px'; nm.style.color = cfg.nameColor; nm.style.setProperty('--gi-nc', cfg.nameColor); nm.style.display = 'block'; nm.style.animation = 'none'; void nm.offsetWidth;
+        nm.textContent = name; nm.style.fontSize = cfg.nameSize + 'px'; nm.style.color = ncol; nm.style.setProperty('--gi-nc', ncol); nm.style.display = 'block'; nm.style.animation = 'none'; void nm.offsetWidth;
         nm.style.animation = `${NFX[cfg.nameFx] || NFX.rise} ${d + 300}ms ease-out forwards`;
-        if (cfg.line) { ln.style.display = 'block'; ln.style.color = cfg.nameColor; ln.style.background = `linear-gradient(90deg,transparent,${cfg.nameColor},transparent)`; ln.style.top = `calc(42% + ${Math.round(cfg.nameSize * 1.35)}px)`; ln.style.animation = 'none'; void ln.offsetWidth; ln.style.animation = `gi-mf-line ${d + 300}ms ease-out forwards`; } else ln.style.display = 'none';
-        if (cfg.sub) { sb.textContent = cfg.sub; sb.style.display = 'block'; sb.style.top = `calc(42% + ${Math.round(cfg.nameSize * 1.35) + 12}px)`; sb.style.animation = 'none'; void sb.offsetWidth; sb.style.animation = `gi-mf-name ${d + 300}ms ease-out forwards`; } else sb.style.display = 'none';
+        if (cfg.line) { ln.style.display = 'block'; ln.style.color = ncol; ln.style.background = `linear-gradient(90deg,transparent,${ncol},transparent)`; ln.style.top = `calc(42% + ${Math.round(cfg.nameSize * 1.35)}px)`; ln.style.animation = 'none'; void ln.offsetWidth; ln.style.animation = `gi-mf-line ${d + 300}ms ease-out forwards`; } else ln.style.display = 'none';
+        if (subTxt) { sb.textContent = subTxt; sb.style.display = 'block'; sb.style.top = `calc(42% + ${Math.round(cfg.nameSize * 1.35) + 12}px)`; sb.style.animation = 'none'; void sb.offsetWidth; sb.style.animation = `gi-mf-name ${d + 300}ms ease-out forwards`; } else sb.style.display = 'none';
       }
       clearTimeout(t); t = setTimeout(() => { ov.style.display = 'none'; nm.style.display = 'none'; ln.style.display = 'none'; sb.style.display = 'none'; }, d + 350);
     }
     let last = null;
     setInterval(() => { try { const m = safe(() => W.Engine.map.d, null), id = m && m.id; if (id == null) return; if (last !== null && id !== last && on()) play(m.name || ''); last = id; } catch (e) { /* */ } }, 150);
+    // ===== Napis po znalezieniu bossa na mapie (heros, tytan, elity) =====
+    const BN = { T: 'Tytan', H: 'Heros', E3: 'Elita III', E2: 'Elita II' };
+    const seenB = new Set(); let bMap = null, bSince = 0;
+    function bossTick() {
+      if (!on() || !cfg.boss || document.hidden) return;
+      const md = safe(() => W.Engine.map.d, null), raw = safe(() => W.Engine.npcs.check(), null);
+      if (!md || !raw || inBattle()) return;
+      const sg = md.id + '|' + md.name, now = Date.now();
+      if (sg !== bMap) { bMap = sg; bSince = now; seenB.clear(); return; }
+      if (now - bSince < 1500 || now < busyUntil) return;
+      let hit = null;
+      Object.values(raw).forEach(wo => {
+        const n = (wo && wo.d) ? wo.d : wo; if (!n || !n.nick || !(n.wt >= 1)) return;
+        const cat = catByWt(n.wt), tag = TAG_BY_CAT[cat]; if (!tag || !cfg['b' + tag]) return;
+        const k = n.nick + '|' + (n.id != null ? n.id : n.x + ',' + n.y); if (seenB.has(k)) return;
+        seenB.add(k); const rk = { T: 4, H: 3, E3: 2, E2: 1 }; if (!hit || rk[tag] > rk[hit.tag]) hit = { tag, nick: n.nick, lvl: n.lvl };
+      });
+      if (hit) play(hit.nick, cfg.bStyle, { color: cfg.bColor, nc: cfg.bNc, dur: cfg.bDur, sub: BN[hit.tag] + (hit.lvl ? ' · poziom ' + hit.lvl : '') + ' na mapie' });
+    }
+    setInterval(() => { try { bossTick(); } catch (e) { /* */ } }, 700);
     const root = el('div');
     root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' }, el('div', { style: 'color:#90a4ae;font-size:11px;margin-bottom:4px' }, 'Po wejściu na nową mapę pokazuje krótką animację i (opcjonalnie) jej nazwę. Tylko wizualne – nie wpływa na grę.'),
       uiSel(cfg, 'style', 'Efekt przejścia', MF_STYLES, save), uiChk(cfg, 'rand', '🎲 Losuj efekt przy każdej zmianie mapy', save),
@@ -8702,7 +8725,11 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       uiChk(cfg, 'name', 'Pokaż nazwę mapy', save), uiSel(cfg, 'nameFx', 'Animacja nazwy', [['rise', 'wjazd z dołu'], ['zoom', 'przybliżenie'], ['space', 'rozsuwanie liter'], ['glow', 'blask'], ['slide', 'przesuw z boku']], save),
       uiRng(cfg, 'nameSize', 'Wielkość nazwy', 16, 72, 2, save, null, ' px'), uiCol(cfg, 'nameColor', 'Kolor nazwy', save), uiChk(cfg, 'line', 'Linia pod nazwą', save),
       el('div', { style: 'margin-top:4px' }, 'Podpis pod nazwą (opcjonalnie):'), isolate(el('input', { type: 'text', maxLength: 60, value: cfg.sub || '', placeholder: 'np. Witaj w świecie Margonem', style: 'width:100%;box-sizing:border-box', oninput: ev => { cfg.sub = ev.target.value; save(); } })),
-      el('div', { style: 'display:flex;gap:6px;margin-top:6px;flex-wrap:wrap' }, el('button', { textContent: '▶ Podgląd', onclick: () => play('Smocza Jaskinia') }), el('button', { textContent: '🎲 Pokaż losowy', onclick: () => play('Smocza Jaskinia', MF_STYLES[Math.floor(Math.random() * MF_STYLES.length)][0]) })));
+      el('div', { style: 'font-weight:bold;margin-top:8px' }, '⚔ Napis po znalezieniu bossa'),
+      uiChk(cfg, 'boss', 'Pokaż efekt i napis, gdy na mapie pojawi się boss', save), uiChk(cfg, 'bT', 'Tytani', save), uiChk(cfg, 'bH', 'Herosi', save), uiChk(cfg, 'bE3', 'Elity III', save), uiChk(cfg, 'bE2', 'Elity II', save),
+      uiSel(cfg, 'bStyle', 'Efekt', MF_STYLES, save), uiRng(cfg, 'bDur', 'Czas trwania', 600, 3500, 100, save, null, ' ms'), uiCol(cfg, 'bColor', 'Kolor efektu', save), uiCol(cfg, 'bNc', 'Kolor napisu', save),
+      el('button', { textContent: '▶ Podgląd herosa', style: 'margin-top:4px', onclick: () => play('Głębokie Odmrożenie', cfg.bStyle, { color: cfg.bColor, nc: cfg.bNc, dur: cfg.bDur, sub: 'Heros · poziom 120 na mapie' }) }),
+      el('div', { style: 'display:flex;gap:6px;margin-top:8px;flex-wrap:wrap' }, el('button', { textContent: '▶ Podgląd', onclick: () => play('Smocza Jaskinia') }), el('button', { textContent: '🎲 Pokaż losowy', onclick: () => play('Smocza Jaskinia', MF_STYLES[Math.floor(Math.random() * MF_STYLES.length)][0]) })));
     root.apply = () => {}; root.test = () => play('Smocza Jaskinia');
     return root;
   }
@@ -10210,7 +10237,7 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.229.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.230.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
