@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.223.0
+// @version      2.224.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -467,6 +467,64 @@
     const key = 'mw' + m.id, c = dropCache[key];
     if (c && c.data && c.data.v === 3 && Date.now() - c.t < DROP_TTL) return c.data;
     const data = parseMwNpc(await httpGet(m.url));
+    if (data.groups.some(g => g.items.length)) { dropCache[key] = { t: Date.now(), data }; saveDropCache(); }
+    return data;
+  }
+
+  // ===== MargoLab: uzupełnienie, gdy MargoWorld nie zna potwora =====
+  const mlListCache = {};
+  async function mlList(cat, page) {
+    const key = cat + '|' + page;
+    if (mlListCache[key] && Date.now() - mlListCache[key].t < 6 * 3600e3) return mlListCache[key].v;
+    const html = await httpGet(`${ML}/monsters/${cat}${page > 1 ? '?page=' + page : ''}`);
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const out = [], seen = new Set();
+    doc.querySelectorAll('a[href*="/npcs/"]').forEach(a => {
+      const m = /\/npcs\/(\d+)/.exec(a.getAttribute('href') || ''); if (!m || seen.has(m[1])) return;
+      let c = a, txt = '';
+      for (let i = 0; i < 4 && c; i++) { txt = (c.textContent || '').replace(/\s+/g, ' ').trim(); if (/\d+\s*lvl|lvl\s*\d+|poz\w*\.?\s*\d+/i.test(txt)) break; c = c.parentElement; }
+      const lm = /(\d+)\s*lvl|lvl\s*(\d+)|poz\w*\.?\s*(\d+)/i.exec(txt);
+      const nm = ((a.getAttribute('title') || a.textContent || '')).replace(/\s+/g, ' ').replace(/\(?\d+\s*lvl\)?/i, '').trim();
+      if (!nm) return; seen.add(m[1]);
+      out.push({ id: m[1], name: nm, lvl: lm ? Number(lm[1] || lm[2] || lm[3]) : 0, url: `${ML}/npcs/${m[1]}` });
+    });
+    mlListCache[key] = { t: Date.now(), v: out };
+    return out;
+  }
+  async function mlSearch(name, lvl, wt) {
+    const want = normName(name);
+    const cats = wt ? [catByWt(wt)].filter(Boolean) : ['heroes', 'titans', 'giants', 'elite-iii', 'elite-ii', 'elite-i'];
+    for (const cat of cats) {
+      for (let pg = 1; pg <= 4; pg++) {
+        let list = []; try { list = await mlList(cat, pg); } catch (e) { break; }
+        if (!list.length) break;
+        const hit = list.find(i => normName(i.name) === want && (!lvl || !i.lvl || i.lvl === lvl)) || list.find(i => normName(i.name) === want);
+        if (hit) return Object.assign({ src: 'ml', rank: cat }, hit);
+        if (list.length < 5) break;
+      }
+    }
+    return null;
+  }
+  function parseMlNpc(html) {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const groups = [], seen = new Set(); let current = '';
+    doc.querySelectorAll('h2,h3,h4,h5,h6,a[href*="/items/"]').forEach(n => {
+      if (/^H[2-6]$/.test(n.tagName)) { current = (n.textContent || '').replace(/\s+/g, ' ').trim(); return; }
+      const m = /\/items\/(\d+)/.exec(n.getAttribute('href') || ''); if (!m || seen.has(m[1])) return;
+      const img = n.querySelector('img');
+      const name = ((n.getAttribute('title') || n.textContent || (img && img.alt) || '')).replace(/\s+/g, ' ').trim(); if (!name) return;
+      let iu = ''; try { const sr = img && (img.getAttribute('data-src') || img.getAttribute('src')); if (sr) iu = new URL(sr, ML + '/').href; } catch (e) { /* */ }
+      seen.add(m[1]);
+      let g = groups.find(x => x.title === current); if (!g) { g = { title: current, items: [] }; groups.push(g); }
+      g.items.push({ id: m[1], slug: '', name, img: iu, tip: null, url: `${ML}/items/${m[1]}` });
+    });
+    const h1 = doc.querySelector('h1');
+    return { title: h1 ? (h1.textContent || '').replace(/\s+/g, ' ').trim() : '', respawn: '', groups, spots: [], v: 3, src: 'ml' };
+  }
+  async function mlNpc(m) {
+    const key = 'ml' + m.id, c = dropCache[key];
+    if (c && c.data && Date.now() - c.t < DROP_TTL) return c.data;
+    const data = parseMlNpc(await httpGet(m.url));
     if (data.groups.some(g => g.items.length)) { dropCache[key] = { t: Date.now(), data }; saveDropCache(); }
     return data;
   }
@@ -4868,7 +4926,7 @@
     function mwTipMove(ev) { if (!gtip || !gtip.isConnected) return; const w = gtip.offsetWidth, h = gtip.offsetHeight; let x = ev.clientX + 14, y = ev.clientY + 14; if (x + w > innerWidth - 4) x = ev.clientX - w - 14; if (y + h > innerHeight - 4) y = innerHeight - h - 4; gtip.style.left = Math.max(4, x) + 'px'; gtip.style.top = Math.max(4, y) + 'px'; }
     function mwTipHide() { if (gtip) { (gtip.parentNode || gtip).remove(); gtip = null; } }
     function mwItemTile(it) {
-      const a = el('a', { href: MW + '/item/view/' + it.id + '/' + (it.slug || ''), target: '_blank', rel: 'noopener', title: it.img ? '' : it.name, style: 'position:relative;display:flex;align-items:center;justify-content:center;width:40px;height:40px;box-sizing:border-box;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.3);border-radius:4px;color:inherit;text-decoration:none;overflow:hidden;font-size:9px;text-align:center;line-height:1' });
+      const a = el('a', { href: it.url || (MW + '/item/view/' + it.id + '/' + (it.slug || '')), target: '_blank', rel: 'noopener', title: it.img ? '' : it.name, style: 'position:relative;display:flex;align-items:center;justify-content:center;width:40px;height:40px;box-sizing:border-box;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.3);border-radius:4px;color:inherit;text-decoration:none;overflow:hidden;font-size:9px;text-align:center;line-height:1' });
       if (it.img) a.append(el('img', { src: it.img, style: 'max-width:32px;max-height:32px;object-fit:contain;image-rendering:pixelated' })); else a.append(el('span', { textContent: it.name.slice(0, 22) }));
       const rr = mwRar(it.tip), ifc = readLS(IF_CFG_KEY, {}) || {}, rc = (ifc.rar && ifc.rar[rr[2]]) || null; let ifOn = false; try { ifOn = lsGet(IF_ON_KEY) === '1'; } catch (e) { /* */ }
       if (ifOn && rc && rc.on && rc.fs && rc.fs !== 'none') { const f = el('div', { className: 'gi-rar' }); f.dataset.fs = rc.fs; f.style.setProperty('--c', rc.c || rr[1]); f.style.setProperty('--w', (ifc.w || 2) + 'px'); f.style.setProperty('--d', (3.6 / Math.max(0.2, (Number(ifc.spd) || 50) / 50)).toFixed(2) + 's'); a.append(f); }
@@ -4903,7 +4961,7 @@
       if (busy) return; busy = true;
       while (queue.length) {
         const f = queue.shift(); f.st = 'loading';
-        try { const r = await mwSearch(f.nick, f.lvl); const m = (r.matches || [])[0]; if (!m) { f.st = 'none'; } else { f.m = m; f.data = await mwNpc(m); f.st = 'ok'; } }
+        try { const r = await mwSearch(f.nick, f.lvl); let m = (r.matches || [])[0]; if (m) { f.m = m; f.data = await mwNpc(m); f.st = 'ok'; } else { const ml = await mlSearch(f.nick, f.lvl, f.wt).catch(() => null); if (ml) { f.m = ml; f.data = await mlNpc(ml); f.st = f.data.groups.length ? 'ok' : 'none'; } else f.st = 'none'; } }
         catch (e) { f.st = 'err'; f.err = String(e && e.message || e); }
         await new Promise(r => setTimeout(r, 1500));
       }
@@ -5004,7 +5062,7 @@
           p.append(el('div', { style: 'margin:6px 0 2px;font-size:11px;font-weight:bold;color:' + (MW_RAR[{ leg: 'legendary', her: 'heroic', uni: 'unique', upgraded: 'upgraded', normal: 'common' }[rk]] || [])[1] }, lab + ' (' + arr.length + ')'));
           const row = el('div', { style: 'display:flex;flex-wrap:wrap;gap:4px' });
         arr.forEach(it => {
-          const a = el('a', { href: MW + '/item/view/' + it.id + '/' + (it.slug || ''), target: '_blank', rel: 'noopener', title: it.img ? '' : it.name, style: 'display:flex;align-items:center;justify-content:center;width:40px;height:40px;box-sizing:border-box;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.3);border-radius:4px;color:inherit;text-decoration:none;overflow:hidden;font-size:9px;text-align:center;line-height:10px' });
+          const a = el('a', { href: it.url || (MW + '/item/view/' + it.id + '/' + (it.slug || '')), target: '_blank', rel: 'noopener', title: it.img ? '' : it.name, style: 'display:flex;align-items:center;justify-content:center;width:40px;height:40px;box-sizing:border-box;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.3);border-radius:4px;color:inherit;text-decoration:none;overflow:hidden;font-size:9px;text-align:center;line-height:10px' });
           if (it.img) a.append(el('img', { src: it.img, style: 'max-width:32px;max-height:32px;object-fit:contain;image-rendering:pixelated' })); else a.append(el('span', { textContent: it.name.slice(0, 22) }));
           a.style.position = 'relative'; { const rr = mwRar(it.tip), ifc = readLS(IF_CFG_KEY, {}) || {}, rc = (ifc.rar && ifc.rar[rr[2]]) || null; let ifOn = false; try { ifOn = lsGet(IF_ON_KEY) === '1'; } catch (e) { /* */ }
             if (ifOn && rc && rc.on && rc.fs && rc.fs !== 'none') { const f = el('div', { className: 'gi-rar' }); f.dataset.fs = rc.fs; f.style.setProperty('--c', rc.c || rr[1]); f.style.setProperty('--w', (ifc.w || 2) + 'px'); f.style.setProperty('--d', (3.6 / Math.max(0.2, (Number(ifc.spd) || 50) / 50)).toFixed(2) + 's'); a.append(f); }
@@ -5017,7 +5075,7 @@
       }
       const sp = (d.spots || []).filter(x => normName(x.map) === normName(mapName));
       if (sp.length) p.append(el('div', { style: 'margin-top:6px;color:#90a4ae;font-size:11px' }, 'Respawn tutaj: ' + sp.map(x => '(' + x.x + ', ' + x.y + ')').join(', ')));
-      if (f.m && f.m.url) p.append(el('div', { style: 'margin-top:6px' }, el('a', { href: f.m.url, target: '_blank', rel: 'noopener', textContent: 'Strona na MargoWorld ↗', style: 'color:var(--lt-acc,#d9b13a)' })));
+      if (f.m && f.m.url) p.append(el('div', { style: 'margin-top:6px' }, el('a', { href: f.m.url, target: '_blank', rel: 'noopener', textContent: (f.m.src === 'ml' ? 'Strona na MargoLab ↗' : 'Strona na MargoWorld ↗'), style: 'color:var(--lt-acc,#d9b13a)' })));
     }
     // podgląd przedmiotu po najechaniu: strona przedmiotu z MargoWorld (cache w pamięci)
     const itemCache = new Map(); let itip = null, itipFor = '';
@@ -5385,7 +5443,7 @@
           mwDropSections(d, wrap);
           const byMap = new Map(); (d.spots || []).forEach(z => { if (!byMap.has(z.map)) byMap.set(z.map, []); byMap.get(z.map).push('(' + z.x + ',' + z.y + ')'); });
           if (byMap.size) { wrap.append(el('div', { style: 'margin:8px 0 2px;font-size:11px;font-weight:bold;color:#90a4ae' }, 'Miejsca respawnu')); byMap.forEach((v, k) => wrap.append(el('div', { style: 'font-size:11px' }, k + ': ' + v.join(' ')))); }
-          wrap.append(el('div', { style: 'margin-top:6px' }, el('a', { href: r.url, target: '_blank', rel: 'noopener', textContent: 'Strona na MargoWorld ↗', style: 'color:#d9b13a' })));
+          wrap.append(el('div', { style: 'margin-top:6px' }, el('a', { href: r.url, target: '_blank', rel: 'noopener', textContent: (f.m.src === 'ml' ? 'Strona na MargoLab ↗' : 'Strona na MargoWorld ↗'), style: 'color:#d9b13a' })));
           box.append(wrap);
         } else {
           const doc = new DOMParser().parseFromString(await httpGet(r.url), 'text/html'), npcs = [], seen = new Set();
@@ -10032,7 +10090,7 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.223.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.224.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
