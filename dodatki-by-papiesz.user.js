@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.224.0
+// @version      2.225.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -8488,6 +8488,55 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
         listBox.append(el('div', { style: 'display:flex;align-items:center;justify-content:space-between;font-size:12px;margin:3px 0' }, el('label', { style: 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, cb, ' ' + t.name + ' (' + ((t.rules || []).length + (t.widgets || []).length + (t.wins || []).length) + ')'), el('span', { style: 'white-space:nowrap' }, cp, dl)));
       });
     }
+    // ===== Presety okien (czat, prawe banery, ekwipunek, okna gry) =====
+    const WP = {
+      'Szkło ciemne': { bg: '#0b1018', al: 78, bc: '#2b6c8a', bw: 1, rad: 6, fc: '#e6f1f7', fs: 0, gl: 0 },
+      'Minimalny': { bg: '#000000', al: 35, bc: '#ffffff', bw: 0, rad: 0, fc: '#ffffff', fs: 0, gl: 0 },
+      'Złoty': { bg: '#1c1508', al: 88, bc: '#d9b13a', bw: 2, rad: 4, fc: '#ffe9a8', fs: 0, gl: 1 },
+      'Neon': { bg: '#06060f', al: 82, bc: '#00e5ff', bw: 1, rad: 8, fc: '#d9faff', fs: 0, gl: 1 },
+      'Kompaktowy': { bg: '#14181f', al: 90, bc: '#3a4655', bw: 1, rad: 3, fc: '#dde6ee', fs: 11, gl: 0 }
+    };
+    const wcfg = Object.assign({ pre: '', bg: '#0b1018', al: 78, bc: '#2b6c8a', bw: 1, rad: 6, fc: '#e6f1f7', fs: 0, gl: 0, chat: true, right: true, eq: true, win: false, cx: 0, cy: 0, rx: 0, ry: 0, mine: {} }, readLS('gi_thsim_win_v1', {}));
+    const wSave = () => writeLS('gi_thsim_win_v1', wcfg);
+    const hexA = (h, a) => { const m = /^#?([0-9a-f]{6})$/i.exec(h || ''); if (!m) return h; const n = parseInt(m[1], 16); return 'rgba(' + (n >> 16) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + (Math.max(0, Math.min(100, a)) / 100).toFixed(2) + ')'; };
+    function wRules() {
+      const base = { bgc: hexA(wcfg.bg, wcfg.al), bw: wcfg.bw, bc: wcfg.bc, rad: wcfg.rad, fc: wcfg.fc };
+      if (wcfg.fs) base.fs = wcfg.fs; if (wcfg.gl) { base.glow = wcfg.bc; base.glowpx = 10; }
+      const R = [], add = (sel, m) => R.push({ sel, m, on: true });
+      const mv = (x, y) => (x || y) ? { tx: x, ty: y } : {};
+      if (wcfg.chat) { add('.new-chat-window', Object.assign({}, base, mv(wcfg.cx, wcfg.cy))); add('.left-column.main-column', { bgc: base.bgc, fc: base.fc }); }
+      if (wcfg.right) { add('.right-column.main-column', { bgc: base.bgc, x: 'background-image:none' }); add('.character_wrapper', Object.assign({}, base, mv(wcfg.rx, wcfg.ry))); }
+      if (wcfg.eq) add('.inventory_wrapper', { bgc: base.bgc, bc: base.bc, bw: base.bw, rad: base.rad });
+      if (wcfg.win) add('.border-window .content', { bgc: base.bgc, fc: base.fc });
+      return R;
+    }
+    function wApply() {
+      const i = themes.findIndex(t => t.id === 'winpreset');
+      const rules = wRules(), nt = { id: 'winpreset', name: '🪟 Presety okien' + (wcfg.pre ? ': ' + wcfg.pre : ''), on: true, rules, widgets: [], wins: [] };
+      if (!rules.length) { if (i >= 0) themes.splice(i, 1); } else if (i >= 0) themes[i] = nt; else themes.push(nt);
+      saveT(); wSave();
+    }
+    const wBox = el('div', { style: 'margin-top:4px' });
+    function renderW() {
+      wBox.textContent = '';
+      const sel = isolate(el('select', { style: 'width:100%;margin:3px 0' }, el('option', { value: '', textContent: '— wybierz preset —' }), ...Object.keys(WP).map(k => el('option', { value: 'b:' + k, textContent: k, selected: wcfg.pre === k })), ...Object.keys(wcfg.mine).map(k => el('option', { value: 'm:' + k, textContent: '⭐ ' + k, selected: wcfg.pre === k }))));
+      sel.addEventListener('change', () => { const v = sel.value; if (!v) return; const nm = v.slice(2), d = v[0] === 'b' ? WP[nm] : wcfg.mine[nm]; if (!d) return; Object.assign(wcfg, d, { pre: nm }); wApply(); renderW(); });
+      const upd = () => { wcfg.pre = ''; wApply(); };
+      const PK = ['bg', 'al', 'bc', 'bw', 'rad', 'fc', 'fs', 'gl'];
+      const nm = el('input', { type: 'text', placeholder: 'Nazwa własnego presetu…', style: 'flex:1;min-width:0;padding:3px 6px' });
+      const sv = el('button', { textContent: '⭐ Zapisz', style: 'cursor:pointer;margin-left:4px', onclick: () => { const n = nm.value.trim().slice(0, 30); if (!n) { nm.focus(); return; } const d = {}; PK.concat(['chat', 'right', 'eq', 'win', 'cx', 'cy', 'rx', 'ry']).forEach(k => { d[k] = wcfg[k]; }); wcfg.mine[n] = d; wcfg.pre = n; wSave(); wApply(); renderW(); } });
+      const mine = Object.keys(wcfg.mine).map(k => el('button', { textContent: '🗑 ' + k, title: 'Usuń własny preset', style: 'cursor:pointer;margin:2px 4px 2px 0;font-size:11px', onclick: () => { delete wcfg.mine[k]; if (wcfg.pre === k) wcfg.pre = ''; wSave(); renderW(); } }));
+      wBox.append(sel,
+        uiChk(wcfg, 'chat', 'Czat', upd, renderW), uiChk(wcfg, 'right', 'Prawe banery (nick, mapa, statystyki)', upd), uiChk(wcfg, 'eq', 'Ekwipunek', upd), uiChk(wcfg, 'win', 'Okna gry (zawartość)', upd),
+        uiCol(wcfg, 'bg', 'Kolor tła', upd), uiRng(wcfg, 'al', 'Przezroczystość tła (większa = bardziej kryje)', 0, 100, 1, upd, null, '%'),
+        uiCol(wcfg, 'bc', 'Kolor ramki', upd), uiRng(wcfg, 'bw', 'Grubość ramki', 0, 6, 1, upd, null, ' px'), uiRng(wcfg, 'rad', 'Zaokrąglenie', 0, 24, 1, upd, null, ' px'),
+        uiChk(wcfg, 'gl', 'Poświata ramki', upd), uiCol(wcfg, 'fc', 'Kolor tekstu', upd), uiRng(wcfg, 'fs', 'Rozmiar tekstu (0 = bez zmian)', 0, 20, 1, upd, null, ' px'),
+        uiRng(wcfg, 'cx', 'Czat: przesuń w poziomie', -400, 400, 5, upd, null, ' px'), uiRng(wcfg, 'cy', 'Czat: przesuń w pionie', -400, 400, 5, upd, null, ' px'),
+        uiRng(wcfg, 'rx', 'Banery: przesuń w poziomie', -400, 400, 5, upd, null, ' px'), uiRng(wcfg, 'ry', 'Banery: przesuń w pionie', -400, 400, 5, upd, null, ' px'),
+        el('div', { style: 'display:flex;margin:6px 0' }, nm, sv), ...mine,
+        el('button', { textContent: '↩ Wyłącz preset okien', style: 'cursor:pointer;width:100%;margin-top:6px;padding:4px', onclick: () => { const i = themes.findIndex(t => t.id === 'winpreset'); if (i >= 0) { themes.splice(i, 1); saveT(); } wcfg.pre = ''; wSave(); renderW(); } }));
+    }
+    renderW();
     renderList(); renderScenes();
     if (cfg.syncAuto && cfg.syncUrl) setTimeout(() => pullTheme(cfg.syncUrl, true), 2500);
     const root = el('div');
@@ -8496,6 +8545,8 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       exp, noChat,
       uiChk(cfg, 'withScenes', 'Dołącz zebrane sceny do eksportu', saveCfg),
       el('button', { textContent: '🔎 Inspektor elementów (zamiast F12)', style: 'cursor:pointer;margin:6px 0', title: 'Kliknij element w grze, a pokażę, które elementy leżą pod kursorem i jakie mają tło', onclick: () => thInspect() }), status,
+      el('div', { style: 'font-weight:bold;margin-top:8px' }, '🪟 Presety okien (czat i banery po prawej)'),
+      el('div', { style: 'color:#90a4ae;font-size:11px' }, 'Wybierz gotowy zestaw i popraw suwakami. Zmienia wygląd i położenie czatu, prawych banerów i ekwipunku. Własne ustawienia zapiszesz pod nazwą (⭐).'), wBox,
       el('div', { style: 'font-weight:bold;margin-top:8px' }, '🎞 Zbieranie scen'),
       el('div', { style: 'color:#90a4ae;font-size:11px' }, 'Gdy włączone, dodatek sam zapisuje wygląd każdego nowego okna, dymka i panelu walki, który zobaczysz w grze. Eksport zawiera je jako zakładki w symulatorze. To tylko podgląd tego, co i tak widzisz, nic nie jest klikane.'),
       uiChk(cfg, 'collect', 'Zbieraj sceny podczas gry', () => { saveCfg(); renderScenes(); }), sceneNote, sceneBox,
@@ -10090,7 +10141,7 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.224.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.225.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
