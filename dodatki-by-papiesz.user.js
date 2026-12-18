@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.228.0
+// @version      2.229.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -8623,38 +8623,86 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
   }
 
   // ===== Przejścia między mapami =====
+  const MF_STYLES = [['fade', 'ściemnienie'], ['flash', 'błysk'], ['iris', 'irys – otwieranie'], ['irisc', 'irys – zamknięcie i otwarcie'], ['wipe', 'zasłona w bok'], ['wipev', 'zasłona w dół'], ['diag', 'zasłona po przekątnej'], ['doors', 'rozsuwane drzwi'], ['bars', 'pionowe paski'], ['barsh', 'poziome paski'], ['dots', 'dziurki'], ['ripple', 'fale'], ['portal', 'portal (wir)'], ['tunnel', 'tunel'], ['vignette', 'winieta'], ['glitch', 'zakłócenia'], ['blur', 'rozmycie']];
   function buildMapFxView(on) {
-    const cfg = Object.assign({ style: 'fade', dur: 700, color: '#000000', name: true, nameSize: 30 }, readLS('gi_mapfx_cfg_v1', {}));
+    const cfg = Object.assign({ style: 'fade', dur: 700, color: '#000000', name: true, nameSize: 30, nameFx: 'rise', nameColor: '#ffffff', line: true, rand: false, sub: '' }, readLS('gi_mapfx_cfg_v1', {}));
     const save = () => writeLS('gi_mapfx_cfg_v1', cfg);
     document.head.append(el('style', { textContent: `
       @property --gi-mr{syntax:'<percentage>';inherits:false;initial-value:0%}
+      @property --gi-bw{syntax:'<length>';inherits:false;initial-value:0px}
+      @property --gi-dr{syntax:'<length>';inherits:false;initial-value:0px}
+      @property --gi-dw{syntax:'<percentage>';inherits:false;initial-value:0%}
       @keyframes gi-mf-fade{0%,22%{opacity:1}100%{opacity:0}}
+      @keyframes gi-mf-flash{0%{opacity:0}12%{opacity:1}100%{opacity:0}}
       @keyframes gi-mf-wipe{0%,18%{clip-path:inset(0 0 0 0)}100%{clip-path:inset(0 0 0 100%)}}
       @keyframes gi-mf-wipev{0%,18%{clip-path:inset(0 0 0 0)}100%{clip-path:inset(100% 0 0 0)}}
+      @keyframes gi-mf-diag{0%,15%{clip-path:polygon(0 0,100% 0,100% 100%,0 100%)}100%{clip-path:polygon(100% 0,100% 0,100% 0,100% 0)}}
       @keyframes gi-mf-iris{0%,15%{--gi-mr:0%}100%{--gi-mr:78%}}
+      @keyframes gi-mf-irisc{0%{--gi-mr:78%}38%,52%{--gi-mr:0%}100%{--gi-mr:78%}}
+      @keyframes gi-mf-doors{0%,15%{--gi-dw:50%}100%{--gi-dw:0%}}
+      @keyframes gi-mf-bars{0%,12%{--gi-bw:40px}100%{--gi-bw:0px}}
+      @keyframes gi-mf-dots{0%,12%{--gi-dr:0px}100%{--gi-dr:32px}}
+      @keyframes gi-mf-ripple{0%{opacity:.95;transform:scale(.15)}100%{opacity:0;transform:scale(3)}}
+      @keyframes gi-mf-portal{0%{opacity:1;transform:rotate(0) scale(1.7)}100%{opacity:0;transform:rotate(200deg) scale(.3)}}
+      @keyframes gi-mf-tunnel{0%{opacity:1;transform:scale(3.2)}100%{opacity:0;transform:scale(1)}}
+      @keyframes gi-mf-vig{0%{opacity:0}35%{opacity:1}100%{opacity:0}}
+      @keyframes gi-mf-glitch{0%{opacity:1;transform:translateX(0)}12%{transform:translateX(-18px)}25%{transform:translateX(22px) skewX(6deg)}38%{transform:translateX(-10px)}50%{opacity:.8;transform:translateX(14px)}65%{opacity:.5;transform:translateX(-6px)}80%{opacity:.25;transform:translateX(4px)}100%{opacity:0;transform:none}}
       @keyframes gi-mf-blur{0%,20%{opacity:1;backdrop-filter:blur(22px)}100%{opacity:0;backdrop-filter:blur(0)}}
       @keyframes gi-mf-name{0%{opacity:0;transform:translateY(8px)}25%,60%{opacity:1;transform:none}100%{opacity:0}}
+      @keyframes gi-mf-nzoom{0%{opacity:0;transform:scale(.4)}25%,60%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1.25)}}
+      @keyframes gi-mf-nspace{0%{opacity:0;letter-spacing:-.2em}30%,60%{opacity:1;letter-spacing:.18em}100%{opacity:0;letter-spacing:.4em}}
+      @keyframes gi-mf-nglow{0%{opacity:0;filter:blur(8px)}25%{opacity:1;filter:blur(0)}45%,60%{opacity:1;text-shadow:0 0 22px var(--gi-nc),0 0 6px #000}100%{opacity:0;filter:blur(6px)}}
+      @keyframes gi-mf-nslide{0%{opacity:0;transform:translateX(-80px)}25%,60%{opacity:1;transform:none}100%{opacity:0;transform:translateX(80px)}}
+      @keyframes gi-mf-line{0%,10%{transform:scaleX(0);opacity:0}35%,62%{transform:scaleX(1);opacity:1}100%{transform:scaleX(1);opacity:0}}
       #gi-mapfx{position:fixed;left:0;top:0;right:0;bottom:0;z-index:99996;pointer-events:none;display:none}
-      #gi-mapfx-n{position:fixed;left:0;right:0;top:42%;text-align:center;z-index:99997;pointer-events:none;display:none;color:#fff;font-weight:bold;text-shadow:0 0 10px #000,0 2px 4px #000;letter-spacing:2px}` }));
-    const ov = el('div', { id: 'gi-mapfx' }), nm = el('div', { id: 'gi-mapfx-n' });
-    document.body.append(ov, nm);
+      #gi-mapfx-n{position:fixed;left:0;right:0;top:42%;text-align:center;z-index:99997;pointer-events:none;display:none;font-weight:bold;text-shadow:0 0 10px #000,0 2px 4px #000;letter-spacing:2px}
+      #gi-mapfx-l{position:fixed;left:50%;top:calc(42% + 1.4em);width:260px;margin-left:-130px;height:2px;z-index:99997;pointer-events:none;display:none;transform-origin:center;background:linear-gradient(90deg,transparent,#fff,transparent);box-shadow:0 0 8px currentColor}
+      #gi-mapfx-s{position:fixed;left:0;right:0;z-index:99997;pointer-events:none;display:none;text-align:center;color:#d0d8e0;text-shadow:0 1px 4px #000;font-size:14px;letter-spacing:3px}` }));
+    const ov = el('div', { id: 'gi-mapfx' }), nm = el('div', { id: 'gi-mapfx-n' }), ln = el('div', { id: 'gi-mapfx-l' }), sb = el('div', { id: 'gi-mapfx-s' });
+    document.body.append(ov, nm, ln, sb);
     let t = 0;
-    function play(name) {
+    const NFX = { rise: 'gi-mf-name', zoom: 'gi-mf-nzoom', space: 'gi-mf-nspace', glow: 'gi-mf-nglow', slide: 'gi-mf-nslide' };
+    function play(name, forced) {
       const d = Math.max(200, Number(cfg.dur) || 700), c = cfg.color;
+      let st = forced || cfg.style;
+      if (!forced && cfg.rand) st = MF_STYLES[Math.floor(Math.random() * MF_STYLES.length)][0];
       ov.style.cssText = ''; ov.style.display = 'block'; ov.style.animation = 'none'; void ov.offsetWidth;
-      const a = { fade: 'gi-mf-fade', wipe: 'gi-mf-wipe', wipev: 'gi-mf-wipev', iris: 'gi-mf-iris', blur: 'gi-mf-blur' }[cfg.style] || 'gi-mf-fade';
-      ov.style.background = cfg.style === 'iris' ? `radial-gradient(circle at 50% 50%,transparent var(--gi-mr),${c} calc(var(--gi-mr) + 1%))` : cfg.style === 'blur' ? 'rgba(0,0,0,.15)' : c;
-      ov.style.animation = `${a} ${d}ms ease-in-out forwards`;
-      if (cfg.name && name) { nm.textContent = name; nm.style.fontSize = cfg.nameSize + 'px'; nm.style.display = 'block'; nm.style.animation = 'none'; void nm.offsetWidth; nm.style.animation = `gi-mf-name ${d + 300}ms ease-out forwards`; }
-      clearTimeout(t); t = setTimeout(() => { ov.style.display = 'none'; nm.style.display = 'none'; }, d + 350);
+      const A = { fade: 'gi-mf-fade', flash: 'gi-mf-flash', wipe: 'gi-mf-wipe', wipev: 'gi-mf-wipev', diag: 'gi-mf-diag', iris: 'gi-mf-iris', irisc: 'gi-mf-irisc', doors: 'gi-mf-doors', bars: 'gi-mf-bars', barsh: 'gi-mf-bars', dots: 'gi-mf-dots', ripple: 'gi-mf-ripple', portal: 'gi-mf-portal', tunnel: 'gi-mf-tunnel', vignette: 'gi-mf-vig', glitch: 'gi-mf-glitch', blur: 'gi-mf-blur' };
+      const tr = 'ease-in-out';
+      let bg = c, big = false, tim = tr;
+      if (st === 'iris' || st === 'irisc') bg = `radial-gradient(circle at 50% 50%,transparent var(--gi-mr),${c} calc(var(--gi-mr) + 1%))`;
+      else if (st === 'blur') bg = 'rgba(0,0,0,.15)';
+      else if (st === 'flash') bg = '#fff';
+      else if (st === 'doors') bg = `linear-gradient(90deg,${c} var(--gi-dw),transparent var(--gi-dw),transparent calc(100% - var(--gi-dw)),${c} calc(100% - var(--gi-dw)))`;
+      else if (st === 'bars') bg = `repeating-linear-gradient(90deg,${c} 0,${c} var(--gi-bw),transparent var(--gi-bw),transparent 40px)`;
+      else if (st === 'barsh') bg = `repeating-linear-gradient(0deg,${c} 0,${c} var(--gi-bw),transparent var(--gi-bw),transparent 40px)`;
+      else if (st === 'dots') { bg = `radial-gradient(circle at 50% 50%,transparent var(--gi-dr),${c} calc(var(--gi-dr) + 1px))`; ov.style.backgroundSize = '40px 40px'; }
+      else if (st === 'ripple') { big = true; bg = `repeating-radial-gradient(circle at 50% 50%,${c} 0,${c} 18px,transparent 18px,transparent 44px)`; tim = 'ease-out'; }
+      else if (st === 'portal') { big = true; bg = `conic-gradient(from 0deg at 50% 50%,${c},transparent 12%,${c} 25%,transparent 37%,${c} 50%,transparent 62%,${c} 75%,transparent 87%,${c})`; tim = 'ease-in'; }
+      else if (st === 'tunnel') { big = true; bg = `radial-gradient(circle at 50% 50%,transparent 8%,${c} 55%)`; tim = 'ease-in'; }
+      else if (st === 'vignette') bg = `radial-gradient(circle at 50% 50%,transparent 25%,${c} 100%)`;
+      else if (st === 'glitch') { tim = 'steps(14,end)'; bg = 'repeating-linear-gradient(0deg,rgba(0,255,255,.38) 0,rgba(0,255,255,.38) 6px,transparent 6px,transparent 15px,rgba(255,0,90,.38) 15px,rgba(255,0,90,.38) 19px,transparent 19px,transparent 34px)'; }
+      if (big) { ov.style.left = ov.style.top = '-50%'; ov.style.right = ov.style.bottom = '-50%'; }
+      ov.style.background = bg;
+      ov.style.animation = `${A[st] || A.fade} ${d}ms ${tim} forwards`;
+      if (cfg.name && name) {
+        nm.textContent = name; nm.style.fontSize = cfg.nameSize + 'px'; nm.style.color = cfg.nameColor; nm.style.setProperty('--gi-nc', cfg.nameColor); nm.style.display = 'block'; nm.style.animation = 'none'; void nm.offsetWidth;
+        nm.style.animation = `${NFX[cfg.nameFx] || NFX.rise} ${d + 300}ms ease-out forwards`;
+        if (cfg.line) { ln.style.display = 'block'; ln.style.color = cfg.nameColor; ln.style.background = `linear-gradient(90deg,transparent,${cfg.nameColor},transparent)`; ln.style.top = `calc(42% + ${Math.round(cfg.nameSize * 1.35)}px)`; ln.style.animation = 'none'; void ln.offsetWidth; ln.style.animation = `gi-mf-line ${d + 300}ms ease-out forwards`; } else ln.style.display = 'none';
+        if (cfg.sub) { sb.textContent = cfg.sub; sb.style.display = 'block'; sb.style.top = `calc(42% + ${Math.round(cfg.nameSize * 1.35) + 12}px)`; sb.style.animation = 'none'; void sb.offsetWidth; sb.style.animation = `gi-mf-name ${d + 300}ms ease-out forwards`; } else sb.style.display = 'none';
+      }
+      clearTimeout(t); t = setTimeout(() => { ov.style.display = 'none'; nm.style.display = 'none'; ln.style.display = 'none'; sb.style.display = 'none'; }, d + 350);
     }
     let last = null;
     setInterval(() => { try { const m = safe(() => W.Engine.map.d, null), id = m && m.id; if (id == null) return; if (last !== null && id !== last && on()) play(m.name || ''); last = id; } catch (e) { /* */ } }, 150);
     const root = el('div');
     root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' }, el('div', { style: 'color:#90a4ae;font-size:11px;margin-bottom:4px' }, 'Po wejściu na nową mapę pokazuje krótką animację i (opcjonalnie) jej nazwę. Tylko wizualne – nie wpływa na grę.'),
-      uiSel(cfg, 'style', 'Styl', [['fade', 'ściemnienie'], ['iris', 'irys (okrąg się rozszerza)'], ['wipe', 'zasłona w bok'], ['wipev', 'zasłona w dół'], ['blur', 'rozmycie']], save),
-      uiRng(cfg, 'dur', 'Czas trwania', 300, 2000, 50, save, null, ' ms'), uiCol(cfg, 'color', 'Kolor', save), uiChk(cfg, 'name', 'Pokaż nazwę mapy', save), uiRng(cfg, 'nameSize', 'Wielkość nazwy', 16, 64, 2, save, null, ' px'),
-      el('button', { textContent: '▶ Podgląd', style: 'margin-top:6px', onclick: () => play('Smocza Jaskinia') }));
+      uiSel(cfg, 'style', 'Efekt przejścia', MF_STYLES, save), uiChk(cfg, 'rand', '🎲 Losuj efekt przy każdej zmianie mapy', save),
+      uiRng(cfg, 'dur', 'Czas trwania', 300, 2500, 50, save, null, ' ms'), uiCol(cfg, 'color', 'Kolor efektu', save),
+      uiChk(cfg, 'name', 'Pokaż nazwę mapy', save), uiSel(cfg, 'nameFx', 'Animacja nazwy', [['rise', 'wjazd z dołu'], ['zoom', 'przybliżenie'], ['space', 'rozsuwanie liter'], ['glow', 'blask'], ['slide', 'przesuw z boku']], save),
+      uiRng(cfg, 'nameSize', 'Wielkość nazwy', 16, 72, 2, save, null, ' px'), uiCol(cfg, 'nameColor', 'Kolor nazwy', save), uiChk(cfg, 'line', 'Linia pod nazwą', save),
+      el('div', { style: 'margin-top:4px' }, 'Podpis pod nazwą (opcjonalnie):'), isolate(el('input', { type: 'text', maxLength: 60, value: cfg.sub || '', placeholder: 'np. Witaj w świecie Margonem', style: 'width:100%;box-sizing:border-box', oninput: ev => { cfg.sub = ev.target.value; save(); } })),
+      el('div', { style: 'display:flex;gap:6px;margin-top:6px;flex-wrap:wrap' }, el('button', { textContent: '▶ Podgląd', onclick: () => play('Smocza Jaskinia') }), el('button', { textContent: '🎲 Pokaż losowy', onclick: () => play('Smocza Jaskinia', MF_STYLES[Math.floor(Math.random() * MF_STYLES.length)][0]) })));
     root.apply = () => {}; root.test = () => play('Smocza Jaskinia');
     return root;
   }
@@ -10162,7 +10210,7 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.228.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.229.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
