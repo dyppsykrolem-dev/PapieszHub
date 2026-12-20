@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.230.0
+// @version      2.231.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -477,6 +477,7 @@
     const key = cat + '|' + page;
     if (mlListCache[key] && Date.now() - mlListCache[key].t < 6 * 3600e3) return mlListCache[key].v;
     const html = await httpGet(`${ML}/monsters/${cat}${page > 1 ? '?page=' + page : ''}`);
+    await new Promise(r => { try { (window.requestIdleCallback || setTimeout)(r, { timeout: 4000 }); } catch (e) { setTimeout(r, 200); } });
     const doc = new DOMParser().parseFromString(html, 'text/html');
     const out = [], seen = new Set();
     doc.querySelectorAll('a[href*="/npcs/"]').forEach(a => {
@@ -492,10 +493,11 @@
     return out;
   }
   async function mlSearch(name, lvl, wt) {
-    const want = normName(name);
+    const want = normName(name), MK = 'gi_ml_miss_v1', miss = readLS(MK, {});
+    if (miss[want] && Date.now() - miss[want] < 12 * 3600e3) return null;
     const cats = wt ? [catByWt(wt)].filter(Boolean) : ['heroes', 'titans', 'giants', 'elite-iii', 'elite-ii', 'elite-i'];
     for (const cat of cats) {
-      for (let pg = 1; pg <= 4; pg++) {
+      for (let pg = 1; pg <= 2; pg++) {
         let list = []; try { list = await mlList(cat, pg); } catch (e) { break; }
         if (!list.length) break;
         const hit = list.find(i => normName(i.name) === want && (!lvl || !i.lvl || i.lvl === lvl)) || list.find(i => normName(i.name) === want);
@@ -503,6 +505,7 @@
         if (list.length < 5) break;
       }
     }
+    miss[want] = Date.now(); writeLS(MK, miss);
     return null;
   }
   function parseMlNpc(html) {
@@ -8697,7 +8700,7 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       clearTimeout(t); t = setTimeout(() => { ov.style.display = 'none'; nm.style.display = 'none'; ln.style.display = 'none'; sb.style.display = 'none'; }, d + 350);
     }
     let last = null;
-    setInterval(() => { try { const m = safe(() => W.Engine.map.d, null), id = m && m.id; if (id == null) return; if (last !== null && id !== last && on()) play(m.name || ''); last = id; } catch (e) { /* */ } }, 150);
+    setInterval(() => { try { const m = safe(() => W.Engine.map.d, null), id = m && m.id; if (id == null) return; if (last !== null && id !== last && on()) play(m.name || ''); last = id; } catch (e) { /* */ } }, 400);
     // ===== Napis po znalezieniu bossa na mapie (heros, tytan, elity) =====
     const BN = { T: 'Tytan', H: 'Heros', E3: 'Elita III', E2: 'Elita II' };
     const seenB = new Set(); let bMap = null, bSince = 0;
@@ -8717,7 +8720,7 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       });
       if (hit) play(hit.nick, cfg.bStyle, { color: cfg.bColor, nc: cfg.bNc, dur: cfg.bDur, sub: BN[hit.tag] + (hit.lvl ? ' · poziom ' + hit.lvl : '') + ' na mapie' });
     }
-    setInterval(() => { try { bossTick(); } catch (e) { /* */ } }, 700);
+    setInterval(() => { try { bossTick(); } catch (e) { /* */ } }, 1500);
     const root = el('div');
     root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' }, el('div', { style: 'color:#90a4ae;font-size:11px;margin-bottom:4px' }, 'Po wejściu na nową mapę pokazuje krótką animację i (opcjonalnie) jej nazwę. Tylko wizualne – nie wpływa na grę.'),
       uiSel(cfg, 'style', 'Efekt przejścia', MF_STYLES, save), uiChk(cfg, 'rand', '🎲 Losuj efekt przy każdej zmianie mapy', save),
@@ -10237,7 +10240,7 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.230.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.231.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
