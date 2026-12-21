@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.234.0
+// @version      2.235.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -8760,41 +8760,49 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
   }
 
   // ===== Płynny marsz po walce =====
-  // Jeśli po walce nadal trzymasz klawisz ruchu, wysyła do gry ten sam klawisz jeszcze raz, żeby postać od razu ruszyła dalej.
+  // Jeśli po walce (albo po zatrzymaniu postaci) nadal trzymasz klawisz ruchu, wysyła do gry ten klawisz jeszcze raz.
   // Działa wyłącznie na klawiszach, które fizycznie trzymasz. Bez trzymanego klawisza nic nie robi.
   function buildKeepWalkView(on) {
-    const cfg = Object.assign({ delay: 40, arrows: true, wasd: true }, readLS('gi_keepwalk_cfg_v1', {}));
+    const cfg = Object.assign({ delay: 30, arrows: true, wasd: true, stuck: 120, pair: true, log: false }, readLS('gi_keepwalk_cfg_v1', {}));
     const save = () => writeLS('gi_keepwalk_cfg_v1', cfg);
     const KEYS = { 37: ['ArrowLeft', 'ArrowLeft', 'a'], 38: ['ArrowUp', 'ArrowUp', 'a'], 39: ['ArrowRight', 'ArrowRight', 'a'], 40: ['ArrowDown', 'ArrowDown', 'a'], 65: ['a', 'KeyA', 'w'], 68: ['d', 'KeyD', 'w'], 83: ['s', 'KeyS', 'w'], 87: ['w', 'KeyW', 'w'] };
-    const held = new Map(); let timer = 0, wasB = false, pend = 0;
+    const held = new Map(); let timer = 0, wasB = false, pend = 0, lastPos = '', posT = 0, tries = 0, lastSend = 0;
+    const LOG = []; const lg = m => { if (!cfg.log) return; LOG.push(new Date().toISOString().slice(11, 23) + ' ' + m); if (LOG.length > 60) LOG.shift(); try { if (logBox) logBox.value = LOG.join('\n'); } catch (e) { /* */ } };
+    let logBox = null;
     const battleNow = () => { try { const b = W.Engine && W.Engine.battle; if (b && (b.show === true || b.isBattle === true || b.active === true || b.battleStarted === true)) return true; const e = document.querySelector('.battle-controller,.battle-interface,.fight-window,[class*="battle-window" i],[class*="battle_window" i]'); return !!(e && e.offsetParent !== null); } catch (e) { return false; } };
+    const heroPos = () => { try { const d = W.Engine.hero.d; return d.x + ',' + d.y; } catch (e) { return ''; } };
     const typing = () => { const a = document.activeElement; return !!(a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.isContentEditable)); };
-    function resend() {
+    const mk = (type, code, v) => { const ev = new KeyboardEvent(type, { key: v[0], code: v[1], bubbles: true, cancelable: true, repeat: false, keyCode: code, which: code }); try { Object.defineProperty(ev, 'keyCode', { get: () => code }); Object.defineProperty(ev, 'which', { get: () => code }); } catch (e) { /* */ } return ev; };
+    function resend(why) {
       if (!on() || !held.size || typing() || battleNow()) return;
+      lastSend = Date.now(); tries++;
       const tgt = (document.activeElement && document.activeElement !== document.body) ? document.activeElement : document.body;
-      held.forEach((v, code) => {
-        try {
-          const ev = new KeyboardEvent('keydown', { key: v[0], code: v[1], bubbles: true, cancelable: true, repeat: false, keyCode: code, which: code });
-          try { Object.defineProperty(ev, 'keyCode', { get: () => code }); Object.defineProperty(ev, 'which', { get: () => code }); } catch (e) { /* */ }
-          tgt.dispatchEvent(ev);
-        } catch (e) { /* */ }
-      });
+      held.forEach((v, code) => { try { if (cfg.pair) tgt.dispatchEvent(mk('keyup', code, v)); tgt.dispatchEvent(mk('keydown', code, v)); } catch (e) { /* */ } });
+      lg('wysłano ' + [...held.keys()].join('+') + ' (' + why + ') poz=' + heroPos());
     }
     function tick() {
       if (!held.size || !on()) { clearInterval(timer); timer = 0; wasB = false; return; }
-      const b = battleNow();
-      if (wasB && !b) { clearTimeout(pend); pend = setTimeout(resend, Math.max(0, Number(cfg.delay) || 0)); }
+      const b = battleNow(), now = Date.now(), pos = heroPos();
+      if (b !== wasB) lg(b ? 'walka: start' : 'walka: koniec');
+      if (wasB && !b) { tries = 0; clearTimeout(pend); pend = setTimeout(() => resend('po walce'), Math.max(0, Number(cfg.delay) || 0)); }
       wasB = b;
+      if (pos !== lastPos) { lastPos = pos; posT = now; tries = 0; }
+      else if (!b && pos && now - posT >= (Number(cfg.stuck) || 120) && now - lastSend >= 250 && tries < 2) resend('postać stoi');
     }
     const allowed = c => KEYS[c] && ((KEYS[c][2] === 'a' && cfg.arrows) || (KEYS[c][2] === 'w' && cfg.wasd));
-    window.addEventListener('keydown', e => { if (!e.isTrusted || !on()) return; const c = e.keyCode; if (!allowed(c) || typing()) return; held.set(c, KEYS[c]); if (!timer) { wasB = battleNow(); timer = setInterval(tick, 25); } }, true);
-    window.addEventListener('keyup', e => { if (e.isTrusted) held.delete(e.keyCode); }, true);
+    window.addEventListener('keydown', e => { if (!e.isTrusted || !on()) return; const c = e.keyCode; if (!allowed(c) || typing()) return; if (!held.has(c)) { held.set(c, KEYS[c]); tries = 0; posT = Date.now(); lastPos = heroPos(); lg('trzymasz ' + c); } if (!timer) { wasB = battleNow(); timer = setInterval(tick, 25); } }, true);
+    window.addEventListener('keyup', e => { if (e.isTrusted && held.delete(e.keyCode)) lg('puszczono ' + e.keyCode); }, true);
     window.addEventListener('blur', () => held.clear());
+    logBox = el('textarea', { readOnly: true, style: 'width:100%;height:110px;font-size:10px;margin-top:4px;display:none' });
     const root = el('div');
     root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' },
-      el('div', { style: 'color:#90a4ae;font-size:11px;margin-bottom:6px' }, 'Gdy walka się kończy (np. szybka walka z automatycznym zamykaniem), a ty nadal trzymasz klawisz ruchu, dodatek od razu ponawia ten klawisz, więc postać nie czeka na ponowne wciśnięcie. Nie rusza postaci, gdy nic nie trzymasz.'),
-      uiChk(cfg, 'arrows', 'Strzałki', save), uiChk(cfg, 'wasd', 'W A S D', save),
-      uiRng(cfg, 'delay', 'Opóźnienie po zamknięciu walki', 0, 300, 10, save, null, ' ms'));
+      el('div', { style: 'color:#90a4ae;font-size:11px;margin-bottom:6px' }, 'Gdy walka się kończy albo postać staje w miejscu, a ty nadal trzymasz klawisz ruchu, dodatek ponawia ten klawisz, więc postać rusza dalej bez ponownego wciskania. Nie rusza postaci, gdy nic nie trzymasz.'),
+      uiChk(cfg, 'arrows', 'Strzałki', save), uiChk(cfg, 'wasd', 'W A S D', save), uiChk(cfg, 'pair', 'Wysyłaj puszczenie i wciśnięcie klawisza (zalecane)', save),
+      uiRng(cfg, 'delay', 'Opóźnienie po zamknięciu walki', 0, 300, 10, save, null, ' ms'),
+      uiRng(cfg, 'stuck', 'Po jakim czasie bez ruchu ponowić', 60, 500, 10, save, null, ' ms'),
+      uiChk(cfg, 'log', '🔍 Diagnostyka (log zdarzeń)', () => { save(); logBox.style.display = cfg.log ? 'block' : 'none'; }), logBox,
+      el('button', { textContent: 'Kopiuj log', style: 'margin-top:4px', onclick: () => { try { navigator.clipboard.writeText(LOG.join('\n')); } catch (e) { logBox.select(); } } }));
+    if (cfg.log) logBox.style.display = 'block';
     root.apply = () => { if (!on()) { held.clear(); } };
     return root;
   }
@@ -10313,7 +10321,7 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.234.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.235.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
