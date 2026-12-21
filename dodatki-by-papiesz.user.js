@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.235.0
+// @version      2.236.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -8766,7 +8766,7 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
     const cfg = Object.assign({ delay: 30, arrows: true, wasd: true, stuck: 120, pair: true, log: false }, readLS('gi_keepwalk_cfg_v1', {}));
     const save = () => writeLS('gi_keepwalk_cfg_v1', cfg);
     const KEYS = { 37: ['ArrowLeft', 'ArrowLeft', 'a'], 38: ['ArrowUp', 'ArrowUp', 'a'], 39: ['ArrowRight', 'ArrowRight', 'a'], 40: ['ArrowDown', 'ArrowDown', 'a'], 65: ['a', 'KeyA', 'w'], 68: ['d', 'KeyD', 'w'], 83: ['s', 'KeyS', 'w'], 87: ['w', 'KeyW', 'w'] };
-    const held = new Map(); let timer = 0, wasB = false, pend = 0, lastPos = '', posT = 0, tries = 0, lastSend = 0;
+    const held = new Map(); let timer = 0, wasB = false, pend = 0, lastPos = '', posT = 0, tries = 0, lastSend = 0, step = 300, mo = null, battleAt = 0;
     const LOG = []; const lg = m => { if (!cfg.log) return; LOG.push(new Date().toISOString().slice(11, 23) + ' ' + m); if (LOG.length > 60) LOG.shift(); try { if (logBox) logBox.value = LOG.join('\n'); } catch (e) { /* */ } };
     let logBox = null;
     const battleNow = () => { try { const b = W.Engine && W.Engine.battle; if (b && (b.show === true || b.isBattle === true || b.active === true || b.battleStarted === true)) return true; const e = document.querySelector('.battle-controller,.battle-interface,.fight-window,[class*="battle-window" i],[class*="battle_window" i]'); return !!(e && e.offsetParent !== null); } catch (e) { return false; } };
@@ -8778,19 +8778,32 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       lastSend = Date.now(); tries++;
       const tgt = (document.activeElement && document.activeElement !== document.body) ? document.activeElement : document.body;
       held.forEach((v, code) => { try { if (cfg.pair) tgt.dispatchEvent(mk('keyup', code, v)); tgt.dispatchEvent(mk('keydown', code, v)); } catch (e) { /* */ } });
-      lg('wysłano ' + [...held.keys()].join('+') + ' (' + why + ') poz=' + heroPos());
+      lg('wysłano ' + [...held.keys()].join('+') + ' (' + why + ') poz=' + heroPos() + ' bitwa=' + (W.Engine && W.Engine.battle ? JSON.stringify(Object.keys(W.Engine.battle).filter(k => W.Engine.battle[k] === true).slice(0, 6)) : '-'));
     }
+    const BSEL = '.battle-controller,.battle-interface,.fight-window,[class*="battle-window" i],[class*="battle_window" i],[class*="battle" i][class*="window" i]';
+    const hasB = n => n && n.nodeType === 1 && ((n.matches && n.matches(BSEL)) || (n.querySelector && n.querySelector(BSEL)));
+    function obsOn() {
+      if (mo || !document.body) return;
+      mo = new MutationObserver(ms => {
+        for (const m of ms) {
+          for (const n of m.addedNodes) if (hasB(n)) { battleAt = Date.now(); lg('walka: okno dodane (' + String(n.className).slice(0, 40) + ')'); }
+          for (const n of m.removedNodes) if (hasB(n)) { lg('walka: okno usunięte'); tries = 0; clearTimeout(pend); pend = setTimeout(() => resend('okno walki zniknęło'), Math.max(0, Number(cfg.delay) || 0)); }
+        }
+      });
+      mo.observe(document.body, { childList: true, subtree: true });
+    }
+    function obsOff() { if (mo) { mo.disconnect(); mo = null; } }
     function tick() {
-      if (!held.size || !on()) { clearInterval(timer); timer = 0; wasB = false; return; }
+      if (!held.size || !on()) { clearInterval(timer); timer = 0; wasB = false; obsOff(); return; }
       const b = battleNow(), now = Date.now(), pos = heroPos();
       if (b !== wasB) lg(b ? 'walka: start' : 'walka: koniec');
       if (wasB && !b) { tries = 0; clearTimeout(pend); pend = setTimeout(() => resend('po walce'), Math.max(0, Number(cfg.delay) || 0)); }
       wasB = b;
-      if (pos !== lastPos) { lastPos = pos; posT = now; tries = 0; }
-      else if (!b && pos && now - posT >= (Number(cfg.stuck) || 120) && now - lastSend >= 250 && tries < 2) resend('postać stoi');
+      if (pos !== lastPos) { const dt = now - posT; if (lastPos && dt > 80 && dt < 900) step = step * 0.7 + dt * 0.3; lastPos = pos; posT = now; tries = 0; }
+      else if (!b && pos && now - posT >= Math.max(Number(cfg.stuck) || 120, step * 1.8 + 60) && now - lastSend >= 300 && tries < 2) resend('postać stoi (krok ~' + Math.round(step) + ' ms)');
     }
     const allowed = c => KEYS[c] && ((KEYS[c][2] === 'a' && cfg.arrows) || (KEYS[c][2] === 'w' && cfg.wasd));
-    window.addEventListener('keydown', e => { if (!e.isTrusted || !on()) return; const c = e.keyCode; if (!allowed(c) || typing()) return; if (!held.has(c)) { held.set(c, KEYS[c]); tries = 0; posT = Date.now(); lastPos = heroPos(); lg('trzymasz ' + c); } if (!timer) { wasB = battleNow(); timer = setInterval(tick, 25); } }, true);
+    window.addEventListener('keydown', e => { if (!e.isTrusted || !on()) return; const c = e.keyCode; if (!allowed(c) || typing()) return; if (!held.has(c)) { held.set(c, KEYS[c]); tries = 0; posT = Date.now(); lastPos = heroPos(); lg('trzymasz ' + c); } if (!timer) { wasB = battleNow(); timer = setInterval(tick, 25); obsOn(); } }, true);
     window.addEventListener('keyup', e => { if (e.isTrusted && held.delete(e.keyCode)) lg('puszczono ' + e.keyCode); }, true);
     window.addEventListener('blur', () => held.clear());
     logBox = el('textarea', { readOnly: true, style: 'width:100%;height:110px;font-size:10px;margin-top:4px;display:none' });
@@ -10321,7 +10334,7 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.235.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.236.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
