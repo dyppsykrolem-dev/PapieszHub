@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.232.0
+// @version      2.233.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -63,13 +63,13 @@
   function lsKey(k) { if (k.indexOf('gi_') !== 0 || GI_GLOBAL.has(k) || GI_GPFX.some(x => k.indexOf(x) === 0)) return k; if (SHARE_KEYS[k] && isShared(SHARE_KEYS[k])) return k; const c = giChar(); return c ? k + '@' + c : k; }
   const LSX = window.localStorage;
   // Kopiowanie ustawień tej postaci na wszystkie inne postacie (znane z tej przeglądarki) + szablon dla nowych postaci
-  const TPL_SKIP = /(seen|log|stat|cache|hist|timer|resp|drop|note|count|session|learn|scene|winpos|tpl_done|^gi_win_|^gi_menu_)/i;
+  const TPL_SKIP = /^gi_tpl_done$/;
   function giCharKeys(c) { const out = {}, suf = '@' + c; for (let i = 0; i < LSX.length; i++) { const k = LSX.key(i); if (k && k.indexOf('gi_') === 0 && k.slice(-suf.length) === suf) { const b = k.slice(0, -suf.length); if (!TPL_SKIP.test(b)) out[b] = LSX.getItem(k); } } return out; }
   function giAllChars() { const ids = new Set(); for (let i = 0; i < LSX.length; i++) { const m = /^gi_.+@(\d+)$/.exec(LSX.key(i) || ''); if (m) ids.add(m[1]); } return [...ids]; }
   function giApplyToAll() {
     const c = giChar(); if (!c) return { err: 'Nie rozpoznano bieżącej postaci.' };
     const src = giCharKeys(c), keys = Object.keys(src), others = giAllChars().filter(x => x !== c);
-    others.forEach(o => keys.forEach(b => { try { LSX.setItem(b + '@' + o, src[b]); } catch (e) { /* */ } }));
+    others.forEach(o => { const have = giCharKeys(o); Object.keys(have).forEach(b => { if (!(b in src)) { try { LSX.removeItem(b + '@' + o); } catch (e) { /* */ } } }); keys.forEach(b => { try { LSX.setItem(b + '@' + o, src[b]); } catch (e) { /* */ } }); });
     try { LSX.setItem('gi_template_v1', JSON.stringify({ t: Date.now(), d: src })); } catch (e) { /* */ }
     return { keys: keys.length, chars: others.length };
   }
@@ -10127,9 +10127,9 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       const btn = el('button', { textContent: '👥 Zastosuj ustawienia dla wszystkich postaci', style: 'margin-top:4px;padding:3px 8px;cursor:pointer', onclick: () => {
         if (Date.now() - armed > 6000) { armed = Date.now(); btn.textContent = '⚠ Na pewno? Kliknij jeszcze raz'; setTimeout(() => { if (Date.now() - armed >= 5900) btn.textContent = '👥 Zastosuj ustawienia dla wszystkich postaci'; }, 6100); return; }
         armed = 0; btn.textContent = '👥 Zastosuj ustawienia dla wszystkich postaci';
-        const r = giApplyToAll(); msg.textContent = r.err || ('Skopiowano ' + r.keys + ' ustawień na ' + r.chars + ' innych postaci. Nowe postacie dostaną je przy pierwszym wejściu.');
+        const r = giApplyToAll(); msg.textContent = r.err || ('Skopiowano ' + r.keys + ' zapisów na ' + r.chars + ' innych postaci. Dodatki włączone tylko na tamtych postaciach zostały wyłączone. Nowe postacie dostaną ten zestaw przy pierwszym wejściu.');
       } });
-      menuView.append(el('div', { className: 'gi-rset' }, el('div', { style: 'font-weight:bold;margin-bottom:2px' }, 'Wszystkie postacie'), el('div', { style: 'color:#90a4ae;font-size:11px' }, 'Kopiuje włączone dodatki i ich ustawienia z tej postaci na wszystkie inne postacie znane z tej przeglądarki (nadpisuje ich ustawienia). Pozostałe postacie zobaczą zmiany po odświeżeniu gry.'), btn, msg));
+      menuView.append(el('div', { className: 'gi-rset' }, el('div', { style: 'font-weight:bold;margin-bottom:2px' }, 'Wszystkie postacie'), el('div', { style: 'color:#90a4ae;font-size:11px' }, 'Kopiuje wszystko z tej postaci (włączone dodatki, ich ustawienia, pozycje okien) na wszystkie inne postacie znane z tej przeglądarki. Dodatki, które były włączone tylko na tamtych postaciach, zostaną wyłączone. Pozostałe postacie zobaczą zmiany po odświeżeniu gry.'), btn, msg));
     }
     layerApply();
     setInterval(() => { try { layerApply(); } catch (err) {  } }, 1500);
@@ -10272,7 +10272,7 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.232.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.233.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
