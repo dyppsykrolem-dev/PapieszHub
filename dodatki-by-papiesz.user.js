@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.233.0
+// @version      2.234.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -8759,6 +8759,46 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
     return root;
   }
 
+  // ===== Płynny marsz po walce =====
+  // Jeśli po walce nadal trzymasz klawisz ruchu, wysyła do gry ten sam klawisz jeszcze raz, żeby postać od razu ruszyła dalej.
+  // Działa wyłącznie na klawiszach, które fizycznie trzymasz. Bez trzymanego klawisza nic nie robi.
+  function buildKeepWalkView(on) {
+    const cfg = Object.assign({ delay: 40, arrows: true, wasd: true }, readLS('gi_keepwalk_cfg_v1', {}));
+    const save = () => writeLS('gi_keepwalk_cfg_v1', cfg);
+    const KEYS = { 37: ['ArrowLeft', 'ArrowLeft', 'a'], 38: ['ArrowUp', 'ArrowUp', 'a'], 39: ['ArrowRight', 'ArrowRight', 'a'], 40: ['ArrowDown', 'ArrowDown', 'a'], 65: ['a', 'KeyA', 'w'], 68: ['d', 'KeyD', 'w'], 83: ['s', 'KeyS', 'w'], 87: ['w', 'KeyW', 'w'] };
+    const held = new Map(); let timer = 0, wasB = false, pend = 0;
+    const battleNow = () => { try { const b = W.Engine && W.Engine.battle; if (b && (b.show === true || b.isBattle === true || b.active === true || b.battleStarted === true)) return true; const e = document.querySelector('.battle-controller,.battle-interface,.fight-window,[class*="battle-window" i],[class*="battle_window" i]'); return !!(e && e.offsetParent !== null); } catch (e) { return false; } };
+    const typing = () => { const a = document.activeElement; return !!(a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.isContentEditable)); };
+    function resend() {
+      if (!on() || !held.size || typing() || battleNow()) return;
+      const tgt = (document.activeElement && document.activeElement !== document.body) ? document.activeElement : document.body;
+      held.forEach((v, code) => {
+        try {
+          const ev = new KeyboardEvent('keydown', { key: v[0], code: v[1], bubbles: true, cancelable: true, repeat: false, keyCode: code, which: code });
+          try { Object.defineProperty(ev, 'keyCode', { get: () => code }); Object.defineProperty(ev, 'which', { get: () => code }); } catch (e) { /* */ }
+          tgt.dispatchEvent(ev);
+        } catch (e) { /* */ }
+      });
+    }
+    function tick() {
+      if (!held.size || !on()) { clearInterval(timer); timer = 0; wasB = false; return; }
+      const b = battleNow();
+      if (wasB && !b) { clearTimeout(pend); pend = setTimeout(resend, Math.max(0, Number(cfg.delay) || 0)); }
+      wasB = b;
+    }
+    const allowed = c => KEYS[c] && ((KEYS[c][2] === 'a' && cfg.arrows) || (KEYS[c][2] === 'w' && cfg.wasd));
+    window.addEventListener('keydown', e => { if (!e.isTrusted || !on()) return; const c = e.keyCode; if (!allowed(c) || typing()) return; held.set(c, KEYS[c]); if (!timer) { wasB = battleNow(); timer = setInterval(tick, 25); } }, true);
+    window.addEventListener('keyup', e => { if (e.isTrusted) held.delete(e.keyCode); }, true);
+    window.addEventListener('blur', () => held.clear());
+    const root = el('div');
+    root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' },
+      el('div', { style: 'color:#90a4ae;font-size:11px;margin-bottom:6px' }, 'Gdy walka się kończy (np. szybka walka z automatycznym zamykaniem), a ty nadal trzymasz klawisz ruchu, dodatek od razu ponawia ten klawisz, więc postać nie czeka na ponowne wciśnięcie. Nie rusza postaci, gdy nic nie trzymasz.'),
+      uiChk(cfg, 'arrows', 'Strzałki', save), uiChk(cfg, 'wasd', 'W A S D', save),
+      uiRng(cfg, 'delay', 'Opóźnienie po zamknięciu walki', 0, 300, 10, save, null, ' ms'));
+    root.apply = () => { if (!on()) { held.clear(); } };
+    return root;
+  }
+
   // ===== Zegar =====
   function buildClockView(on) {
     const cfg = Object.assign({ sec: true, date: false, size: 20, color: '#ffffff', bg: 45, font: '', lock: false, x: null, y: 8 }, readLS('gi_clock_cfg_v1', {}));
@@ -9733,6 +9773,7 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       simple('clock', '🕒', 'Zegar', 'Mały, przesuwalny zegar z twoją godziną: sekundy, data, kolor, czcionka i przezroczystość tła.', buildClockView),
       simple('look', '🎭', 'Profile wyglądu', 'Zapisuje cały wygląd dodatków wizualnych jako profil i przełącza je jednym kliknięciem. Profile można eksportować i importować jako kod.', buildProfilesView),
       simple('bars', '❤️', 'Paski życia i many', 'Własne paski życia i many: pasek, segmenty, cienki pasek lub kule. Biały ślad po utracie życia, pulsowanie i czerwone brzegi ekranu przy niskim życiu.', buildBarsView),
+      simple('keepwalk', '🚶', 'Płynny marsz po walce', 'Gdy trzymasz klawisz ruchu i kończy się walka, postać rusza dalej bez ponownego wciskania klawisza. Działa tylko na klawiszach, które trzymasz.', buildKeepWalkView)
     ];
     GI_NEWA = NEWA; NEWA.forEach(n => document.body.append(n.setWin.el));
     const chSetWin = mkSetWin('gi-ch-set', 'Ustawienia – Zmieniacz czatu', 'gi_win_chset_v1', chView.settingsBox || el('div'), 340);
@@ -10272,7 +10313,7 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.233.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.234.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
