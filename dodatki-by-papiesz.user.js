@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.231.0
+// @version      2.232.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -41,7 +41,7 @@
   const GI_GLOBAL = new Set(['gi_init_v1', 'gi_drop_v1', 'gi_legtxt_v1', 'gi_lt_heroes_v2', 'gi_mw_wt_v1', 'gi_npcicon_v1', 'gi_up_icons_v1', 'gi_ks_img_v1', 'gi_ks_rank_v1', 'gi_resp_v1', 'gi_resp_learn_v1', 'gi_resp_dismissed_v1', 'gi_lt_seen_v1', 'gi_hit_off_v1']);
   const GI_GPFX = ['gi_drops_v2_', 'gi_ks_v1_', 'gi_kc_s_v1_'];
   // Wspólne ustawienia wizualne: dla wybranych dodatków klucze zapisują się bez sufiksu postaci (te same na wszystkich postaciach).
-  const SHARE_KEY = 'gi_share_v1'; GI_GLOBAL.add(SHARE_KEY); GI_GLOBAL.add('gi_prof_v1'); GI_GLOBAL.add('gi_layout_presets_v1'); GI_GLOBAL.add('gi_thsim_winpos_v1'); GI_GLOBAL.add('gi_thsim_scenes_v1');
+  const SHARE_KEY = 'gi_share_v1'; GI_GLOBAL.add(SHARE_KEY); GI_GLOBAL.add('gi_prof_v1'); GI_GLOBAL.add('gi_layout_presets_v1'); GI_GLOBAL.add('gi_thsim_winpos_v1'); GI_GLOBAL.add('gi_thsim_scenes_v1'); GI_GLOBAL.add('gi_template_v1');
   const SHARE_MAP = { flame: ['gi_flame_on_v1', 'gi_flame_cfg_v1'], haura: ['gi_haura_on_v1', 'gi_haura_cfg_v1'], legend: ['gi_lg_on_v1', 'gi_lg_cfg_v1'], gamefont: ['gi_gf_on_v1', 'gi_gf_cfg_v1'], cursor: ['gi_cursor_on_v1', 'gi_cursor_cfg_v1'], mapfx: ['gi_mapfx_on_v1', 'gi_mapfx_cfg_v1'], clock: ['gi_clock_on_v1', 'gi_clock_cfg_v1'], bars: ['gi_bars_on_v1', 'gi_bars_cfg_v1'], hudfx: ['gi_hudfx_on_v1', 'gi_hudfx_cfg_v1'], layout: ['gi_layout_on_v1', 'gi_layout_pos_v1', 'gi_layout_custom_v1', 'gi_layout_hid_v1', 'gi_layout_cfg_v1', 'gi_layout_img_v1'], thsim: ['gi_thsim_on_v1', 'gi_thsim_themes_v1', 'gi_thsim_cfg_v1'], nicks: ['gi_nk_on_v1', 'gi_nk_cfg_v1'], itemfr: ['gi_if_on_v1', 'gi_if_cfg_v1'], bg: ['gi_bg_on_v1', 'gi_bg_cfg_v1'], dmg: ['gi_dmg_on_v1', 'gi_dmg_cfg_v1'], aura: ['gi_aura_on_v1', 'gi_aura_cfg_v1'], gt: ['gi_gt_on_v1', 'gi_gt_cfg_v1'], e2border: ['gi_e2b_on_v1', 'gi_e2b_cfg_v1'], grouphl: ['gi_gh_on_v1', 'gi_gh_cfg_v1'], mapbright: ['gi_mb_on_v1', 'gi_mb_cfg_v1'] };
   const SHARE_KEYS = {}; Object.keys(SHARE_MAP).forEach(id => SHARE_MAP[id].forEach(k => { SHARE_KEYS[k] = id; }));
   let SHARE_CFG = null;
@@ -62,9 +62,31 @@
   }
   function lsKey(k) { if (k.indexOf('gi_') !== 0 || GI_GLOBAL.has(k) || GI_GPFX.some(x => k.indexOf(x) === 0)) return k; if (SHARE_KEYS[k] && isShared(SHARE_KEYS[k])) return k; const c = giChar(); return c ? k + '@' + c : k; }
   const LSX = window.localStorage;
+  // Kopiowanie ustawień tej postaci na wszystkie inne postacie (znane z tej przeglądarki) + szablon dla nowych postaci
+  const TPL_SKIP = /(seen|log|stat|cache|hist|timer|resp|drop|note|count|session|learn|scene|winpos|tpl_done|^gi_win_|^gi_menu_)/i;
+  function giCharKeys(c) { const out = {}, suf = '@' + c; for (let i = 0; i < LSX.length; i++) { const k = LSX.key(i); if (k && k.indexOf('gi_') === 0 && k.slice(-suf.length) === suf) { const b = k.slice(0, -suf.length); if (!TPL_SKIP.test(b)) out[b] = LSX.getItem(k); } } return out; }
+  function giAllChars() { const ids = new Set(); for (let i = 0; i < LSX.length; i++) { const m = /^gi_.+@(\d+)$/.exec(LSX.key(i) || ''); if (m) ids.add(m[1]); } return [...ids]; }
+  function giApplyToAll() {
+    const c = giChar(); if (!c) return { err: 'Nie rozpoznano bieżącej postaci.' };
+    const src = giCharKeys(c), keys = Object.keys(src), others = giAllChars().filter(x => x !== c);
+    others.forEach(o => keys.forEach(b => { try { LSX.setItem(b + '@' + o, src[b]); } catch (e) { /* */ } }));
+    try { LSX.setItem('gi_template_v1', JSON.stringify({ t: Date.now(), d: src })); } catch (e) { /* */ }
+    return { keys: keys.length, chars: others.length };
+  }
+  // nowa postać (bez żadnych zapisanych ustawień) dostaje szablon, jeśli taki zapisano
+  function giTemplateInit() {
+    try {
+      const c = giChar(); if (!c || LSX.getItem('gi_tpl_done@' + c)) return;
+      LSX.setItem('gi_tpl_done@' + c, '1');
+      if (Object.keys(giCharKeys(c)).length) return;
+      const t = JSON.parse(LSX.getItem('gi_template_v1') || 'null'); if (!t || !t.d) return;
+      Object.keys(t.d).forEach(b => { if (typeof t.d[b] === 'string') LSX.setItem(b + '@' + c, t.d[b]); });
+    } catch (e) { /* */ }
+  }
   const lsGet = k => { const sk = lsKey(k); let v = LSX['getItem'](sk); if (v === null && sk !== k) v = LSX['getItem'](k); return v; };
   const lsSet = (k, v) => LSX['setItem'](lsKey(k), v);
   const lsDel = k => LSX['removeItem'](lsKey(k));
+  giTemplateInit();
   // Włącza/wyłącza wspólne ustawienia dodatku. Włączenie: wartości tej postaci stają się wspólne. Wyłączenie: ta postać zachowuje obecny wygląd jako własny.
   function setShare(id, on) {
     const c = giChar(), cfg = shareCfg(); shareMigrate(); if (!SHARE_MAP[id] || (cfg.ids[id] !== false) === !!on) return;
@@ -10099,6 +10121,16 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
         el('label', {}, master, ' Te same dodatki wizualne na wszystkich postaciach'),
         el('div', { style: 'color:#90a4ae;font-size:11px;margin-top:2px' }, 'Aury, tło, ramki, nicki, podświetlenia i inne ozdoby. Domyślnie wygląd jest wspólny. Odznaczenie zostawia tej postaci jej obecny wygląd na własność; ponowne zaznaczenie kopiuje wygląd tej postaci jako wspólny. Inne postacie wczytują zmiany po odświeżeniu gry.'), more, list));
     }
+    {
+      const msg = el('div', { style: 'color:#ffd54f;font-size:11px;margin-top:4px;min-height:14px' });
+      let armed = 0;
+      const btn = el('button', { textContent: '👥 Zastosuj ustawienia dla wszystkich postaci', style: 'margin-top:4px;padding:3px 8px;cursor:pointer', onclick: () => {
+        if (Date.now() - armed > 6000) { armed = Date.now(); btn.textContent = '⚠ Na pewno? Kliknij jeszcze raz'; setTimeout(() => { if (Date.now() - armed >= 5900) btn.textContent = '👥 Zastosuj ustawienia dla wszystkich postaci'; }, 6100); return; }
+        armed = 0; btn.textContent = '👥 Zastosuj ustawienia dla wszystkich postaci';
+        const r = giApplyToAll(); msg.textContent = r.err || ('Skopiowano ' + r.keys + ' ustawień na ' + r.chars + ' innych postaci. Nowe postacie dostaną je przy pierwszym wejściu.');
+      } });
+      menuView.append(el('div', { className: 'gi-rset' }, el('div', { style: 'font-weight:bold;margin-bottom:2px' }, 'Wszystkie postacie'), el('div', { style: 'color:#90a4ae;font-size:11px' }, 'Kopiuje włączone dodatki i ich ustawienia z tej postaci na wszystkie inne postacie znane z tej przeglądarki (nadpisuje ich ustawienia). Pozostałe postacie zobaczą zmiany po odświeżeniu gry.'), btn, msg));
+    }
     layerApply();
     setInterval(() => { try { layerApply(); } catch (err) {  } }, 1500);
 
@@ -10240,7 +10272,7 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.231.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.232.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
