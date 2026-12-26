@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki mobilne by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      1.1.0
+// @version      1.2.0
 // @description  Przyciski dotykowe do grania na telefonie: sterowanie klawiszami (strzałki / WASD), otwieranie mapy i własne przyciski z dowolnym klawiszem.
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-mobile.user.js
@@ -16,7 +16,7 @@
   'use strict';
   if (window.top !== window.self || window.__giMobile) return;
   window.__giMobile = true;
-  console.log('[Dodatki mobilne] Załadowano v1.1.0');
+  console.log('[Dodatki mobilne] Załadowano v1.2.0');
 
   // ---------- ustawienia ----------
   const KEY = 'gimob_cfg_v1';
@@ -28,6 +28,7 @@
   if (!Array.isArray(cfg.slots) || !cfg.slots.length) cfg.slots = DEF.slots.slice();
   if (!cfg.pos || typeof cfg.pos !== 'object') cfg.pos = {};
   cfg.slots.forEach(sl => { if (sl.kind === 'map') { sl.kind = 'click'; sl.sel = ''; } if (!sl.kind) sl.kind = 'key'; });
+  if (!cfg.gv) { cfg.gv = 1; if (!cfg.slots.some(x => x.kind === 'gates')) cfg.slots.push({ label: 'Wyjścia', kind: 'gates' }); }
   cfg.edit = false;
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch (e) { /* */ } };
 
@@ -105,6 +106,45 @@
       const sel = selOf(el); end(); done(sel, (el.getAttribute('title') || el.textContent || '').trim().slice(0, 20));
     });
     picking = ov; document.body.append(ov, cancel);
+  }
+
+  // ---------- sąsiednie mapy (przejścia) ----------
+  function getGates() {
+    const E = window.Engine, out = [], seen = new Set();
+    if (!E || !E.map) return out;
+    let list = [];
+    try { const g = E.map.gateways; list = (g && g.getList && g.getList()) || Object.values((g && g.list) || g || {}); } catch (e) { list = []; }
+    if (!Array.isArray(list)) list = Object.values(list || {});
+    const hd = (E.hero && E.hero.d) || {};
+    list.forEach(q => {
+      const d = (q && q.d) ? q.d : q; if (!d || typeof d.x !== 'number' || typeof d.y !== 'number') return;
+      const k = d.x + ',' + d.y; if (seen.has(k)) return; seen.add(k);
+      let name = ''; for (const f of ['mapName', 'mapname', 'name', 'title', 'nick', 'tip', 'desc']) { const v = d[f] != null ? d[f] : (q && q[f]); if (typeof v === 'string' && v.trim()) { name = v.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(); break; } }
+      if (!name && d.id != null) name = 'Mapa #' + d.id;
+      out.push({ x: d.x, y: d.y, name: name || 'Przejście', dist: Math.abs(d.x - (hd.x || 0)) + Math.abs(d.y - (hd.y || 0)) });
+    });
+    out.sort((a, b) => a.dist - b.dist);
+    return out;
+  }
+  function goTo(g) {
+    const E = window.Engine, hero = E && E.hero;
+    if (!hero || typeof hero.autoGoTo !== 'function') { toast('Ta wersja gry nie ma wbudowanej nawigacji (autoGoTo).'); return; }
+    const hasRoad = () => { const ap = hero.autoPath || {}; return !!((ap.road && ap.road.length) || (ap.roadNodes && ap.roadNodes.length)); };
+    let err = ''; try { hero.autoGoTo({ x: g.x, y: g.y }); } catch (e) { err = String(e && e.message || e); }
+    setTimeout(() => {
+      if (hasRoad()) { toast('Idę: ' + g.name + ' (' + g.x + ', ' + g.y + ')'); return; }
+      try { hero.autoGoTo(g.x, g.y); } catch (e) { err = String(e && e.message || e); }
+      setTimeout(() => toast(hasRoad() ? 'Idę: ' + g.name : 'Gra nie przyjęła polecenia' + (err ? ': ' + err : '') + '. Cel (' + g.x + ', ' + g.y + ').'), 350);
+    }, 350);
+  }
+  function openGates() {
+    const b = box('<b>🚪 Sąsiednie mapy</b><div id="gim-gl"></div><div class="gim-row"><button id="gim-gr" class="alt">↻ Odśwież</button><button id="gim-gx" class="alt">Zamknij</button></div><div style="color:#8aa;font-size:12px">Dotknięcie wydaje jedno natywne polecenie gry „idź tam”. Postać sama dojdzie do przejścia.</div>');
+    const fill = () => {
+      const l = b.querySelector('#gim-gl'); l.textContent = ''; const gs = getGates();
+      if (!gs.length) { l.textContent = 'Brak danych o przejściach (mapa jeszcze się ładuje albo gra nie udostępnia listy).'; l.style.margin = '8px 0'; return; }
+      gs.forEach(g => { const c = document.createElement('button'); c.style.cssText = 'display:block;width:100%;text-align:left;min-height:52px;font-size:16px;margin:5px 0;background:#1f4a7a'; c.textContent = '→ ' + g.name + '  ·  ' + g.dist + ' pól'; c.addEventListener('click', safe(() => { closeBox(); goTo(g); })); l.append(c); });
+    };
+    fill(); b.querySelector('#gim-gr').addEventListener('click', fill); b.querySelector('#gim-gx').addEventListener('click', closeBox);
   }
 
   // ---------- UI ----------
@@ -196,14 +236,15 @@
     // pojedyncze przyciski, każdy osobno
     const n = cfg.slots.length;
     cfg.slots.forEach((sl, i) => {
-      const empty = sl.kind === 'key' ? !sl.key : !sl.sel;
+      const empty = sl.kind === 'key' ? !sl.key : (sl.kind === 'gates' ? false : !sl.sel);
       const g = group('s' + i, S, S, { x: vw - M - S - (i % 2) * (S + G), y: vh - M - S - Math.floor(i / 2) * (S + G) }, () => openEditor(i));
       const lab = sl.label || (empty ? '+' : (sl.kind === 'key' ? sl.key : '●'));
       const b = btn(lab, S, S); b.style.fontSize = Math.round(S * (String(lab).length > 4 ? 0.22 : 0.3)) + 'px';
       if (empty && !cfg.edit) b.style.opacity = '.6';
       b.style.left = '0'; b.style.top = '0';
       if (!cfg.edit) tapBtn(b, () => {
-        if (sl.kind === 'key') { if (sl.key && KEYMAP[sl.key]) tapKey(sl.key); else openEditor(i); }
+        if (sl.kind === 'gates') openGates();
+        else if (sl.kind === 'key') { if (sl.key && KEYMAP[sl.key]) tapKey(sl.key); else openEditor(i); }
         else if (sl.sel) clickGame(sl.sel);
         else pickElement((sel, txt) => { sl.sel = sel; if (!sl.label) sl.label = (txt || '').slice(0, 6); save(); build(); toast('Zapisano przycisk gry.'); });
       });
@@ -247,14 +288,15 @@
     const sl = cfg.slots[i]; if (!sl) return;
     const b = box(`<b>Przycisk ${i + 1}</b>
       <label>Napis (do 6 znaków)<br><input id="gim-lab" type="text" maxlength="6" value="${esc(sl.label || '')}"></label>
-      <div class="gim-row"><button id="gim-tk" class="${sl.kind === 'key' ? '' : 'alt'}">⌨ Wciska klawisz</button><button id="gim-tc" class="${sl.kind === 'click' ? '' : 'alt'}">👆 Klika przycisk gry</button></div>
+      <div class="gim-row"><button id="gim-tk" class="${sl.kind === 'key' ? '' : 'alt'}">⌨ Wciska klawisz</button><button id="gim-tc" class="${sl.kind === 'click' ? '' : 'alt'}">👆 Klika przycisk gry</button><button id="gim-tg" class="${sl.kind === 'gates' ? '' : 'alt'}">🚪 Lista przejść</button></div>
       <div id="gim-body"></div>
       <div class="gim-row"><button id="gim-ok">Zapisz</button><button id="gim-del" class="alt">🗑 Usuń</button><button id="gim-cancel" class="alt">Anuluj</button></div>`);
     const q = s => b.querySelector(s); let kind = sl.kind, key = sl.key || '', sel = sl.sel || '';
     function body() {
       const d = q('#gim-body'); d.textContent = '';
-      q('#gim-tk').className = kind === 'key' ? '' : 'alt'; q('#gim-tc').className = kind === 'click' ? '' : 'alt';
-      if (kind === 'key') {
+      q('#gim-tk').className = kind === 'key' ? '' : 'alt'; q('#gim-tc').className = kind === 'click' ? '' : 'alt'; q('#gim-tg').className = kind === 'gates' ? '' : 'alt';
+      if (kind === 'gates') { const t = document.createElement('div'); t.style.margin = '6px 0'; t.textContent = 'Ten przycisk otwiera listę przejść na bieżącej mapie. Dotknięcie przejścia prowadzi tam postać (natywne „idź” gry).'; d.append(t); }
+      else if (kind === 'key') {
         const info = document.createElement('div'); info.textContent = 'Wybrany klawisz: ' + (key || '— brak —'); info.style.margin = '4px 0'; d.append(info);
         const box2 = document.createElement('div'); box2.className = 'gim-chips';
         GROUPS.forEach(([gn, ks]) => { const t = document.createElement('div'); t.textContent = gn; t.style.cssText = 'font-size:11px;color:#8aa;margin:3px 2px'; box2.append(t); ks.forEach(k => { const c = document.createElement('button'); c.textContent = k; if (k === key) c.className = 'sel'; c.addEventListener('click', () => { key = k; body(); }); box2.append(c); }); });
@@ -265,7 +307,7 @@
         if (sel) { const tt = document.createElement('button'); tt.className = 'alt'; tt.textContent = '▶ Test kliknięcia'; tt.addEventListener('click', safe(() => clickGame(sel))); d.append(tt); }
       }
     }
-    q('#gim-tk').addEventListener('click', () => { kind = 'key'; body(); }); q('#gim-tc').addEventListener('click', () => { kind = 'click'; body(); }); body();
+    q('#gim-tk').addEventListener('click', () => { kind = 'key'; body(); }); q('#gim-tc').addEventListener('click', () => { kind = 'click'; body(); }); q('#gim-tg').addEventListener('click', () => { kind = 'gates'; if (!q('#gim-lab').value) q('#gim-lab').value = 'Wyjścia'; body(); }); body();
     q('#gim-ok').addEventListener('click', safe(() => { sl.label = q('#gim-lab').value.trim().slice(0, 6); sl.kind = kind; sl.key = key; sl.sel = sel; save(); closeBox(); build(); }));
     q('#gim-del').addEventListener('click', safe(() => { cfg.slots.splice(i, 1); const np = {}; Object.keys(cfg.pos).forEach(k => { const m = /^s(\d+)$/.exec(k); if (!m) np[k] = cfg.pos[k]; else if (+m[1] < i) np[k] = cfg.pos[k]; else if (+m[1] > i) np['s' + (+m[1] - 1)] = cfg.pos[k]; }); cfg.pos = np; save(); closeBox(); build(); }));
     q('#gim-cancel').addEventListener('click', closeBox);
