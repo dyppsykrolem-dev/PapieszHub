@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki mobilne by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      1.3.0
+// @version      1.3.1
 // @description  Przyciski dotykowe do grania na telefonie: sterowanie klawiszami (strzałki / WASD), otwieranie mapy i własne przyciski z dowolnym klawiszem.
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-mobile.user.js
@@ -16,7 +16,7 @@
   'use strict';
   if (window.top !== window.self || window.__giMobile) return;
   window.__giMobile = true;
-  console.log('[Dodatki mobilne] Załadowano v1.3.0');
+  console.log('[Dodatki mobilne] Załadowano v1.3.1');
 
   // ---------- ustawienia ----------
   const KEY = 'gimob_cfg_v1';
@@ -31,6 +31,9 @@
   if (!cfg.gv) { cfg.gv = 1; if (!cfg.slots.some(x => x.kind === 'gates')) cfg.slots.push({ label: 'Wyjścia', kind: 'gates' }); }
   cfg.edit = false;
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch (e) { /* */ } };
+
+  const LOG = []; const lg = m => { LOG.push(new Date().toISOString().slice(11, 23) + ' ' + m); if (LOG.length > 80) LOG.shift(); };
+  window.addEventListener('error', e => lg('BŁĄD: ' + e.message));
 
   // ---------- klawisze ----------
   const KEYMAP = {
@@ -55,8 +58,10 @@
   function releaseAll() { [...down].forEach(kUp); }
   // pojedyncze wciśnięcie: keydown na dokument i okno, keyup po chwili
   function tapKey(name) {
-    const a = mk('keydown', name); if (!a) return; const t = tgt(); t.dispatchEvent(a);
-    setTimeout(() => { const b = mk('keyup', name); if (b) t.dispatchEvent(b); }, 70);
+    const a = mk('keydown', name); if (!a) return; const t = tgt(); const ret = t.dispatchEvent(a);
+    lg('klawisz ' + name + ': keydown na <' + t.tagName.toLowerCase() + '> → ' + (ret ? 'gra nie anulowała zdarzenia' : 'gra OBSŁUŻYŁA (preventDefault)'));
+    toast('Klawisz ' + name + ': ' + (ret ? 'wysłano' : 'wysłano, gra obsłużyła'), 1200);
+    setTimeout(() => { const b = mk('keyup', name); if (b) { const r2 = t.dispatchEvent(b); lg('klawisz ' + name + ': keyup → ' + (r2 ? 'ok' : 'obsłużony')); } }, 130);
   }
   window.addEventListener('blur', releaseAll);
   document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); });
@@ -87,7 +92,8 @@
     P('pointerover'); P('pointerenter'); Mo('mouseover'); Mo('mouseenter');
     P('pointerdown'); Mo('mousedown');
     P('pointerup', { buttons: 0 }); Mo('mouseup', { buttons: 0 });
-    Mo('click', { buttons: 0 });
+    const cr = Mo('click', { buttons: 0 });
+    lg('klik ' + sel + ' → ' + (cr ? 'nieobsłużony' : 'OBSŁUŻONY') + ' isConnected=' + el.isConnected + ' rect=' + Math.round(r.width) + 'x' + Math.round(r.height));
     toast('Kliknięto: ' + el.tagName.toLowerCase() + (el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : ''), 1500);
     return true;
   }
@@ -144,6 +150,7 @@
     if (!hero || typeof hero.autoGoTo !== 'function') { toast('Ta wersja gry nie ma wbudowanej nawigacji (autoGoTo).'); return; }
     const hasRoad = () => { const ap = hero.autoPath || {}; return !!((ap.road && ap.road.length) || (ap.roadNodes && ap.roadNodes.length)); };
     let err = ''; try { hero.autoGoTo({ x: g.x, y: g.y }); } catch (e) { err = String(e && e.message || e); }
+    lg('autoGoTo(' + g.x + ',' + g.y + ') err=' + err);
     setTimeout(() => {
       if (hasRoad()) { toast('Idę: ' + g.name + ' (' + g.x + ', ' + g.y + ')'); return; }
       try { hero.autoGoTo(g.x, g.y); } catch (e) { err = String(e && e.message || e); }
@@ -296,12 +303,13 @@
       <label><input id="gim-dpad" type="checkbox"${cfg.dpad ? ' checked' : ''}> Pokaż krzyżak kierunków</label>
       <label><input id="gim-fs" type="checkbox"${cfg.fs ? ' checked' : ''}> Pełny ekran przy pierwszym dotknięciu po wejściu do gry</label>
       <label><input id="gim-snap" type="checkbox"${cfg.snap ? ' checked' : ''}> Przyklejaj przyciski do krawędzi ekranu</label>
-      <div class="gim-row"><button id="gim-full">⛶ Pełny ekran teraz</button></div>
+      <div class="gim-row"><button id="gim-full">⛶ Pełny ekran teraz</button><button id="gim-log" class="alt">🔍 Log</button></div>
       <div class="gim-row"><button id="gim-edit">✎ Tryb edycji (rozmieść przyciski)</button><button id="gim-close" class="alt">Zamknij</button></div>
       <div style="color:#8aa;font-size:12px">Krzyżak działa jak klawiatura: klawisz jest wciśnięty, dopóki trzymasz palec. Przycisk akcji wciska klawisz raz albo klika wskazany przycisk gry.</div>`);
     const q = s => b.querySelector(s);
     const upd = safe(() => { cfg.size = +q('#gim-size').value; cfg.op = +q('#gim-op').value; cfg.scheme = q('#gim-scheme').value; cfg.dpad = q('#gim-dpad').checked; cfg.fs = q('#gim-fs').checked; cfg.snap = q('#gim-snap').checked; q('#gim-sv').textContent = cfg.size; q('#gim-ov').textContent = cfg.op; save(); const keep = panelBox; build(); if (keep) root.append(keep); });
     ['#gim-size', '#gim-op'].forEach(s => q(s).addEventListener('input', upd)); ['#gim-scheme', '#gim-dpad', '#gim-fs', '#gim-snap'].forEach(s => q(s).addEventListener('change', upd));
+    q('#gim-log').addEventListener('click', safe(() => { const t = document.createElement('textarea'); t.style.cssText = 'width:100%;height:140px;font-size:10px'; t.value = 'v1.3.1 ' + navigator.userAgent + '\n' + (LOG.join('\n') || '(pusto – dotknij najpierw przycisku akcji)'); b.append(t); t.select(); try { navigator.clipboard.writeText(t.value); toast('Skopiowano log.'); } catch (e) { /* */ } }));
     q('#gim-full').addEventListener('click', safe(() => { if (document.fullscreenElement) document.exitFullscreen(); else goFull(); }));
     q('#gim-edit').addEventListener('click', safe(() => { cfg.edit = true; closeBox(); build(); }));
     q('#gim-close').addEventListener('click', closeBox);
