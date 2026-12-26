@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki mobilne by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      1.2.0
+// @version      1.3.0
 // @description  Przyciski dotykowe do grania na telefonie: sterowanie klawiszami (strzałki / WASD), otwieranie mapy i własne przyciski z dowolnym klawiszem.
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-mobile.user.js
@@ -16,11 +16,11 @@
   'use strict';
   if (window.top !== window.self || window.__giMobile) return;
   window.__giMobile = true;
-  console.log('[Dodatki mobilne] Załadowano v1.2.0');
+  console.log('[Dodatki mobilne] Załadowano v1.3.0');
 
   // ---------- ustawienia ----------
   const KEY = 'gimob_cfg_v1';
-  const DEF = { open: true, size: 56, op: 70, scheme: 'arrows', dpad: true, edit: false, pos: {}, slots: [
+  const DEF = { open: true, size: 56, op: 70, fs: true, snap: true, scheme: 'arrows', dpad: true, edit: false, pos: {}, slots: [
     { label: 'Mapa', kind: 'click', sel: '' }, { label: '', kind: 'key', key: '' }, { label: '', kind: 'key', key: '' }, { label: '', kind: 'key', key: '' }
   ] };
   let cfg;
@@ -80,11 +80,15 @@
   function clickGame(sel) {
     let el = null; try { el = sel && document.querySelector(sel); } catch (e) { /* */ }
     if (!el) { toast('Nie znaleziono tego przycisku w grze. Wskaż go ponownie.'); return false; }
-    const r = el.getBoundingClientRect(), o = { bubbles: true, cancelable: true, view: window, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 0 };
-    try { el.dispatchEvent(new PointerEvent('pointerdown', Object.assign({ pointerId: 7, isPrimary: true }, o))); } catch (e) { /* */ }
-    el.dispatchEvent(new MouseEvent('mousedown', o));
-    try { el.dispatchEvent(new PointerEvent('pointerup', Object.assign({ pointerId: 7, isPrimary: true }, o))); } catch (e) { /* */ }
-    el.dispatchEvent(new MouseEvent('mouseup', o)); el.dispatchEvent(new MouseEvent('click', o));
+    const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+    const o = { bubbles: true, cancelable: true, composed: true, view: window, clientX: x, clientY: y, screenX: x, screenY: y, button: 0, buttons: 1 };
+    const P = (t, extra) => { try { el.dispatchEvent(new PointerEvent(t, Object.assign({ pointerId: 7, isPrimary: true, pointerType: 'touch', width: 1, height: 1, pressure: 0.5 }, o, extra || {}))); } catch (e) { /* */ } };
+    const Mo = (t, extra) => el.dispatchEvent(new MouseEvent(t, Object.assign({}, o, extra || {})));
+    P('pointerover'); P('pointerenter'); Mo('mouseover'); Mo('mouseenter');
+    P('pointerdown'); Mo('mousedown');
+    P('pointerup', { buttons: 0 }); Mo('mouseup', { buttons: 0 });
+    Mo('click', { buttons: 0 });
+    toast('Kliknięto: ' + el.tagName.toLowerCase() + (el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : ''), 1500);
     return true;
   }
   let picking = null;
@@ -100,15 +104,18 @@
       const list = document.elementsFromPoint(e.clientX, e.clientY).filter(n => !root.contains(n) && n !== ov && n !== cancel && n !== document.documentElement && n !== document.body);
       ov.style.display = ''; cancel.style.display = '';
       if (!list.length) { toast('Nic tu nie ma. Spróbuj jeszcze raz.'); return; }
-      const clickable = c => { try { return c.matches('button,a,[role=button],[class*=btn],[class*=button]') || getComputedStyle(c).cursor === 'pointer'; } catch (er) { return false; } };
-      let el = list[0];
-      outer: for (const n of list.slice(0, 4)) { let c = n; for (let i = 0; c && i < 4 && c !== document.body; i++, c = c.parentElement) { if (clickable(c)) { el = c; break outer; } } }
+      const el = list[0]; // dokładnie ten element, którego dotknąłeś (to na nim gra zwykle ma obsługę)
       const sel = selOf(el); end(); done(sel, (el.getAttribute('title') || el.textContent || '').trim().slice(0, 20));
     });
     picking = ov; document.body.append(ov, cancel);
   }
 
   // ---------- sąsiednie mapy (przejścia) ----------
+  function guessName(q, d) {
+    for (const f of ['mapName', 'mapname', 'map_name', 'name', 'title', 'nick', 'tip', 'desc', 'label']) { const v = d[f] != null ? d[f] : (q && q[f]); if (typeof v === 'string' && v.trim()) return v.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(); }
+    for (const o of [d, q]) { if (!o || typeof o !== 'object') continue; for (const k of Object.keys(o)) { const v = o[k]; if (typeof v !== 'string' || v.length < 3 || v.length > 50 || /[\/\\]|\.(png|gif|jpg)|^#/i.test(v)) continue; if (/^[A-ZĄĆĘŁŃÓŚŹŻ]/.test(v) && /[a-ząćęłńóśźż]/.test(v)) return v.replace(/<[^>]*>/g, ' ').trim(); } }
+    return '';
+  }
   function getGates() {
     const E = window.Engine, out = [], seen = new Set();
     if (!E || !E.map) return out;
@@ -119,12 +126,18 @@
     list.forEach(q => {
       const d = (q && q.d) ? q.d : q; if (!d || typeof d.x !== 'number' || typeof d.y !== 'number') return;
       const k = d.x + ',' + d.y; if (seen.has(k)) return; seen.add(k);
-      let name = ''; for (const f of ['mapName', 'mapname', 'name', 'title', 'nick', 'tip', 'desc']) { const v = d[f] != null ? d[f] : (q && q[f]); if (typeof v === 'string' && v.trim()) { name = v.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(); break; } }
-      if (!name && d.id != null) name = 'Mapa #' + d.id;
+      let name = guessName(q, d); if (!name && d.id != null) name = 'Mapa #' + d.id;
       out.push({ x: d.x, y: d.y, name: name || 'Przejście', dist: Math.abs(d.x - (hd.x || 0)) + Math.abs(d.y - (hd.y || 0)) });
     });
     out.sort((a, b) => a.dist - b.dist);
     return out;
+  }
+  function dumpGates() {
+    const E = window.Engine, o = {};
+    const flat = v => { const r = {}; if (v && typeof v === 'object') Object.keys(v).slice(0, 40).forEach(k => { const x = v[k]; r[k] = (x === null || ['string', 'number', 'boolean'].includes(typeof x)) ? x : '[' + (Array.isArray(x) ? 'array' : typeof x) + ']'; }); return r; };
+    try { const g = E.map.gateways; o.gatewaysKeys = Object.keys(g || {}).slice(0, 30); const l = (g.getList && g.getList()) || Object.values(g.list || {}); o.sample = (Array.isArray(l) ? l : Object.values(l)).slice(0, 3).map(q => ({ q: flat(q), d: flat(q && q.d) })); } catch (e) { o.err = String(e); }
+    try { o.mapD = flat(E.map.d); } catch (e) { /* */ }
+    return JSON.stringify(o, null, 1);
   }
   function goTo(g) {
     const E = window.Engine, hero = E && E.hero;
@@ -138,13 +151,18 @@
     }, 350);
   }
   function openGates() {
-    const b = box('<b>🚪 Sąsiednie mapy</b><div id="gim-gl"></div><div class="gim-row"><button id="gim-gr" class="alt">↻ Odśwież</button><button id="gim-gx" class="alt">Zamknij</button></div><div style="color:#8aa;font-size:12px">Dotknięcie wydaje jedno natywne polecenie gry „idź tam”. Postać sama dojdzie do przejścia.</div>');
+    const b = box('<b>🚪 Sąsiednie mapy</b><div id="gim-gl"></div><div class="gim-row"><button id="gim-gr" class="alt">↻</button><button id="gim-gd" class="alt">🔍 Dane</button><button id="gim-gx" class="alt">✕</button></div>');
+    b.style.cssText = 'left:8px;right:auto;top:8px;width:min(300px,62%);max-height:calc(100% - 16px);padding:8px';
     const fill = () => {
       const l = b.querySelector('#gim-gl'); l.textContent = ''; const gs = getGates();
-      if (!gs.length) { l.textContent = 'Brak danych o przejściach (mapa jeszcze się ładuje albo gra nie udostępnia listy).'; l.style.margin = '8px 0'; return; }
-      gs.forEach(g => { const c = document.createElement('button'); c.style.cssText = 'display:block;width:100%;text-align:left;min-height:52px;font-size:16px;margin:5px 0;background:#1f4a7a'; c.textContent = '→ ' + g.name + '  ·  ' + g.dist + ' pól'; c.addEventListener('click', safe(() => { closeBox(); goTo(g); })); l.append(c); });
+      if (!gs.length) { l.textContent = 'Brak danych o przejściach.'; l.style.margin = '8px 0'; return; }
+      gs.forEach(g => { const c = document.createElement('button'); c.style.cssText = 'display:block;width:100%;text-align:left;min-height:38px;font-size:14px;margin:3px 0;padding:6px 10px;background:#1f4a7a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis'; c.textContent = '→ ' + g.name + ' · ' + g.dist; c.addEventListener('click', safe(() => { closeBox(); goTo(g); })); l.append(c); });
     };
     fill(); b.querySelector('#gim-gr').addEventListener('click', fill); b.querySelector('#gim-gx').addEventListener('click', closeBox);
+    b.querySelector('#gim-gd').addEventListener('click', safe(() => {
+      const t = document.createElement('textarea'); t.style.cssText = 'width:100%;height:120px;font-size:10px'; t.value = dumpGates(); b.append(t); t.select();
+      try { navigator.clipboard.writeText(t.value); toast('Skopiowano dane przejść.'); } catch (e) { /* */ }
+    }));
   }
 
   // ---------- UI ----------
@@ -209,7 +227,7 @@
       let st = null;
       g.addEventListener('pointerdown', e => { e.preventDefault(); st = { px: e.clientX, py: e.clientY, x: parseFloat(g.style.left), y: parseFloat(g.style.top), moved: false }; try { g.setPointerCapture(e.pointerId); } catch (er) { /* */ } });
       g.addEventListener('pointermove', e => { if (!st) return; const dx = e.clientX - st.px, dy = e.clientY - st.py; if (Math.abs(dx) + Math.abs(dy) > 8) st.moved = true; if (!st.moved) return; g.style.left = Math.max(0, Math.min(innerWidth - w, st.x + dx)) + 'px'; g.style.top = Math.max(0, Math.min(innerHeight - h, st.y + dy)) + 'px'; });
-      const up = safe(() => { if (!st) return; if (st.moved) { cfg.pos[id] = { x: parseFloat(g.style.left) / innerWidth, y: parseFloat(g.style.top) / innerHeight }; save(); } else if (onTap) onTap(); st = null; });
+      const up = safe(() => { if (!st) return; if (st.moved) { if (cfg.snap) { const T = 30; let lx = parseFloat(g.style.left), ty = parseFloat(g.style.top); if (lx < T) lx = 0; else if (innerWidth - (lx + w) < T) lx = innerWidth - w; if (ty < T) ty = 0; else if (innerHeight - (ty + h) < T) ty = innerHeight - h; g.style.left = lx + 'px'; g.style.top = ty + 'px'; } cfg.pos[id] = { x: parseFloat(g.style.left) / innerWidth, y: parseFloat(g.style.top) / innerHeight }; save(); } else if (onTap) onTap(); st = null; });
       g.addEventListener('pointerup', up); g.addEventListener('pointercancel', () => { st = null; });
     }
     return g;
@@ -276,11 +294,15 @@
       <label>Przezroczystość: <span id="gim-ov">${cfg.op}</span>%<br><input id="gim-op" type="range" min="15" max="100" step="5" value="${cfg.op}" style="width:100%"></label>
       <div class="gim-row">Kierunki: <select id="gim-scheme"><option value="arrows"${cfg.scheme === 'arrows' ? ' selected' : ''}>strzałki</option><option value="wasd"${cfg.scheme === 'wasd' ? ' selected' : ''}>W A S D</option></select></div>
       <label><input id="gim-dpad" type="checkbox"${cfg.dpad ? ' checked' : ''}> Pokaż krzyżak kierunków</label>
+      <label><input id="gim-fs" type="checkbox"${cfg.fs ? ' checked' : ''}> Pełny ekran przy pierwszym dotknięciu po wejściu do gry</label>
+      <label><input id="gim-snap" type="checkbox"${cfg.snap ? ' checked' : ''}> Przyklejaj przyciski do krawędzi ekranu</label>
+      <div class="gim-row"><button id="gim-full">⛶ Pełny ekran teraz</button></div>
       <div class="gim-row"><button id="gim-edit">✎ Tryb edycji (rozmieść przyciski)</button><button id="gim-close" class="alt">Zamknij</button></div>
       <div style="color:#8aa;font-size:12px">Krzyżak działa jak klawiatura: klawisz jest wciśnięty, dopóki trzymasz palec. Przycisk akcji wciska klawisz raz albo klika wskazany przycisk gry.</div>`);
     const q = s => b.querySelector(s);
-    const upd = safe(() => { cfg.size = +q('#gim-size').value; cfg.op = +q('#gim-op').value; cfg.scheme = q('#gim-scheme').value; cfg.dpad = q('#gim-dpad').checked; q('#gim-sv').textContent = cfg.size; q('#gim-ov').textContent = cfg.op; save(); const keep = panelBox; build(); if (keep) root.append(keep); });
-    ['#gim-size', '#gim-op'].forEach(s => q(s).addEventListener('input', upd)); ['#gim-scheme', '#gim-dpad'].forEach(s => q(s).addEventListener('change', upd));
+    const upd = safe(() => { cfg.size = +q('#gim-size').value; cfg.op = +q('#gim-op').value; cfg.scheme = q('#gim-scheme').value; cfg.dpad = q('#gim-dpad').checked; cfg.fs = q('#gim-fs').checked; cfg.snap = q('#gim-snap').checked; q('#gim-sv').textContent = cfg.size; q('#gim-ov').textContent = cfg.op; save(); const keep = panelBox; build(); if (keep) root.append(keep); });
+    ['#gim-size', '#gim-op'].forEach(s => q(s).addEventListener('input', upd)); ['#gim-scheme', '#gim-dpad', '#gim-fs', '#gim-snap'].forEach(s => q(s).addEventListener('change', upd));
+    q('#gim-full').addEventListener('click', safe(() => { if (document.fullscreenElement) document.exitFullscreen(); else goFull(); }));
     q('#gim-edit').addEventListener('click', safe(() => { cfg.edit = true; closeBox(); build(); }));
     q('#gim-close').addEventListener('click', closeBox);
   }
@@ -312,6 +334,10 @@
     q('#gim-del').addEventListener('click', safe(() => { cfg.slots.splice(i, 1); const np = {}; Object.keys(cfg.pos).forEach(k => { const m = /^s(\d+)$/.exec(k); if (!m) np[k] = cfg.pos[k]; else if (+m[1] < i) np[k] = cfg.pos[k]; else if (+m[1] > i) np['s' + (+m[1] - 1)] = cfg.pos[k]; }); cfg.pos = np; save(); closeBox(); build(); }));
     q('#gim-cancel').addEventListener('click', closeBox);
   }
+
+  // pełny ekran: przeglądarka wymaga dotknięcia, więc włączamy go przy pierwszym dotknięciu ekranu po każdym przeładowaniu strony
+  function goFull() { const d = document.documentElement; if (document.fullscreenElement || !d.requestFullscreen) return; try { const pr = d.requestFullscreen({ navigationUI: 'hide' }); if (pr && pr.catch) pr.catch(() => {}); } catch (e) { /* */ } }
+  if (cfg.fs) { const once = () => { window.removeEventListener('pointerup', once, true); if (cfg.fs) goFull(); }; window.addEventListener('pointerup', once, true); }
 
   let rt = 0; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (!picking) build(); }, 250); });
   build();
