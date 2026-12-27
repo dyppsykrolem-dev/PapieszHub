@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.238.0
+// @version      2.239.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -8762,7 +8762,8 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
   // ===== Wartość toreb i zarobek ze skupu =====
   function buildBagValueView(on) {
     const KEY = 'gi_bagval_cfg_v1';
-    const cfg = Object.assign({ cap: '175k', pct: 75, mode: 'skip', stack: true }, readLS(KEY, {}));
+    const cfg = Object.assign({ cap: '175k', pct: 75, mode: 'skip', stack: false, v: 2 }, readLS(KEY, {}));
+    if (cfg.v !== 2) { cfg.v = 2; cfg.stack = false; writeLS(KEY, cfg); }
     const save = () => writeLS(KEY, cfg);
     const num = t => { const m = /^\s*([\d\s.,]+)\s*(k|tys|m|mln|mld|b)?\s*$/i.exec(String(t || '').replace(/\u00a0/g, ' ')); if (!m) return 0; let v = parseFloat(m[1].replace(/\s/g, '').replace(',', '.')) || 0; const u = (m[2] || '').toLowerCase(); if (u === 'k' || u === 'tys') v *= 1e3; else if (u === 'm' || u === 'mln') v *= 1e6; else if (u === 'mld' || u === 'b') v *= 1e9; return v; };
     const fmt = n => Math.round(n).toLocaleString('pl-PL');
@@ -8807,7 +8808,7 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       el('label', {}, 'Max skup (limit płatności za przedmiot): ', isolate(el('input', { type: 'text', value: cfg.cap, style: 'width:90px', placeholder: '175k', oninput: ev => { cfg.cap = ev.target.value; save(); render(); } }))),
       el('label', {}, 'Skup (% wartości): ', isolate(el('input', { type: 'number', min: 1, max: 100, value: cfg.pct, style: 'width:60px', oninput: ev => { cfg.pct = Number(ev.target.value) || 0; save(); render(); } })), ' %'),
       uiSel(cfg, 'mode', 'Przedmioty, za które skup wyszedłby ponad limit', [['skip', 'pomiń (kupiec ich nie weźmie)'], ['cap', 'płać tylko do limitu']], () => { save(); render(); }),
-      uiChk(cfg, 'stack', 'Wartość razy ilość w stosie', () => { save(); render(); }),
+      uiChk(cfg, 'stack', 'Mnóż wartość przez ilość w stosie (włącz tylko, jeśli gra podaje wartość jednej sztuki)', () => { save(); render(); }),
       out, el('button', { textContent: '↻ Przelicz teraz', style: 'margin-top:6px;cursor:pointer', onclick: render }));
     render();
     const iv = setInterval(() => { if (on() && root.settingsBox.offsetParent) render(); }, 2500);
@@ -10400,7 +10401,7 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.238.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.239.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
