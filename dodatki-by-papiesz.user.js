@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.246.0
+// @version      2.247.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -8866,6 +8866,8 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       Object.keys(r.per).sort().forEach(k => { const x = r.per[k]; out.append(row('Torba ' + k + (cfg.bags[k] ? ' ✔' : ''), x.n + ' szt. · ' + short(x.total) + ' → ' + short(x.pay), cfg.bags[k] ? '' : '#78909c')); });
       const stk = bagItems().filter(d => amountOf(d) > 1).slice(0, 6); if (stk.length) out.append(el('div', { style: 'color:#90a4ae;font-size:10px;margin-top:3px' }, 'Stosy: ' + stk.map(d => String(d.name || '?').slice(0, 16) + ' ' + amountOf(d) + '×' + short(Number(d.pr) || 0) + (cfg.stack && !noMul(d) ? '' : ' (bez mnożenia)')).join(' · ')));
       out.append(el('hr', { style: 'border:0;border-top:1px solid #2c3a50;margin:4px 0' }), row('Zaznaczone torby: wartość', fmt(r.sel.total)), row('💰 Zarobisz', fmt(r.sel.pay) + ' (' + short(r.sel.pay) + ')', '#ffd54f'), row('Sprzedane / pominięte / obcięte', r.sel.ok + ' / ' + r.sel.skipped + ' / ' + r.sel.capped));
+      { const gc2 = r.gc, bm2 = bagMap(bagItems()); const top = bagItems().map(d => ({ d, bg: Math.min(8, Math.max(1, bm2.f(d))) })).filter(x => cfg.bags[x.bg] && !(gc2 && x.bg <= gc2.length && gc2[x.bg - 1] === 0)).sort((a, b) => (Number(b.d.pr) || 0) - (Number(a.d.pr) || 0)).slice(0, 6);
+        if (top.length) { out.append(el('div', { style: 'color:#90a4ae;font-size:10px;margin-top:4px' }, 'Najdroższe w zaznaczonych torbach (cena z gry · ilość · torba):')); top.forEach(x => out.append(el('div', { style: 'display:flex;justify-content:space-between;gap:8px;font-size:11px' }, el('span', { style: 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, String(x.d.name || '?')), el('span', { style: 'color:#ffd54f;white-space:nowrap' }, fmt(Number(x.d.pr) || 0) + ' · ' + amountOf(x.d) + ' szt. · t' + x.bg)))); } }
       { const ph = perHour(); out.append(row('Zebrane od startu pomiaru', fmt(ses.gain)), row('Średnio na godzinę (czas aktywny)', ph.act ? short(ph.act) : '—', '#81c784'), row('Średnio na godzinę (czas łączny)', ph.tot ? short(ph.tot) : '—'), row('Czas aktywny / łączny', hms(ses.act) + ' / ' + hms(ses.tot))); }
       out.append(el('div', { style: 'color:#90a4ae;font-size:11px;margin-top:3px' }, 'Podział na torby: ' + (r.mode === 'st' ? 'po polu „st”' : 'po wierszu (' + cfg.rows + ' wierszy na torbę)') + '. Porównaj liczby z cyframi przy ikonach toreb w grze.'));
     }
@@ -10483,7 +10485,7 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.246.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.247.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
