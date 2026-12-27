@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.237.0
+// @version      2.238.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -8759,6 +8759,62 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
     return root;
   }
 
+  // ===== Wartość toreb i zarobek ze skupu =====
+  function buildBagValueView(on) {
+    const KEY = 'gi_bagval_cfg_v1';
+    const cfg = Object.assign({ cap: '175k', pct: 75, mode: 'skip', stack: true }, readLS(KEY, {}));
+    const save = () => writeLS(KEY, cfg);
+    const num = t => { const m = /^\s*([\d\s.,]+)\s*(k|tys|m|mln|mld|b)?\s*$/i.exec(String(t || '').replace(/\u00a0/g, ' ')); if (!m) return 0; let v = parseFloat(m[1].replace(/\s/g, '').replace(',', '.')) || 0; const u = (m[2] || '').toLowerCase(); if (u === 'k' || u === 'tys') v *= 1e3; else if (u === 'm' || u === 'mln') v *= 1e6; else if (u === 'mld' || u === 'b') v *= 1e9; return v; };
+    const fmt = n => Math.round(n).toLocaleString('pl-PL');
+    const short = n => { const a = Math.abs(n); return a >= 1e9 ? (n / 1e9).toFixed(2) + ' mld' : a >= 1e6 ? (n / 1e6).toFixed(2) + ' mln' : a >= 1e3 ? (n / 1e3).toFixed(1) + ' tys.' : String(Math.round(n)); };
+    const amountOf = d => { const m = /(?:^|;)amount=(\d+)/.exec(String(d.stat || '')); return m ? Math.max(1, Number(m[1])) : 1; };
+    function bagItems() {
+      const m = {};
+      const it = safe(() => W.Engine.items, null);
+      if (it) { const src = it.items || it.allItems || it.itemsData || it.fetchedItems || safe(() => it.getAllItems && it.getAllItems(), null); if (src) (Array.isArray(src) ? src : Object.values(src)).map(x => (x && x.d) ? x.d : x).forEach(d => { if (d && String(d.loc) === 'g' && d.id != null) m[d.id] = d; }); }
+      if (!Object.keys(m).length) document.querySelectorAll('[class*="item-id-"]').forEach(n => { if (n.closest('.gi-float,#gi-panel,.tip-layer,[class*="loot" i],[class*="trade" i],[class*="shop" i]')) return; const id = idOf(n); if (!id || m[id]) return; const d = itemData(id); if (d && String(d.loc) === 'g') m[id] = d; });
+      return Object.values(m);
+    }
+    function calc() {
+      const cap = num(cfg.cap), pct = Math.max(0, Math.min(100, Number(cfg.pct) || 0)) / 100, items = bagItems();
+      let total = 0, pay = 0, ok = 0, skipped = 0, skipVal = 0, capped = 0, noPrice = 0; const top = [];
+      items.forEach(d => {
+        const pr = Number(d.pr) || 0, am = cfg.stack ? amountOf(d) : 1, val = pr * am; if (!pr) noPrice++;
+        total += val;
+        let p = val * pct;
+        if (cap > 0 && p > cap) { if (cfg.mode === 'skip') { skipped++; skipVal += val; top.push({ n: String(d.name || '?'), v: val, p }); return; } p = cap; capped++; }
+        pay += p; ok++;
+      });
+      top.sort((a, b) => b.v - a.v);
+      return { n: items.length, total, pay, ok, skipped, skipVal, capped, noPrice, top: top.slice(0, 5), cap, pct };
+    }
+    const out = el('div', { style: 'margin-top:8px;line-height:1.55' });
+    function render() {
+      out.textContent = '';
+      let r; try { r = calc(); } catch (e) { out.append(el('div', { style: 'color:#ef9a9a' }, 'Błąd: ' + e.message)); return; }
+      if (!r.n) { out.append(el('div', { style: 'color:#ef9a9a' }, 'Nie widzę przedmiotów w torbach (otwórz ekwipunek albo poczekaj na załadowanie postaci).')); return; }
+      const row = (a, b, c) => el('div', { style: 'display:flex;justify-content:space-between;gap:10px' }, el('span', { style: 'color:#90a4ae' }, a), el('b', { style: c ? 'color:' + c : '' }, b));
+      out.append(row('Przedmiotów w torbach', String(r.n)), row('Wartość wszystkich', fmt(r.total) + ' (' + short(r.total) + ')'),
+        row('Skup ' + Math.round(r.pct * 100) + '% (limit ' + (r.cap ? fmt(r.cap) : 'brak') + ')', ''),
+        row('Do sprzedania', r.ok + ' szt.'), row('💰 Zarobisz', fmt(r.pay) + ' (' + short(r.pay) + ')', '#ffd54f'));
+      if (r.skipped) { out.append(row('Powyżej limitu (pominięte)', r.skipped + ' szt., wartość ' + short(r.skipVal), '#ef9a9a')); r.top.forEach(t => out.append(el('div', { style: 'color:#b0bec5;font-size:11px;margin-left:10px' }, '• ' + t.n + ' – wartość ' + short(t.v) + ', skup ' + short(t.p)))); }
+      if (r.capped) out.append(row('Obcięte do limitu', r.capped + ' szt.', '#ffcc80'));
+      if (r.noPrice) out.append(el('div', { style: 'color:#90a4ae;font-size:11px' }, r.noPrice + ' szt. bez podanej wartości (liczone jako 0).'));
+    }
+    const root = el('div');
+    root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' },
+      el('div', { style: 'color:#90a4ae;font-size:11px;margin-bottom:4px' }, 'Sumuje wartość wszystkich przedmiotów w torbach i liczy, ile dostaniesz od skupującego. Limit i procent ustaw jak u kupca. Tylko liczy, niczego nie sprzedaje.'),
+      el('label', {}, 'Max skup (limit płatności za przedmiot): ', isolate(el('input', { type: 'text', value: cfg.cap, style: 'width:90px', placeholder: '175k', oninput: ev => { cfg.cap = ev.target.value; save(); render(); } }))),
+      el('label', {}, 'Skup (% wartości): ', isolate(el('input', { type: 'number', min: 1, max: 100, value: cfg.pct, style: 'width:60px', oninput: ev => { cfg.pct = Number(ev.target.value) || 0; save(); render(); } })), ' %'),
+      uiSel(cfg, 'mode', 'Przedmioty, za które skup wyszedłby ponad limit', [['skip', 'pomiń (kupiec ich nie weźmie)'], ['cap', 'płać tylko do limitu']], () => { save(); render(); }),
+      uiChk(cfg, 'stack', 'Wartość razy ilość w stosie', () => { save(); render(); }),
+      out, el('button', { textContent: '↻ Przelicz teraz', style: 'margin-top:6px;cursor:pointer', onclick: render }));
+    render();
+    const iv = setInterval(() => { if (on() && root.settingsBox.offsetParent) render(); }, 2500);
+    root.apply = () => { if (on()) render(); };
+    return root;
+  }
+
   // ===== Płynny marsz po walce =====
   // Jeśli po walce (albo po zatrzymaniu postaci) nadal trzymasz klawisz ruchu, wysyła do gry ten klawisz jeszcze raz.
   // Działa wyłącznie na klawiszach, które fizycznie trzymasz. Bez trzymanego klawisza nic nie robi.
@@ -9803,7 +9859,8 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       simple('clock', '🕒', 'Zegar', 'Mały, przesuwalny zegar z twoją godziną: sekundy, data, kolor, czcionka i przezroczystość tła.', buildClockView),
       simple('look', '🎭', 'Profile wyglądu', 'Zapisuje cały wygląd dodatków wizualnych jako profil i przełącza je jednym kliknięciem. Profile można eksportować i importować jako kod.', buildProfilesView),
       simple('bars', '❤️', 'Paski życia i many', 'Własne paski życia i many: pasek, segmenty, cienki pasek lub kule. Biały ślad po utracie życia, pulsowanie i czerwone brzegi ekranu przy niskim życiu.', buildBarsView),
-      simple('keepwalk', '🚶', 'Płynny marsz po walce', 'Gdy trzymasz klawisz ruchu i kończy się walka, postać rusza dalej bez ponownego wciskania klawisza. Działa tylko na klawiszach, które trzymasz.', buildKeepWalkView)
+      simple('keepwalk', '🚶', 'Płynny marsz po walce', 'Gdy trzymasz klawisz ruchu i kończy się walka, postać rusza dalej bez ponownego wciskania klawisza. Działa tylko na klawiszach, które trzymasz.', buildKeepWalkView),
+      simple('bagval', '💰', 'Wartość toreb i skup', 'Sumuje wartość przedmiotów w torbach i liczy zarobek ze sprzedaży kupcowi: wpisujesz max skup (np. 175k) i procent wartości (np. 75%). Tylko liczy.', buildBagValueView)
     ];
     GI_NEWA = NEWA; NEWA.forEach(n => document.body.append(n.setWin.el));
     const chSetWin = mkSetWin('gi-ch-set', 'Ustawienia – Zmieniacz czatu', 'gi_win_chset_v1', chView.settingsBox || el('div'), 340);
@@ -10343,7 +10400,7 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.237.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.238.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
