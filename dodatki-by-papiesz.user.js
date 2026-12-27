@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.242.0
+// @version      2.243.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -8835,12 +8835,13 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       uiSel(cfg, 'det', 'Rozpoznawanie toreb', [['auto', 'automatyczne'], ['st', 'po polu „st”'], ['y', 'po wierszu']], () => { save(); renderAll(); }),
       el('label', {}, 'Wierszy w jednej torbie (przy podziale po wierszu): ', isolate(el('input', { type: 'number', min: 1, max: 30, value: cfg.rows, style: 'width:55px', oninput: ev => { cfg.rows = Number(ev.target.value) || 6; save(); renderAll(); } }))),
       out,
-      el('div', { style: 'display:flex;gap:6px;margin-top:6px' }, el('button', { textContent: '↻ Przelicz', onclick: () => renderAll() }), el('button', { textContent: '🔍 Dane toreb', onclick: () => { const it = bagItems(); const o = it.slice(0, 12).map(d => ({ n: String(d.name || '').slice(0, 18), st: d.st, x: d.x, y: d.y, pr: d.pr, am: amountOf(d) })); const cnt = {}; it.forEach(d => { const k = 'st' + d.st + '/y' + d.y; cnt[k] = (cnt[k] || 0) + 1; }); dump.value = JSON.stringify({ n: it.length, det: bagMap(it).mode, bagCounts: Object.fromEntries(Object.entries(calc().per).map(([k, v]) => [k, v.n])), sample: o, rozkład: cnt }); dump.style.display = 'block'; dump.select(); try { navigator.clipboard.writeText(dump.value); } catch (e) { /* */ } } })), dump);
+      el('div', { style: 'display:flex;gap:6px;margin-top:6px' }, el('button', { textContent: '🪟 Pokaż okno Torby', onclick: () => { win.setOpen(true); renderAll(); } }), el('button', { textContent: '↻ Przelicz', onclick: () => renderAll() }), el('button', { textContent: '🔍 Dane toreb', onclick: () => { const it = bagItems(); const o = it.slice(0, 12).map(d => ({ n: String(d.name || '').slice(0, 18), st: d.st, x: d.x, y: d.y, pr: d.pr, am: amountOf(d) })); const cnt = {}; it.forEach(d => { const k = 'st' + d.st + '/y' + d.y; cnt[k] = (cnt[k] || 0) + 1; }); dump.value = JSON.stringify({ n: it.length, det: bagMap(it).mode, bagCounts: Object.fromEntries(Object.entries(calc().per).map(([k, v]) => [k, v.n])), sample: o, rozkład: cnt }); dump.style.display = 'block'; dump.select(); try { navigator.clipboard.writeText(dump.value); } catch (e) { /* */ } } })), dump);
     function renderAll() { renderMini(); renderSet(); }
     const win = makeFloatWindow({ id: 'gi-bag-win', title: 'Torby', key: 'gi_win_bag_v1', content: mini, width: 200, top: 130, mini: true, autoSize: true });
     document.body.append(win.el);
     renderAll();
     let first = true;
+    setTimeout(() => { try { if (on() && readLS('gi_win_bag_v1', {}).open !== false) { win.setOpen(true); renderAll(); } } catch (e) { /* */ } }, 600);
     let lastSig = '';
     const sig = () => { try { return bagItems().map(d => d.id + ':' + d.pr + ':' + d.y + ':' + d.st + ':' + (d.stat && /amount=\d+/.exec(d.stat) || '')).sort().join('|'); } catch (e) { return ''; } };
     const tickBag = (force) => { if (!on()) return; const open = win.el.style.display === 'block', setOn = !!root.settingsBox.offsetParent; if (!open && !setOn) return; const sg = sig(); if (!force && sg === lastSig) return; lastSig = sg; if (open) renderMini(); if (setOn) renderSet(); };
@@ -10436,7 +10437,7 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.242.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.243.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
