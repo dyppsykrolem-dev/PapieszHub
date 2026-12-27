@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.245.0
+// @version      2.246.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -8762,9 +8762,9 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
   // ===== Wartość toreb i zarobek ze skupu =====
   function buildBagValueView(on) {
     const KEY = 'gi_bagval_cfg_v1';
-    const cfg = Object.assign({ cap: '175k', pct: 75, mode: 'skip', stack: true, nomul: 'miotł', v: 4, det: 'auto', rows: 6, bags: { 1: true, 2: true, 3: true, 4: false } }, readLS(KEY, {}));
-    if (!cfg.v || cfg.v < 4) { cfg.stack = true; if (cfg.nomul == null) cfg.nomul = 'miotł'; }
-    cfg.v = 4; cfg.bags = Object.assign({ 1: true, 2: true, 3: true, 4: false }, cfg.bags);
+    const cfg = Object.assign({ cap: '175k', pct: 75, mode: 'skip', stack: false, nomul: 'miotł', v: 5, det: 'auto', rows: 6, bags: { 1: true, 2: true, 3: true, 4: false } }, readLS(KEY, {}));
+    if (!cfg.v || cfg.v < 5) cfg.stack = false;
+    cfg.v = 5; cfg.bags = Object.assign({ 1: true, 2: true, 3: true, 4: false }, cfg.bags);
     const save = () => writeLS(KEY, cfg);
     const num = t => { const m = /^\s*([\d\s.,]+)\s*(k|tys|m|mln|mld|b)?\s*$/i.exec(String(t || '').replace(/\u00a0/g, ' ')); if (!m) return 0; let v = parseFloat(m[1].replace(/\s/g, '').replace(',', '.')) || 0; const u = (m[2] || '').toLowerCase(); if (u === 'k' || u === 'tys') v *= 1e3; else if (u === 'm' || u === 'mln') v *= 1e6; else if (u === 'mld' || u === 'b') v *= 1e9; return v; };
     const fmt = n => Math.round(n).toLocaleString('pl-PL');
@@ -8810,6 +8810,36 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       Object.keys(per).forEach(k => { if (cfg.bags[k]) Object.keys(sel).forEach(f => { sel[f] += per[k][f]; }); });
       return { per, sel, cap, pct, mode: bm.mode, all: items.length, gc };
     }
+    // ----- zarobek na godzinę -----
+    const SK = 'gi_bagval_sess_v1';
+    let ses = readLS(SK, null); if (!ses || !ses.t0) ses = { t0: Date.now(), act: 0, tot: 0, gain: 0, seen: [], base: false, last: Date.now() };
+    const seen = new Set(ses.seen || []); let lastPos = '', lastMove = 0, lastGain = 0, sesSave = 0, lastDraw = 0;
+    const payOf = d => { const pr = Number(d.pr) || 0, am = cfg.stack && !noMul(d) ? amountOf(d) : 1, p = pr * am * Math.max(0, Math.min(100, Number(cfg.pct) || 0)) / 100, cap = num(cfg.cap); if (cap > 0 && p > cap) return cfg.mode === 'skip' ? 0 : cap; return p; };
+    function sesTick() {
+      const now = Date.now(), dt = Math.min(5000, now - (ses.last || now)); ses.last = now;
+      if (!on()) return;
+      let items = []; try { items = bagItems(); } catch (e) { /* */ }
+      if (items.length) {
+        const gc = gameCounts(), bm = bagMap(items);
+        items.forEach(d => {
+          const id = String(d.id); if (seen.has(id)) return; seen.add(id);
+          if (!ses.base) return;
+          const bg = Math.min(8, Math.max(1, bm.f(d))); if (gc && bg <= gc.length && gc[bg - 1] === 0) return;
+          if (!cfg.bags[bg]) return;
+          const p = payOf(d); if (p > 0) { ses.gain += p; lastGain = now; }
+        });
+        ses.base = true;
+      }
+      let pos = ''; try { const h = W.Engine.hero.d; pos = h.x + ',' + h.y; } catch (e) { /* */ }
+      if (pos && pos !== lastPos) { lastPos = pos; lastMove = now; }
+      ses.tot += dt; if (now - lastMove < 20000 || now - lastGain < 20000) ses.act += dt;
+      if (now - lastGain < 1100 || now - lastDraw > 5000) { lastDraw = now; try { if (win.el.style.display === 'block') renderMini(); if (root.settingsBox.offsetParent) renderSet(); } catch (e) { /* */ } }
+      if (now - sesSave > 5000) { sesSave = now; ses.seen = [...seen].slice(-3000); writeLS(SK, ses); }
+    }
+    const hms = ms => { const t = Math.floor(ms / 1000); return String(Math.floor(t / 3600)).padStart(2, '0') + ':' + String(Math.floor(t / 60) % 60).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'); };
+    const perHour = () => { const h = ses.act / 3600000, ht = ses.tot / 3600000; return { act: h > 0.005 ? ses.gain / h : 0, tot: ht > 0.005 ? ses.gain / ht : 0 }; };
+    const resetSes = () => { seen.clear(); ses = { t0: Date.now(), act: 0, tot: 0, gain: 0, seen: [], base: false, last: Date.now() }; writeLS(SK, ses); renderAll(); };
+    setInterval(() => { try { sesTick(); } catch (e) { /* */ } }, 1000);
     // ----- małe okno -----
     const mini = el('div', { style: 'padding:4px 6px;font-size:12px;line-height:1.5;min-width:170px' });
     function renderMini() {
@@ -8822,6 +8852,9 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       mini.append(bar, row('Wartość', short(r.sel.total)), row('Zarobek', short(r.sel.pay), '#ffd54f'));
       mini.append(el('div', { style: 'color:#607d8b;font-size:10px;text-align:right;cursor:pointer', title: 'Kliknij, aby przeliczyć teraz', onclick: () => renderAll() }, '↻ zaznaczone: ' + r.sel.n + ' szt. · ' + new Date().toTimeString().slice(0, 8)));
       if (r.sel.skipped) mini.append(row('Pominięte', r.sel.skipped + ' szt.', '#ef9a9a'));
+      const ph = perHour();
+      mini.append(el('hr', { style: 'border:0;border-top:1px solid #2c3a50;margin:3px 0' }), row('Zebrane', short(ses.gain)), row('Średnio / h', ph.act ? short(ph.act) : '—', '#81c784'),
+        el('div', { style: 'color:#607d8b;font-size:10px;text-align:right;cursor:pointer', title: 'Czas aktywny = ruch postaci lub zdobycie przedmiotu w ostatnich 20 s. Kliknij, aby wyzerować pomiar.', onclick: () => { if (confirm('Wyzerować pomiar zarobku na godzinę?')) resetSes(); } }, '⏱ ' + hms(ses.act) + ' / ' + hms(ses.tot) + ' · ✖ reset'));
     }
     // ----- ustawienia -----
     const out = el('div', { style: 'margin-top:8px;line-height:1.55' });
@@ -8833,6 +8866,7 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       Object.keys(r.per).sort().forEach(k => { const x = r.per[k]; out.append(row('Torba ' + k + (cfg.bags[k] ? ' ✔' : ''), x.n + ' szt. · ' + short(x.total) + ' → ' + short(x.pay), cfg.bags[k] ? '' : '#78909c')); });
       const stk = bagItems().filter(d => amountOf(d) > 1).slice(0, 6); if (stk.length) out.append(el('div', { style: 'color:#90a4ae;font-size:10px;margin-top:3px' }, 'Stosy: ' + stk.map(d => String(d.name || '?').slice(0, 16) + ' ' + amountOf(d) + '×' + short(Number(d.pr) || 0) + (cfg.stack && !noMul(d) ? '' : ' (bez mnożenia)')).join(' · ')));
       out.append(el('hr', { style: 'border:0;border-top:1px solid #2c3a50;margin:4px 0' }), row('Zaznaczone torby: wartość', fmt(r.sel.total)), row('💰 Zarobisz', fmt(r.sel.pay) + ' (' + short(r.sel.pay) + ')', '#ffd54f'), row('Sprzedane / pominięte / obcięte', r.sel.ok + ' / ' + r.sel.skipped + ' / ' + r.sel.capped));
+      { const ph = perHour(); out.append(row('Zebrane od startu pomiaru', fmt(ses.gain)), row('Średnio na godzinę (czas aktywny)', ph.act ? short(ph.act) : '—', '#81c784'), row('Średnio na godzinę (czas łączny)', ph.tot ? short(ph.tot) : '—'), row('Czas aktywny / łączny', hms(ses.act) + ' / ' + hms(ses.tot))); }
       out.append(el('div', { style: 'color:#90a4ae;font-size:11px;margin-top:3px' }, 'Podział na torby: ' + (r.mode === 'st' ? 'po polu „st”' : 'po wierszu (' + cfg.rows + ' wierszy na torbę)') + '. Porównaj liczby z cyframi przy ikonach toreb w grze.'));
     }
     const dump = el('textarea', { readOnly: true, style: 'width:100%;height:90px;font-size:10px;display:none;margin-top:4px' });
@@ -8842,12 +8876,12 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       el('label', {}, 'Max skup (limit za przedmiot): ', isolate(el('input', { type: 'text', value: cfg.cap, style: 'width:90px', placeholder: '175k', oninput: ev => { cfg.cap = ev.target.value; save(); renderAll(); } }))),
       el('label', {}, 'Skup (% wartości): ', isolate(el('input', { type: 'number', min: 1, max: 100, value: cfg.pct, style: 'width:60px', oninput: ev => { cfg.pct = Number(ev.target.value) || 0; save(); renderAll(); } })), ' %'),
       uiSel(cfg, 'mode', 'Przedmioty ponad limitem', [['skip', 'pomiń (kupiec ich nie weźmie)'], ['cap', 'płać tylko do limitu']], () => { save(); renderAll(); }),
-      uiChk(cfg, 'stack', 'Mnóż cenę przez ilość w stosie (cena w grze jest za 1 szt.)', () => { save(); renderAll(); }),
+      uiChk(cfg, 'stack', 'Mnóż cenę przez ilość w stosie (tylko jeśli gra podaje cenę za 1 szt.; zwykle zostaw wyłączone)', () => { save(); renderAll(); }),
       el('label', {}, 'Nie mnóż dla nazw zawierających (po przecinku): ', isolate(el('input', { type: 'text', value: cfg.nomul || '', style: 'width:120px', placeholder: 'miotł', oninput: ev => { cfg.nomul = ev.target.value; save(); renderAll(); } }))),
       uiSel(cfg, 'det', 'Rozpoznawanie toreb', [['auto', 'automatyczne'], ['st', 'po polu „st”'], ['y', 'po wierszu']], () => { save(); renderAll(); }),
       el('label', {}, 'Wierszy w jednej torbie (przy podziale po wierszu): ', isolate(el('input', { type: 'number', min: 1, max: 30, value: cfg.rows, style: 'width:55px', oninput: ev => { cfg.rows = Number(ev.target.value) || 6; save(); renderAll(); } }))),
       out,
-      el('div', { style: 'display:flex;gap:6px;margin-top:6px' }, el('button', { textContent: '🪟 Pokaż okno Torby', onclick: () => { win.setOpen(true); renderAll(); } }), el('button', { textContent: '↻ Przelicz', onclick: () => renderAll() }), el('button', { textContent: '🔍 Dane toreb', onclick: () => { const it = bagItems(); const o = it.slice(0, 12).map(d => ({ n: String(d.name || '').slice(0, 18), st: d.st, x: d.x, y: d.y, pr: d.pr, am: amountOf(d), cl: d.cl, stat: String(d.stat || '').slice(0, 80) })); const cnt = {}; it.forEach(d => { const k = 'st' + d.st + '/y' + d.y; cnt[k] = (cnt[k] || 0) + 1; }); const nv = document.querySelector('.bags-navigation, [class*="bags-navigation" i], [class*="bag-navigation" i], [class*="bags-nav" i]'); dump.value = JSON.stringify({ gameCounts: gameCounts(), nav: nv ? nv.outerHTML.slice(0, 500) : null, n: it.length, det: bagMap(it).mode, bagCounts: Object.fromEntries(Object.entries(calc().per).map(([k, v]) => [k, v.n])), sample: o, rozkład: cnt }); dump.style.display = 'block'; dump.select(); try { navigator.clipboard.writeText(dump.value); } catch (e) { /* */ } } })), dump);
+      el('div', { style: 'display:flex;gap:6px;margin-top:6px' }, el('button', { textContent: '🪟 Pokaż okno Torby', onclick: () => { win.setOpen(true); renderAll(); } }), el('button', { textContent: '↻ Przelicz', onclick: () => renderAll() }), el('button', { textContent: '⏱ Zeruj pomiar', onclick: resetSes }), el('button', { textContent: '🔍 Dane toreb', onclick: () => { const it = bagItems(); const o = it.slice(0, 12).map(d => ({ n: String(d.name || '').slice(0, 18), st: d.st, x: d.x, y: d.y, pr: d.pr, am: amountOf(d), cl: d.cl, stat: String(d.stat || '').slice(0, 80) })); const cnt = {}; it.forEach(d => { const k = 'st' + d.st + '/y' + d.y; cnt[k] = (cnt[k] || 0) + 1; }); const nv = document.querySelector('.bags-navigation, [class*="bags-navigation" i], [class*="bag-navigation" i], [class*="bags-nav" i]'); dump.value = JSON.stringify({ gameCounts: gameCounts(), nav: nv ? nv.outerHTML.slice(0, 500) : null, n: it.length, det: bagMap(it).mode, bagCounts: Object.fromEntries(Object.entries(calc().per).map(([k, v]) => [k, v.n])), sample: o, rozkład: cnt }); dump.style.display = 'block'; dump.select(); try { navigator.clipboard.writeText(dump.value); } catch (e) { /* */ } } })), dump);
     function renderAll() { renderMini(); renderSet(); }
     const win = makeFloatWindow({ id: 'gi-bag-win', title: 'Torby', key: 'gi_win_bag_v1', content: mini, width: 200, top: 130, mini: true, autoSize: true });
     document.body.append(win.el);
@@ -10449,7 +10483,7 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.245.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.246.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
