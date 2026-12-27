@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.243.0
+// @version      2.244.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -8785,12 +8785,21 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       const f = mode === 'st' ? d => sts.indexOf(Number(d.st) || 0) + 1 : d => Math.floor((Number(d.y) || 0) / rows) + 1;
       return { f, mode };
     }
+    // liczby przy ikonach toreb w grze (autorytet: ile przedmiotów naprawdę leży w danej torbie)
+    function gameCounts() {
+      try {
+        const nav = document.querySelector('.bags-navigation, [class*="bags-navigation" i], [class*="bag-navigation" i], [class*="bags-nav" i]'); if (!nav) return null;
+        const kids = [...nav.children].filter(k => k.offsetParent !== null || k.getBoundingClientRect().width > 0);
+        const out = []; kids.forEach(k => { const m = /(\d+)\s*$/.exec((k.textContent || '').replace(/\s+/g, ' ').trim()); if (m) out.push(Number(m[1])); });
+        return out.length >= 2 ? out : null;
+      } catch (e) { return null; }
+    }
     function calc() {
-      const cap = num(cfg.cap), pct = Math.max(0, Math.min(100, Number(cfg.pct) || 0)) / 100, items = bagItems(), bm = bagMap(items);
+      const gc = gameCounts(), cap = num(cfg.cap), pct = Math.max(0, Math.min(100, Number(cfg.pct) || 0)) / 100, items = bagItems(), bm = bagMap(items);
       const per = {}; const B = i => per[i] || (per[i] = { n: 0, total: 0, pay: 0, ok: 0, skipped: 0, skipVal: 0, capped: 0, noPrice: 0 });
       [1, 2, 3, 4].forEach(B);
       items.forEach(d => {
-        const bg = Math.min(8, Math.max(1, bm.f(d))), r = B(bg), pr = Number(d.pr) || 0, am = cfg.stack ? amountOf(d) : 1, val = pr * am;
+        const bg = Math.min(8, Math.max(1, bm.f(d))); if (gc && bg <= gc.length && gc[bg - 1] === 0) return; const r = B(bg), pr = Number(d.pr) || 0, am = cfg.stack ? amountOf(d) : 1, val = pr * am;
         r.n++; if (!pr) r.noPrice++; r.total += val;
         let p = val * pct;
         if (cap > 0 && p > cap) { if (cfg.mode === 'skip') { r.skipped++; r.skipVal += val; return; } p = cap; r.capped++; }
@@ -8798,7 +8807,7 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       });
       const sel = { n: 0, total: 0, pay: 0, ok: 0, skipped: 0, skipVal: 0, capped: 0, noPrice: 0 };
       Object.keys(per).forEach(k => { if (cfg.bags[k]) Object.keys(sel).forEach(f => { sel[f] += per[k][f]; }); });
-      return { per, sel, cap, pct, mode: bm.mode, all: items.length };
+      return { per, sel, cap, pct, mode: bm.mode, all: items.length, gc };
     }
     // ----- małe okno -----
     const mini = el('div', { style: 'padding:4px 6px;font-size:12px;line-height:1.5;min-width:170px' });
@@ -8807,7 +8816,7 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       let r; try { r = calc(); } catch (e) { mini.append(el('div', { style: 'color:#ef9a9a' }, 'Błąd: ' + e.message)); return; }
       if (!r.all) { mini.append(el('div', { style: 'color:#ef9a9a' }, 'Brak przedmiotów w torbach.')); return; }
       const bar = el('div', { style: 'display:flex;gap:4px;margin-bottom:3px' });
-      Object.keys(r.per).sort().filter(k => +k <= 4 || r.per[k].n > 0).forEach(k => { const c = isolate(el('input', { type: 'checkbox', checked: !!cfg.bags[k] })); c.addEventListener('change', () => { cfg.bags[k] = c.checked; save(); renderMini(); renderSet(); }); bar.append(el('label', { title: 'Torba ' + k + ': ' + r.per[k].n + ' szt., wartość ' + short(r.per[k].total), style: 'cursor:pointer;display:flex;align-items:center;gap:1px;background:#1b2635;border-radius:4px;padding:1px 5px' }, c, el('span', {}, String(k)), el('span', { style: 'color:#78909c;font-size:10px' }, String(r.per[k].n))));  });
+      Object.keys(r.per).sort().filter(k => +k <= 4 || r.per[k].n > 0).forEach(k => { const c = isolate(el('input', { type: 'checkbox', checked: !!cfg.bags[k] })); c.addEventListener('change', () => { cfg.bags[k] = c.checked; save(); renderMini(); renderSet(); }); bar.append(el('label', { title: 'Torba ' + k + ': ' + r.per[k].n + ' szt., wartość ' + short(r.per[k].total), style: 'cursor:pointer;display:flex;align-items:center;gap:1px;background:#1b2635;border-radius:4px;padding:1px 5px' }, c, el('span', {}, String(k)), el('span', { style: 'color:' + (r.gc && r.gc[k - 1] != null && r.gc[k - 1] !== r.per[k].n ? '#ffb74d' : '#78909c') + ';font-size:10px', title: r.gc && r.gc[k - 1] != null ? 'Gra pokazuje: ' + r.gc[k - 1] : '' }, String(r.per[k].n) + (r.gc && r.gc[k - 1] != null && r.gc[k - 1] !== r.per[k].n ? '≠' + r.gc[k - 1] : ''))));  });
       const row = (a, b, c) => el('div', { style: 'display:flex;justify-content:space-between;gap:8px' }, el('span', { style: 'color:#90a4ae' }, a), el('b', { style: c ? 'color:' + c : '' }, b));
       mini.append(bar, row('Wartość', short(r.sel.total)), row('Zarobek', short(r.sel.pay), '#ffd54f'));
       mini.append(el('div', { style: 'color:#607d8b;font-size:10px;text-align:right;cursor:pointer', title: 'Kliknij, aby przeliczyć teraz', onclick: () => renderAll() }, '↻ zaznaczone: ' + r.sel.n + ' szt. · ' + new Date().toTimeString().slice(0, 8)));
@@ -8835,7 +8844,7 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       uiSel(cfg, 'det', 'Rozpoznawanie toreb', [['auto', 'automatyczne'], ['st', 'po polu „st”'], ['y', 'po wierszu']], () => { save(); renderAll(); }),
       el('label', {}, 'Wierszy w jednej torbie (przy podziale po wierszu): ', isolate(el('input', { type: 'number', min: 1, max: 30, value: cfg.rows, style: 'width:55px', oninput: ev => { cfg.rows = Number(ev.target.value) || 6; save(); renderAll(); } }))),
       out,
-      el('div', { style: 'display:flex;gap:6px;margin-top:6px' }, el('button', { textContent: '🪟 Pokaż okno Torby', onclick: () => { win.setOpen(true); renderAll(); } }), el('button', { textContent: '↻ Przelicz', onclick: () => renderAll() }), el('button', { textContent: '🔍 Dane toreb', onclick: () => { const it = bagItems(); const o = it.slice(0, 12).map(d => ({ n: String(d.name || '').slice(0, 18), st: d.st, x: d.x, y: d.y, pr: d.pr, am: amountOf(d) })); const cnt = {}; it.forEach(d => { const k = 'st' + d.st + '/y' + d.y; cnt[k] = (cnt[k] || 0) + 1; }); dump.value = JSON.stringify({ n: it.length, det: bagMap(it).mode, bagCounts: Object.fromEntries(Object.entries(calc().per).map(([k, v]) => [k, v.n])), sample: o, rozkład: cnt }); dump.style.display = 'block'; dump.select(); try { navigator.clipboard.writeText(dump.value); } catch (e) { /* */ } } })), dump);
+      el('div', { style: 'display:flex;gap:6px;margin-top:6px' }, el('button', { textContent: '🪟 Pokaż okno Torby', onclick: () => { win.setOpen(true); renderAll(); } }), el('button', { textContent: '↻ Przelicz', onclick: () => renderAll() }), el('button', { textContent: '🔍 Dane toreb', onclick: () => { const it = bagItems(); const o = it.slice(0, 12).map(d => ({ n: String(d.name || '').slice(0, 18), st: d.st, x: d.x, y: d.y, pr: d.pr, am: amountOf(d) })); const cnt = {}; it.forEach(d => { const k = 'st' + d.st + '/y' + d.y; cnt[k] = (cnt[k] || 0) + 1; }); const nv = document.querySelector('.bags-navigation, [class*="bags-navigation" i], [class*="bag-navigation" i], [class*="bags-nav" i]'); dump.value = JSON.stringify({ gameCounts: gameCounts(), nav: nv ? nv.outerHTML.slice(0, 500) : null, n: it.length, det: bagMap(it).mode, bagCounts: Object.fromEntries(Object.entries(calc().per).map(([k, v]) => [k, v.n])), sample: o, rozkład: cnt }); dump.style.display = 'block'; dump.select(); try { navigator.clipboard.writeText(dump.value); } catch (e) { /* */ } } })), dump);
     function renderAll() { renderMini(); renderSet(); }
     const win = makeFloatWindow({ id: 'gi-bag-win', title: 'Torby', key: 'gi_win_bag_v1', content: mini, width: 200, top: 130, mini: true, autoSize: true });
     document.body.append(win.el);
@@ -10437,7 +10446,7 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.243.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.244.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
