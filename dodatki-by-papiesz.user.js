@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.241.0
+// @version      2.242.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -8807,10 +8807,10 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       let r; try { r = calc(); } catch (e) { mini.append(el('div', { style: 'color:#ef9a9a' }, 'Błąd: ' + e.message)); return; }
       if (!r.all) { mini.append(el('div', { style: 'color:#ef9a9a' }, 'Brak przedmiotów w torbach.')); return; }
       const bar = el('div', { style: 'display:flex;gap:4px;margin-bottom:3px' });
-      Object.keys(r.per).sort().forEach(k => { const c = isolate(el('input', { type: 'checkbox', checked: !!cfg.bags[k] })); c.addEventListener('change', () => { cfg.bags[k] = c.checked; save(); renderMini(); renderSet(); }); bar.append(el('label', { title: 'Torba ' + k + ': ' + r.per[k].n + ' szt., wartość ' + short(r.per[k].total), style: 'cursor:pointer;display:flex;align-items:center;gap:1px;background:#1b2635;border-radius:4px;padding:1px 5px' }, c, String(k)));  });
+      Object.keys(r.per).sort().filter(k => +k <= 4 || r.per[k].n > 0).forEach(k => { const c = isolate(el('input', { type: 'checkbox', checked: !!cfg.bags[k] })); c.addEventListener('change', () => { cfg.bags[k] = c.checked; save(); renderMini(); renderSet(); }); bar.append(el('label', { title: 'Torba ' + k + ': ' + r.per[k].n + ' szt., wartość ' + short(r.per[k].total), style: 'cursor:pointer;display:flex;align-items:center;gap:1px;background:#1b2635;border-radius:4px;padding:1px 5px' }, c, el('span', {}, String(k)), el('span', { style: 'color:#78909c;font-size:10px' }, String(r.per[k].n))));  });
       const row = (a, b, c) => el('div', { style: 'display:flex;justify-content:space-between;gap:8px' }, el('span', { style: 'color:#90a4ae' }, a), el('b', { style: c ? 'color:' + c : '' }, b));
       mini.append(bar, row('Wartość', short(r.sel.total)), row('Zarobek', short(r.sel.pay), '#ffd54f'));
-      mini.append(el('div', { style: 'color:#607d8b;font-size:10px;text-align:right;cursor:pointer', title: 'Kliknij, aby przeliczyć teraz', onclick: () => renderAll() }, '↻ ' + r.all + ' szt. · ' + new Date().toTimeString().slice(0, 8)));
+      mini.append(el('div', { style: 'color:#607d8b;font-size:10px;text-align:right;cursor:pointer', title: 'Kliknij, aby przeliczyć teraz', onclick: () => renderAll() }, '↻ zaznaczone: ' + r.sel.n + ' szt. · ' + new Date().toTimeString().slice(0, 8)));
       if (r.sel.skipped) mini.append(row('Pominięte', r.sel.skipped + ' szt.', '#ef9a9a'));
     }
     // ----- ustawienia -----
@@ -10436,7 +10436,7 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.241.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.242.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
