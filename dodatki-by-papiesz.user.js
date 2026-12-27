@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.239.0
+// @version      2.240.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -8762,8 +8762,9 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
   // ===== Wartość toreb i zarobek ze skupu =====
   function buildBagValueView(on) {
     const KEY = 'gi_bagval_cfg_v1';
-    const cfg = Object.assign({ cap: '175k', pct: 75, mode: 'skip', stack: false, v: 2 }, readLS(KEY, {}));
-    if (cfg.v !== 2) { cfg.v = 2; cfg.stack = false; writeLS(KEY, cfg); }
+    const cfg = Object.assign({ cap: '175k', pct: 75, mode: 'skip', stack: false, v: 3, det: 'auto', rows: 6, bags: { 1: true, 2: true, 3: true, 4: false } }, readLS(KEY, {}));
+    if (!cfg.v || cfg.v < 2) cfg.stack = false;
+    cfg.v = 3; cfg.bags = Object.assign({ 1: true, 2: true, 3: true, 4: false }, cfg.bags);
     const save = () => writeLS(KEY, cfg);
     const num = t => { const m = /^\s*([\d\s.,]+)\s*(k|tys|m|mln|mld|b)?\s*$/i.exec(String(t || '').replace(/\u00a0/g, ' ')); if (!m) return 0; let v = parseFloat(m[1].replace(/\s/g, '').replace(',', '.')) || 0; const u = (m[2] || '').toLowerCase(); if (u === 'k' || u === 'tys') v *= 1e3; else if (u === 'm' || u === 'mln') v *= 1e6; else if (u === 'mld' || u === 'b') v *= 1e9; return v; };
     const fmt = n => Math.round(n).toLocaleString('pl-PL');
@@ -8776,43 +8777,72 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       if (!Object.keys(m).length) document.querySelectorAll('[class*="item-id-"]').forEach(n => { if (n.closest('.gi-float,#gi-panel,.tip-layer,[class*="loot" i],[class*="trade" i],[class*="shop" i]')) return; const id = idOf(n); if (!id || m[id]) return; const d = itemData(id); if (d && String(d.loc) === 'g') m[id] = d; });
       return Object.values(m);
     }
-    function calc() {
-      const cap = num(cfg.cap), pct = Math.max(0, Math.min(100, Number(cfg.pct) || 0)) / 100, items = bagItems();
-      let total = 0, pay = 0, ok = 0, skipped = 0, skipVal = 0, capped = 0, noPrice = 0; const top = [];
-      items.forEach(d => {
-        const pr = Number(d.pr) || 0, am = cfg.stack ? amountOf(d) : 1, val = pr * am; if (!pr) noPrice++;
-        total += val;
-        let p = val * pct;
-        if (cap > 0 && p > cap) { if (cfg.mode === 'skip') { skipped++; skipVal += val; top.push({ n: String(d.name || '?'), v: val, p }); return; } p = cap; capped++; }
-        pay += p; ok++;
-      });
-      top.sort((a, b) => b.v - a.v);
-      return { n: items.length, total, pay, ok, skipped, skipVal, capped, noPrice, top: top.slice(0, 5), cap, pct };
+    // numer torby (1–4): po polu st, jeśli różnicuje przedmioty, w przeciwnym razie po wierszu y (rows wierszy na torbę)
+    function bagMap(items) {
+      const sts = [...new Set(items.map(d => Number(d.st) || 0))].sort((a, b) => a - b);
+      const rows = Math.max(1, Number(cfg.rows) || 6);
+      let mode = cfg.det; if (mode === 'auto') mode = sts.length >= 2 && sts.length <= 6 ? 'st' : 'y';
+      const f = mode === 'st' ? d => sts.indexOf(Number(d.st) || 0) + 1 : d => Math.floor((Number(d.y) || 0) / rows) + 1;
+      return { f, mode };
     }
+    function calc() {
+      const cap = num(cfg.cap), pct = Math.max(0, Math.min(100, Number(cfg.pct) || 0)) / 100, items = bagItems(), bm = bagMap(items);
+      const per = {}; const B = i => per[i] || (per[i] = { n: 0, total: 0, pay: 0, ok: 0, skipped: 0, skipVal: 0, capped: 0, noPrice: 0 });
+      [1, 2, 3, 4].forEach(B);
+      items.forEach(d => {
+        const bg = Math.min(8, Math.max(1, bm.f(d))), r = B(bg), pr = Number(d.pr) || 0, am = cfg.stack ? amountOf(d) : 1, val = pr * am;
+        r.n++; if (!pr) r.noPrice++; r.total += val;
+        let p = val * pct;
+        if (cap > 0 && p > cap) { if (cfg.mode === 'skip') { r.skipped++; r.skipVal += val; return; } p = cap; r.capped++; }
+        r.pay += p; r.ok++;
+      });
+      const sel = { n: 0, total: 0, pay: 0, ok: 0, skipped: 0, skipVal: 0, capped: 0, noPrice: 0 };
+      Object.keys(per).forEach(k => { if (cfg.bags[k]) Object.keys(sel).forEach(f => { sel[f] += per[k][f]; }); });
+      return { per, sel, cap, pct, mode: bm.mode, all: items.length };
+    }
+    // ----- małe okno -----
+    const mini = el('div', { style: 'padding:4px 6px;font-size:12px;line-height:1.5;min-width:170px' });
+    function renderMini() {
+      mini.textContent = '';
+      let r; try { r = calc(); } catch (e) { mini.append(el('div', { style: 'color:#ef9a9a' }, 'Błąd: ' + e.message)); return; }
+      if (!r.all) { mini.append(el('div', { style: 'color:#ef9a9a' }, 'Brak przedmiotów w torbach.')); return; }
+      const bar = el('div', { style: 'display:flex;gap:4px;margin-bottom:3px' });
+      Object.keys(r.per).sort().forEach(k => { const c = isolate(el('input', { type: 'checkbox', checked: !!cfg.bags[k] })); c.addEventListener('change', () => { cfg.bags[k] = c.checked; save(); renderMini(); renderSet(); }); bar.append(el('label', { title: 'Torba ' + k + ': ' + r.per[k].n + ' szt., wartość ' + short(r.per[k].total), style: 'cursor:pointer;display:flex;align-items:center;gap:1px;background:#1b2635;border-radius:4px;padding:1px 5px' }, c, String(k)));  });
+      const row = (a, b, c) => el('div', { style: 'display:flex;justify-content:space-between;gap:8px' }, el('span', { style: 'color:#90a4ae' }, a), el('b', { style: c ? 'color:' + c : '' }, b));
+      mini.append(bar, row('Wartość', short(r.sel.total)), row('Zarobek', short(r.sel.pay), '#ffd54f'));
+      if (r.sel.skipped) mini.append(row('Pominięte', r.sel.skipped + ' szt.', '#ef9a9a'));
+    }
+    // ----- ustawienia -----
     const out = el('div', { style: 'margin-top:8px;line-height:1.55' });
-    function render() {
+    function renderSet() {
       out.textContent = '';
       let r; try { r = calc(); } catch (e) { out.append(el('div', { style: 'color:#ef9a9a' }, 'Błąd: ' + e.message)); return; }
-      if (!r.n) { out.append(el('div', { style: 'color:#ef9a9a' }, 'Nie widzę przedmiotów w torbach (otwórz ekwipunek albo poczekaj na załadowanie postaci).')); return; }
+      if (!r.all) { out.append(el('div', { style: 'color:#ef9a9a' }, 'Nie widzę przedmiotów w torbach (poczekaj na załadowanie postaci).')); return; }
       const row = (a, b, c) => el('div', { style: 'display:flex;justify-content:space-between;gap:10px' }, el('span', { style: 'color:#90a4ae' }, a), el('b', { style: c ? 'color:' + c : '' }, b));
-      out.append(row('Przedmiotów w torbach', String(r.n)), row('Wartość wszystkich', fmt(r.total) + ' (' + short(r.total) + ')'),
-        row('Skup ' + Math.round(r.pct * 100) + '% (limit ' + (r.cap ? fmt(r.cap) : 'brak') + ')', ''),
-        row('Do sprzedania', r.ok + ' szt.'), row('💰 Zarobisz', fmt(r.pay) + ' (' + short(r.pay) + ')', '#ffd54f'));
-      if (r.skipped) { out.append(row('Powyżej limitu (pominięte)', r.skipped + ' szt., wartość ' + short(r.skipVal), '#ef9a9a')); r.top.forEach(t => out.append(el('div', { style: 'color:#b0bec5;font-size:11px;margin-left:10px' }, '• ' + t.n + ' – wartość ' + short(t.v) + ', skup ' + short(t.p)))); }
-      if (r.capped) out.append(row('Obcięte do limitu', r.capped + ' szt.', '#ffcc80'));
-      if (r.noPrice) out.append(el('div', { style: 'color:#90a4ae;font-size:11px' }, r.noPrice + ' szt. bez podanej wartości (liczone jako 0).'));
+      Object.keys(r.per).sort().forEach(k => { const x = r.per[k]; out.append(row('Torba ' + k + (cfg.bags[k] ? ' ✔' : ''), x.n + ' szt. · ' + short(x.total) + ' → ' + short(x.pay), cfg.bags[k] ? '' : '#78909c')); });
+      out.append(el('hr', { style: 'border:0;border-top:1px solid #2c3a50;margin:4px 0' }), row('Zaznaczone torby: wartość', fmt(r.sel.total)), row('💰 Zarobisz', fmt(r.sel.pay) + ' (' + short(r.sel.pay) + ')', '#ffd54f'), row('Sprzedane / pominięte / obcięte', r.sel.ok + ' / ' + r.sel.skipped + ' / ' + r.sel.capped));
+      out.append(el('div', { style: 'color:#90a4ae;font-size:11px;margin-top:3px' }, 'Podział na torby: ' + (r.mode === 'st' ? 'po polu „st”' : 'po wierszu (' + cfg.rows + ' wierszy na torbę)') + '. Porównaj liczby z cyframi przy ikonach toreb w grze.'));
     }
+    const dump = el('textarea', { readOnly: true, style: 'width:100%;height:90px;font-size:10px;display:none;margin-top:4px' });
     const root = el('div');
     root.settingsBox = el('div', { style: 'padding:6px;font-size:12px' },
-      el('div', { style: 'color:#90a4ae;font-size:11px;margin-bottom:4px' }, 'Sumuje wartość wszystkich przedmiotów w torbach i liczy, ile dostaniesz od skupującego. Limit i procent ustaw jak u kupca. Tylko liczy, niczego nie sprzedaje.'),
-      el('label', {}, 'Max skup (limit płatności za przedmiot): ', isolate(el('input', { type: 'text', value: cfg.cap, style: 'width:90px', placeholder: '175k', oninput: ev => { cfg.cap = ev.target.value; save(); render(); } }))),
-      el('label', {}, 'Skup (% wartości): ', isolate(el('input', { type: 'number', min: 1, max: 100, value: cfg.pct, style: 'width:60px', oninput: ev => { cfg.pct = Number(ev.target.value) || 0; save(); render(); } })), ' %'),
-      uiSel(cfg, 'mode', 'Przedmioty, za które skup wyszedłby ponad limit', [['skip', 'pomiń (kupiec ich nie weźmie)'], ['cap', 'płać tylko do limitu']], () => { save(); render(); }),
-      uiChk(cfg, 'stack', 'Mnóż wartość przez ilość w stosie (włącz tylko, jeśli gra podaje wartość jednej sztuki)', () => { save(); render(); }),
-      out, el('button', { textContent: '↻ Przelicz teraz', style: 'margin-top:6px;cursor:pointer', onclick: render }));
-    render();
-    const iv = setInterval(() => { if (on() && root.settingsBox.offsetParent) render(); }, 2500);
-    root.apply = () => { if (on()) render(); };
+      el('div', { style: 'color:#90a4ae;font-size:11px;margin-bottom:4px' }, 'Małe okno „Torby” pokazuje sumę zaznaczonych toreb (1–4, 4 = dodatkowa) i zarobek ze skupu. Tylko liczy, niczego nie sprzedaje.'),
+      el('label', {}, 'Max skup (limit za przedmiot): ', isolate(el('input', { type: 'text', value: cfg.cap, style: 'width:90px', placeholder: '175k', oninput: ev => { cfg.cap = ev.target.value; save(); renderAll(); } }))),
+      el('label', {}, 'Skup (% wartości): ', isolate(el('input', { type: 'number', min: 1, max: 100, value: cfg.pct, style: 'width:60px', oninput: ev => { cfg.pct = Number(ev.target.value) || 0; save(); renderAll(); } })), ' %'),
+      uiSel(cfg, 'mode', 'Przedmioty ponad limitem', [['skip', 'pomiń (kupiec ich nie weźmie)'], ['cap', 'płać tylko do limitu']], () => { save(); renderAll(); }),
+      uiChk(cfg, 'stack', 'Mnóż wartość przez ilość w stosie (tylko jeśli gra podaje wartość 1 szt.)', () => { save(); renderAll(); }),
+      uiSel(cfg, 'det', 'Rozpoznawanie toreb', [['auto', 'automatyczne'], ['st', 'po polu „st”'], ['y', 'po wierszu']], () => { save(); renderAll(); }),
+      el('label', {}, 'Wierszy w jednej torbie (przy podziale po wierszu): ', isolate(el('input', { type: 'number', min: 1, max: 30, value: cfg.rows, style: 'width:55px', oninput: ev => { cfg.rows = Number(ev.target.value) || 6; save(); renderAll(); } }))),
+      out,
+      el('div', { style: 'display:flex;gap:6px;margin-top:6px' }, el('button', { textContent: '↻ Przelicz', onclick: () => renderAll() }), el('button', { textContent: '🔍 Dane toreb', onclick: () => { const it = bagItems(); const o = it.slice(0, 12).map(d => ({ n: String(d.name || '').slice(0, 18), st: d.st, x: d.x, y: d.y, pr: d.pr, am: amountOf(d) })); const cnt = {}; it.forEach(d => { const k = 'st' + d.st + '/y' + d.y; cnt[k] = (cnt[k] || 0) + 1; }); dump.value = JSON.stringify({ n: it.length, det: bagMap(it).mode, bagCounts: Object.fromEntries(Object.entries(calc().per).map(([k, v]) => [k, v.n])), sample: o, rozkład: cnt }); dump.style.display = 'block'; dump.select(); try { navigator.clipboard.writeText(dump.value); } catch (e) { /* */ } } })), dump);
+    function renderAll() { renderMini(); renderSet(); }
+    const win = makeFloatWindow({ id: 'gi-bag-win', title: 'Torby', key: 'gi_win_bag_v1', content: mini, width: 200, top: 130, mini: true, autoSize: true });
+    document.body.append(win.el);
+    renderAll();
+    let first = true;
+    setInterval(() => { if (on() && win.el.style.display === 'block') renderMini(); if (on() && root.settingsBox.offsetParent) renderSet(); }, 2500);
+    root.apply = () => { if (on()) { if (first && readLS('gi_win_bag_v1', {}).open === false) win.setOpen(false); else win.setOpen(true); renderAll(); } else win.setOpen(false); first = false; };
+    root.win = win;
     return root;
   }
 
@@ -10401,7 +10431,7 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.239.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.240.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
