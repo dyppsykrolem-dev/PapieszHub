@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dodatki by Papiesz
 // @namespace    margonem-zmieniacz-grafik
-// @version      2.240.0
+// @version      2.241.0
 // @description  Dodatki by Papiesz – zbiór dodatków do nowego interfejsu Margonem: Zmieniacz grafik przedmiotów i Minutnik respawnów (E2, Heros, Tytan).
 // @homepageURL  https://github.com/dyppsykrolem-dev/PapieszHub
 // @updateURL    https://raw.githubusercontent.com/dyppsykrolem-dev/PapieszHub/main/dodatki-by-papiesz.user.js
@@ -8810,6 +8810,7 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       Object.keys(r.per).sort().forEach(k => { const c = isolate(el('input', { type: 'checkbox', checked: !!cfg.bags[k] })); c.addEventListener('change', () => { cfg.bags[k] = c.checked; save(); renderMini(); renderSet(); }); bar.append(el('label', { title: 'Torba ' + k + ': ' + r.per[k].n + ' szt., wartość ' + short(r.per[k].total), style: 'cursor:pointer;display:flex;align-items:center;gap:1px;background:#1b2635;border-radius:4px;padding:1px 5px' }, c, String(k)));  });
       const row = (a, b, c) => el('div', { style: 'display:flex;justify-content:space-between;gap:8px' }, el('span', { style: 'color:#90a4ae' }, a), el('b', { style: c ? 'color:' + c : '' }, b));
       mini.append(bar, row('Wartość', short(r.sel.total)), row('Zarobek', short(r.sel.pay), '#ffd54f'));
+      mini.append(el('div', { style: 'color:#607d8b;font-size:10px;text-align:right;cursor:pointer', title: 'Kliknij, aby przeliczyć teraz', onclick: () => renderAll() }, '↻ ' + r.all + ' szt. · ' + new Date().toTimeString().slice(0, 8)));
       if (r.sel.skipped) mini.append(row('Pominięte', r.sel.skipped + ' szt.', '#ef9a9a'));
     }
     // ----- ustawienia -----
@@ -8840,7 +8841,11 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
     document.body.append(win.el);
     renderAll();
     let first = true;
-    setInterval(() => { if (on() && win.el.style.display === 'block') renderMini(); if (on() && root.settingsBox.offsetParent) renderSet(); }, 2500);
+    let lastSig = '';
+    const sig = () => { try { return bagItems().map(d => d.id + ':' + d.pr + ':' + d.y + ':' + d.st + ':' + (d.stat && /amount=\d+/.exec(d.stat) || '')).sort().join('|'); } catch (e) { return ''; } };
+    const tickBag = (force) => { if (!on()) return; const open = win.el.style.display === 'block', setOn = !!root.settingsBox.offsetParent; if (!open && !setOn) return; const sg = sig(); if (!force && sg === lastSig) return; lastSig = sg; if (open) renderMini(); if (setOn) renderSet(); };
+    setInterval(() => tickBag(false), 700);
+    document.addEventListener('pointerup', () => { setTimeout(() => tickBag(false), 250); setTimeout(() => tickBag(false), 900); }, true);
     root.apply = () => { if (on()) { if (first && readLS('gi_win_bag_v1', {}).open === false) win.setOpen(false); else win.setOpen(true); renderAll(); } else win.setOpen(false); first = false; };
     root.win = win;
     return root;
@@ -10431,7 +10436,7 @@ summary{cursor:pointer;font-weight:bold;padding:3px 0;color:#9ad0ff}
       }, 600);
     })();
     sweep();
-    log('Załadowano v2.240.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
+    log('Załadowano v2.241.0' + (giChar() ? ' · ustawienia postaci ' + giChar() : ' · brak ID postaci (ustawienia wspólne)'));
   }
 
   let tries = 0;
